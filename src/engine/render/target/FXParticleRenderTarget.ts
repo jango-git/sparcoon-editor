@@ -234,6 +234,21 @@ const PARTICLE_TRANSFORM_OUTPUT: FXTargetOutput = {
   required: false,
 };
 
+/**
+ * The index of the mesh a particle draws of a variants geometry. Serialization feeds it from a
+ * `variant-pick`, which rounds and clamps what the sink's slot is wired with, or picks by the
+ * variants' weights when it is unwired. Particle-only, read per vertex from values of the
+ * particle alone.
+ */
+export const FX_VARIANT_SLOT = "variant";
+
+const VARIANT_OUTPUT: FXTargetOutput = {
+  slot: FX_VARIANT_SLOT,
+  type: FLOAT,
+  stage: FXShaderStage.VERTEX,
+  required: false,
+};
+
 // `additivity` 0 = "over", 1 = additive (blending only). `intensity` scales color, not alpha (all
 // modes). `alphaThreshold` is the discard cutoff (all modes but opaque).
 const COMPOSITING_OUTPUTS: readonly FXTargetOutput[] = [
@@ -272,15 +287,18 @@ const SHARED_SHADOW_OUTPUTS: readonly FXShadowOutput[] = [
   { slot: "vertexTransform", from: "vertexTransform" },
 ];
 
-/** What a particle's shadow program reads: the mesh's, plus where the particle stands. */
+/** What a particle's shadow program reads: the mesh's, plus where the particle stands and which
+ *  variant it draws. */
 const SHADOW_OUTPUTS: readonly FXShadowOutput[] = [
   ...SHARED_SHADOW_OUTPUTS,
   { slot: "particleTransform", from: "particleTransform" },
+  { slot: FX_VARIANT_SLOT, from: FX_VARIANT_SLOT },
 ];
 
 const SURFACE_OUTPUTS: readonly FXTargetOutput[] = [
   ...SHARED_SURFACE_OUTPUTS,
   PARTICLE_TRANSFORM_OUTPUT,
+  VARIANT_OUTPUT,
 ];
 
 /** The particle render target, extended with a `p_fx_<name>` input per requested attribute, with

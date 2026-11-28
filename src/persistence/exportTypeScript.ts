@@ -105,6 +105,11 @@ export function emitProjectModule(source: SourceState, options: EmitProjectOptio
     if (geometry.type === "custom") {
       externalAssetNames.mesh.add(geometry.external);
     }
+    if (geometry.type === "variants") {
+      for (const name of geometry.externals) {
+        externalAssetNames.mesh.add(name);
+      }
+    }
   };
 
   const emitterIndex = new Map(source.scene.emitters.map((emitter, index) => [emitter.id, index]));

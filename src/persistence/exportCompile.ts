@@ -15,6 +15,8 @@ import { kernelWrittenBuffers, unwrittenAttributeWarnings } from "../domain/attr
 import type { EditorGraph } from "../domain/graphModel";
 import { lifetimeUpperBound, unboundedLifetimeWarnings } from "../domain/lifetimeBound";
 import {
+  drawnGeometryVariants,
+  type GeometryVariant,
   GraphKind,
   readRenderSinkConfig,
   readSpawnSinkConfig,
@@ -242,10 +244,10 @@ export function compileEmitter(
   if (declarationConflict !== undefined) {
     throw new Error(`exportTypeScript: ${emitter.name}: ${declarationConflict.error.message}`);
   }
-  const renderGraph = buildRenderGraph(emitter.renderGraph);
+  const config = readRenderSinkConfig(emitter.renderGraph);
+  const renderGraph = buildRenderGraph(emitter.renderGraph, drawnGeometryVariants(config.geometry));
   const behaviorSnapshot = serializeGraph(emitter.behaviorGraph, GraphKind.Behavior);
   const behaviorGraph = buildBehaviorGraph(behaviorSnapshot);
-  const config = readRenderSinkConfig(emitter.renderGraph);
 
   const renderAttributes = collectAttributeRequests(renderGraph).requests;
   const behaviorAttributes = collectAttributeRequests(behaviorGraph).requests;
@@ -360,7 +362,7 @@ export interface MeshIR {
 
 export function compileMesh(mesh: VfxMeshDoc): MeshIR {
   const renderGraph = buildRenderGraph(mesh.renderGraph);
-  const config = readRenderSinkConfig(mesh.renderGraph);
+  const config = readRenderSinkConfig(mesh.renderGraph, "mesh");
   const [depthFadeError] = depthFadeModeErrors(renderGraph, config.renderMode);
   if (depthFadeError !== undefined) {
     throw new Error(`exportTypeScript: ${mesh.name}: ${depthFadeError.message}`);
@@ -411,10 +413,13 @@ export function renderGraphLighting(editorGraph: EditorGraph): readonly string[]
   }
 }
 
-function buildRenderGraph(editorGraph: EditorGraph): FXGraph<FXRenderNode> {
+function buildRenderGraph(
+  editorGraph: EditorGraph,
+  variants: readonly GeometryVariant[] = [],
+): FXGraph<FXRenderNode> {
   return reconcile(
     new FXGraphReconciler(renderRegistry),
-    serializeGraph(editorGraph, GraphKind.Render),
+    serializeGraph(editorGraph, GraphKind.Render, variants),
   );
 }
 

@@ -119,6 +119,9 @@ export class NodeWidgets {
       const curve = isCurve(value) ? value : (parameter.default as CurveData);
       return this.curveField(key, curve, emit, live);
     }
+    if (parameter.kind === "structural" && parameter.type === "numbers") {
+      return this.placeholder(key, "numbers");
+    }
     if (parameter.kind === "structural" && key === this.genericTypeKey) {
       // Changing the type reshapes the sibling generic value control (1 field <-> 2-4 fields,
       // or a color picker for the `color` alias).

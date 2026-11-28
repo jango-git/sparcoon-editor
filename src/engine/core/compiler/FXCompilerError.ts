@@ -75,6 +75,7 @@ export type FXCompilerErrorCode =
   | "bad-finite-number"
   | "bad-finite-number-range"
   | "bad-finite-vector"
+  | "bad-finite-numbers"
   | "bad-finite-scalar-or-vector"
   | "bad-curve-value"
   | "bad-curve-point"

@@ -13,7 +13,7 @@ import {
 
 /**
  * Standard-library transform nodes: producers of the two `mat4` render output slots
- * (`particleTransform` / `vertexTransform`). A billboard is not a special case - it is a plane
+ * (`particleTransform` / `vertexTransform`) and of the `variant` slot. A billboard is not a special case - it is a plane
  * mesh whose `particleTransform` is fed a camera-facing rotation from {@link fxLookAtCamera}.
  */
 
@@ -212,8 +212,62 @@ export const fxComposeTransform = defineNode({
   },
 });
 
+/** The step of the pick sequence: the golden ratio's fraction, whose multiples spread evenly. */
+const VARIANT_PICK_STEP = 0.6180339887;
+
+/** The ids the pick sequence repeats over: small enough that `fract` keeps float32 precision. */
+const VARIANT_PICK_PERIOD = 4096;
+
+/**
+ * The index of the mesh a particle draws of a variants geometry, for the `variant` slot. Not in
+ * the palette: serialization puts it before the slot of a sink drawing variants (see
+ * `materializeVariantPick`). `thresholds` are the running shares of the variants' weights, one
+ * fewer than the variants. A wired `index` is rounded and clamped to the list: a clamp, an add and
+ * a floor. Unwired, the pick is the fraction of the particle id times the golden ratio, so
+ * particles born one after another take the variants by their weights, and the index is how many
+ * thresholds the pick reaches: a mod, a multiply and a fract, then a step and an add a threshold.
+ */
+export const fxVariantPick = defineNode({
+  type: "variant-pick",
+  domain: "render",
+  stage: "param",
+  category: "source",
+  inputs: {
+    index: { type: "float", required: false },
+  },
+  outputs: { out: { type: "float" } },
+  params: { thresholds: { kind: "structural", type: "numbers", default: [] } },
+  cost: ({ params }) => 3 + 2 * (params.thresholds as readonly number[]).length,
+  reads: ["PARTICLE_ID"],
+  build: ({ inputs, params, target, local, fn }) => {
+    const thresholds = params.thresholds as unknown as readonly number[];
+    const index = inputs["index"];
+    if (index !== undefined) {
+      const clamped = fn.call("clamp", index, fn.lit(0), fn.lit(thresholds.length));
+      return { out: fn.call("floor", fn.add(clamped, fn.lit(0.5))) };
+    }
+    const pick = local(
+      "variant_pick",
+      fn.call(
+        "fract",
+        fn.mul(
+          fn.call("mod", target.read("PARTICLE_ID"), fn.lit(VARIANT_PICK_PERIOD)),
+          fn.lit(VARIANT_PICK_STEP),
+        ),
+      ),
+    );
+    return {
+      out: thresholds.reduce(
+        (sum, threshold) => fn.add(sum, fn.call("step", fn.lit(threshold), pick)),
+        fn.lit(0),
+      ),
+    };
+  },
+});
+
 /** All standard render transform node definitions. */
 export const FX_RENDER_TRANSFORM_NODES: readonly FXNodeDefinition[] = [
   fxLookAtCamera,
   fxComposeTransform,
+  fxVariantPick,
 ];

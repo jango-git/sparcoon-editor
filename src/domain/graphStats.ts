@@ -20,7 +20,7 @@ import type { FXRenderNode } from "../engine/render/FXRenderNode";
 import { registerManualRenderNodes } from "../engine/render/nodes/FXManualRenderNodes";
 import type { EditorGraph } from "./graphModel";
 import { resolveNodeType } from "./graphTypeResolution";
-import { GraphKind, metaForNode } from "./nodePalette";
+import { type GeometryVariant, GraphKind, metaForNode } from "./nodePalette";
 import { serializeGraph } from "./serialize";
 
 export type { FXGraphStats } from "../engine/core/compiler/collectGraphStats";
@@ -72,14 +72,16 @@ function mintNodes<N extends FXGraphNode>(
  * Mints and ingests `graph` into a throwaway engine `FXGraph`, optionally seeding the reachable
  * walk from only one behavior phase's output bindings - a shared behavior graph's bindings mix
  * `spawn` and `update` together, so a per-sink number needs its own phase filtered out first.
- * `phase` is meaningless for a render graph (one sink, no phase) and ignored there.
+ * `phase` is meaningless for a render graph (one sink, no phase) and ignored there. `variants`
+ * are those a particle emitter's render graph draws (see `serializeGraph`).
  */
 function buildEngineGraph(
   kind: GraphKind,
   graph: EditorGraph,
   phase?: "spawn" | "update",
+  variants: readonly GeometryVariant[] = [],
 ): FXGraph<FXGraphNode> {
-  const snapshot = serializeGraph(graph, kind);
+  const snapshot = serializeGraph(graph, kind, variants);
   const nodes =
     kind === GraphKind.Render
       ? mintNodes(getRenderRegistry(), snapshot)
@@ -94,8 +96,12 @@ function buildEngineGraph(
   return fxGraph;
 }
 
-export function computeGraphStats(kind: GraphKind, graph: EditorGraph): FXGraphStats {
-  return collectGraphStats(buildEngineGraph(kind, graph));
+export function computeGraphStats(
+  kind: GraphKind,
+  graph: EditorGraph,
+  variants: readonly GeometryVariant[] = [],
+): FXGraphStats {
+  return collectGraphStats(buildEngineGraph(kind, graph, undefined, variants));
 }
 
 /**
@@ -107,8 +113,9 @@ export function computeSinkCost(
   kind: GraphKind,
   graph: EditorGraph,
   phase?: "spawn" | "update",
+  variants: readonly GeometryVariant[] = [],
 ): number {
-  return collectGraphStats(buildEngineGraph(kind, graph, phase)).cost;
+  return collectGraphStats(buildEngineGraph(kind, graph, phase, variants)).cost;
 }
 
 /**

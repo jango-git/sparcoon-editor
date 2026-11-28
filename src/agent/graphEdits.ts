@@ -4,6 +4,7 @@
  * graph commands edit the active owner (it is the same thing a click on the object does).
  */
 
+import { assetPicksOf, pickedAssetNames } from "../domain/assetPicks";
 import type { AttributeTypeName, EditorGraph, GraphPosition } from "../domain/graphModel";
 import type { FXNodeMeta } from "../domain/nodePalette";
 import {
@@ -14,7 +15,7 @@ import {
   isStripHost,
   metaFor,
 } from "../domain/nodePalette";
-import { assetParamsOf, FX_ASSET_KINDS } from "../engine/core/nodes/FXAssetKind";
+import { FX_ASSET_KINDS } from "../engine/core/nodes/FXAssetKind";
 import {
   addAttribute,
   addCatalogNode,
@@ -59,7 +60,8 @@ export interface GraphHandle {
    * replaces the node (edges kept), so the returned id can differ from `nodeId`; pass the
    * attribute's `name` and `type` together, as the canvas's attribute picker does. Picking a
    * volume for an `sdf-sample` also sets its box and distance encoding from the volume's bake,
-   * unless the patch sets them too.
+   * unless the patch sets them too. The patch is checked against the node as it reshapes it, so a
+   * surface sink's `geometry: "variants"` and its `variants` list go in one call.
    */
   setParams(nodeId: string, patch: Readonly<Record<string, unknown>>): string;
   moveNodes(
@@ -178,8 +180,12 @@ export function createGraphHandle(
         const authored = targetGraph(source, target);
         const node = requireNode(authored, nodeId);
         const metadata = placedNodeMeta(source, target, authored, node);
-        requireParameterKeys(metadata, patch);
-        requireAssets(source, metadata, patch);
+        const patched = placedNodeMeta(source, target, authored, {
+          ...node,
+          parameters: { ...node.parameters, ...patch },
+        });
+        requireParameterKeys(patched, patch);
+        requireAssets(source, patched, patch);
         focusOwner(store, target.owner);
         // Same policy as the canvas's attribute picker: the attribute choice can't change under a
         // stable id, so it replaces the node - for an inherited attribute, its source and type too.
@@ -273,25 +279,30 @@ export function createGraphHandle(
   };
 }
 
-/** Every asset parameter in `patch` names an asset of its kind in the content library, or none
- *  (""). */
+/** Every asset parameter in `patch` names assets of its kind in the content library, or none. */
 function requireAssets(
   source: SourceState,
   metadata: FXNodeMeta,
   patch: Readonly<Record<string, unknown>>,
 ): void {
   const library = libraryAssetNames(source);
-  for (const { key, kind } of assetParamsOf(metadata)) {
-    if (!(key in patch)) {
+  for (const pick of assetPicksOf(metadata)) {
+    if (!(pick.key in patch)) {
       continue;
     }
-    const name = patch[key];
-    if (name === "") {
-      continue;
+    const value = patch[pick.key];
+    const names = pickedAssetNames(pick, value);
+    if (names === undefined && pick.list) {
+      throw new AgentError(
+        "invalid_argument",
+        `"${pick.key}" takes a list of { mesh, weight }, a mesh asset's name and a weight of 0 or more.`,
+      );
     }
-    if (typeof name !== "string" || !library[kind].includes(name)) {
-      const { noun } = FX_ASSET_KINDS[kind].missing;
-      throw new AgentError("not_found", `No ${noun} asset "${String(name)}".`);
+    const missing =
+      names === undefined ? value : names.find((name) => !library[pick.kind].includes(name));
+    if (missing !== undefined) {
+      const { noun } = FX_ASSET_KINDS[pick.kind].missing;
+      throw new AgentError("not_found", `No ${noun} asset "${String(missing)}".`);
     }
   }
 }

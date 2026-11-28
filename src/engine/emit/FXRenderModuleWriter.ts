@@ -1,6 +1,6 @@
 import type { FXGeometrySource, FXRenderMode } from "sparcoon";
 
-import type { FXGLSLHelperName } from "../core/ir/FXHelpers.Internal";
+import { FX_VARIANT_GEOMETRY_HELPER, type FXModuleHelperName } from "../core/ir/FXHelpers.Internal";
 import type { FXAttributeRequest } from "../core/socket/FXAttribute";
 import type { FXCompiledShader, FXCompiledStage } from "../render/compiler/FXCompiledShader";
 import type { FXRenderStagePath, FXStagePrinter } from "./artifactLiterals";
@@ -13,15 +13,15 @@ export interface FXTierArtifact {
 }
 
 /**
- * Writes the render artifacts of a module. Helpers are imported, and a later tier reuses an earlier
- * tier's stage lines where they agree.
+ * Writes the render artifacts of a module. Helpers, and the builder of a variants geometry, are
+ * imported, and a later tier reuses an earlier tier's stage lines where they agree.
  */
 export class FXRenderModuleWriter {
-  private readonly helpers = new Set<FXGLSLHelperName>();
+  private readonly helpers = new Set<FXModuleHelperName>();
 
   constructor(private readonly keyword: "const" | "export const" = "const") {}
 
-  public helperNames(): readonly FXGLSLHelperName[] {
+  public helperNames(): readonly FXModuleHelperName[] {
     return [...this.helpers];
   }
 
@@ -39,6 +39,9 @@ export class FXRenderModuleWriter {
       for (const helper of collectShaderHelpers(tier.shader)) {
         this.helpers.add(helper);
       }
+    }
+    if (geometry.type === "variants") {
+      this.helpers.add(FX_VARIANT_GEOMETRY_HELPER);
     }
     const firstBody = renderArtifactBody(first.shader, geometry, attributes, renderMode);
     const declarations = [this.declaration(first.name, firstBody)];

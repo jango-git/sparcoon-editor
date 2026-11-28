@@ -29,7 +29,8 @@ import { kernelWrittenBuffers, unwrittenAttributeWarnings } from "../domain/attr
 import type { EditorAttribute } from "../domain/graphModel";
 import { unboundedLifetimeWarnings } from "../domain/lifetimeBound";
 import {
-  encodeGeometrySource,
+  artifactGeometryKey,
+  artifactMeshNames,
   type RenderMode,
   type RenderSinkConfig,
   type SpawnSinkConfig,
@@ -211,7 +212,7 @@ export class EmitterView implements GraphApplier, FXSpawnTarget, FXParticleEvent
   private builtShader: FXCompiledShader | undefined = undefined;
   private builtKernel: FXCompiledKernel | undefined = undefined;
   private builtGeometryKey: string | undefined = undefined;
-  private builtCustomGeometryRef: BufferGeometry | undefined = undefined;
+  private builtCustomGeometryRefs: readonly (BufferGeometry | undefined)[] = [];
   // Assets the behavior samples. A replaced asset is a new object, which only a rebuild reads.
   private builtSampledAssets: readonly unknown[] = [];
   private builtRenderMode: RenderMode | undefined = undefined;
@@ -708,16 +709,17 @@ export class EmitterView implements GraphApplier, FXSpawnTarget, FXParticleEvent
     recompiled: { readonly render: boolean; readonly behavior: boolean },
   ): GraphApplyResult {
     const { geometry, renderMode, sortInterval, castShadow, receiveShadow } = config;
-    const currentCustomGeometryRef =
-      geometry.kind === "custom"
-        ? this.resolveAssets().geometries[geometry.meshAssetName]
-        : undefined;
+    const artifactGeometry = toArtifactGeometrySource(geometry);
+    const geometries = this.resolveAssets().geometries;
+    const currentCustomGeometryRefs = artifactMeshNames(artifactGeometry).map(
+      (name) => geometries[name],
+    );
     // Render-half changes (GLSL, geometry, composite mode, shadow flags). These hot-swap in place
     // when the behavior half is unchanged.
     const renderStructural =
       recompiled.render ||
-      encodeGeometrySource(geometry) !== this.builtGeometryKey ||
-      currentCustomGeometryRef !== this.builtCustomGeometryRef ||
+      artifactGeometryKey(artifactGeometry) !== this.builtGeometryKey ||
+      !sameAssets(currentCustomGeometryRefs, this.builtCustomGeometryRefs) ||
       renderMode !== this.builtRenderMode ||
       castShadow !== this.builtCastShadow ||
       receiveShadow !== this.builtReceiveShadow ||
@@ -736,7 +738,7 @@ export class EmitterView implements GraphApplier, FXSpawnTarget, FXParticleEvent
     const sortingStructural = sorts !== (this.emitter?.sort !== undefined);
 
     if (this.emitter === undefined || behaviorStructural || sortingStructural) {
-      return this.rebuildEmitter(artifacts, config, spawnConfig, currentCustomGeometryRef);
+      return this.rebuildEmitter(artifacts, config, spawnConfig, currentCustomGeometryRefs);
     }
 
     const stripResults: Partial<Record<StripName, LiveApplyStatus>> = {};
@@ -778,11 +780,11 @@ export class EmitterView implements GraphApplier, FXSpawnTarget, FXParticleEvent
             "falling back to a full rebuild.",
           error,
         );
-        return this.rebuildEmitter(artifacts, config, spawnConfig, currentCustomGeometryRef);
+        return this.rebuildEmitter(artifacts, config, spawnConfig, currentCustomGeometryRefs);
       }
       this.builtShader = this.shader;
-      this.builtGeometryKey = encodeGeometrySource(geometry);
-      this.builtCustomGeometryRef = currentCustomGeometryRef;
+      this.builtGeometryKey = artifactGeometryKey(artifactGeometry);
+      this.builtCustomGeometryRefs = currentCustomGeometryRefs;
       this.builtRenderMode = renderMode;
       this.builtCastShadow = castShadow;
       this.builtReceiveShadow = receiveShadow;
@@ -882,7 +884,7 @@ export class EmitterView implements GraphApplier, FXSpawnTarget, FXParticleEvent
     artifacts: PreviewArtifacts,
     config: RenderSinkConfig,
     spawnConfig: SpawnSinkConfig,
-    currentCustomGeometryRef: BufferGeometry | undefined,
+    currentCustomGeometryRefs: readonly (BufferGeometry | undefined)[],
   ): GraphApplyResult {
     const { geometry, renderMode, castShadow, receiveShadow } = config;
     const gpuKernel = this.gpuKernelOf(artifacts, spawnConfig.tryGpuSimulation);
@@ -904,8 +906,8 @@ export class EmitterView implements GraphApplier, FXSpawnTarget, FXParticleEvent
     this.kernelBuild.release();
     this.builtShader = this.shader;
     this.builtKernel = this.kernel;
-    this.builtGeometryKey = encodeGeometrySource(geometry);
-    this.builtCustomGeometryRef = currentCustomGeometryRef;
+    this.builtGeometryKey = artifactGeometryKey(toArtifactGeometrySource(geometry));
+    this.builtCustomGeometryRefs = currentCustomGeometryRefs;
     this.builtSampledAssets = this.sampledAssets(artifacts);
     this.builtRenderMode = renderMode;
     this.builtCastShadow = castShadow;

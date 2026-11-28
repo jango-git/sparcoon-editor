@@ -17,6 +17,7 @@ import {
 } from "three";
 
 import {
+  drawnGeometryVariants,
   GraphKind,
   readRenderSinkConfig,
   readStripSinkConfig,
@@ -515,7 +516,12 @@ export class SceneEmitters implements SceneApplier {
       );
       this.views.set(emitter.id, view);
     }
-    const renderSnapshot = serializeGraph(emitter.renderGraph, GraphKind.Render);
+    const renderConfig = readRenderSinkConfig(emitter.renderGraph);
+    const renderSnapshot = serializeGraph(
+      emitter.renderGraph,
+      GraphKind.Render,
+      drawnGeometryVariants(renderConfig.geometry),
+    );
     const behaviorSnapshot = serializeGraph(emitter.behaviorGraph, GraphKind.Behavior);
     // Each entry is the strip of its own name, which `Object.fromEntries` cannot carry.
     const strips = Object.fromEntries(
@@ -563,7 +569,7 @@ export class SceneEmitters implements SceneApplier {
     const result = view.apply(
       renderSnapshot,
       behaviorSnapshot,
-      readRenderSinkConfig(emitter.renderGraph),
+      renderConfig,
       // A reaction source simulates on the CPU whatever its spawn node asks (reactions.ts).
       effectiveSpawnConfig(emitter, scene),
       emitter.behaviorGraph.attributes,
@@ -611,7 +617,7 @@ export class SceneEmitters implements SceneApplier {
     }
     const renderSnapshot = serializeGraph(mesh.renderGraph, GraphKind.Render);
     // Geometry and compositing come from the surface sink. Sort is emitter-only.
-    const config = readRenderSinkConfig(mesh.renderGraph);
+    const config = readRenderSinkConfig(mesh.renderGraph, "mesh");
     const applied = view.apply(
       renderSnapshot,
       config.geometry,

@@ -77,4 +77,23 @@ describe("selectAssetUsage", () => {
     expect(selectAssetUsage(store, "volume")).toEqual(new Map([["Rock SDF", 2]]));
     expect(selectAssetUsage(store, "mesh")).toEqual(new Map([["Rock", 2]]));
   });
+
+  it("counts a sink once for each mesh among its variants", () => {
+    const store = storeWithRock();
+    updateNodeParams(store, "renderGraph", RENDER_SINK_ID, {
+      geometry: "variants",
+      variants: [
+        { mesh: "Rock", weight: 1 },
+        { mesh: "Chunk", weight: 2 },
+        { mesh: "Rock", weight: 1 },
+        { mesh: "", weight: 1 },
+      ],
+    });
+    expect(selectAssetUsage(store, "mesh")).toEqual(
+      new Map([
+        ["Rock", 1],
+        ["Chunk", 1],
+      ]),
+    );
+  });
 });

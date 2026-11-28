@@ -9,7 +9,7 @@ import type { BufferGeometry, Object3D, Texture, WebGLRenderer } from "three";
 
 import { meshTransformWarnings } from "../domain/meshDiagnostics";
 import {
-  encodeGeometrySource,
+  artifactGeometryKey,
   type GeometrySource,
   type RenderMode,
   toArtifactGeometrySource,
@@ -182,7 +182,7 @@ export class MeshView {
     }
     const warnings = [...budget.warnings, ...meshTransformWarnings(this.renderLive.graphView)];
 
-    const geometryKey = encodeGeometrySource(geometry);
+    const geometryKey = artifactGeometryKey(toArtifactGeometrySource(geometry));
     const currentCustomGeometryReference =
       geometry.kind === "custom" ? this.resolveMeshGeometries()[geometry.meshAssetName] : undefined;
     const structural =

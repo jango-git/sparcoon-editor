@@ -44,6 +44,9 @@
   "bad-finite-vector": {
     "message": "FXNodeDefinition: {where} має бути масивом із {width} скінченних чисел"
   },
+  "bad-finite-numbers": {
+    "message": "FXNodeDefinition: {where} має бути списком скінченних чисел"
+  },
   "bad-finite-scalar-or-vector": {
     "message": "FXNodeDefinition: {where} має бути скінченним числом або вектором з 1-4 компонент"
   },

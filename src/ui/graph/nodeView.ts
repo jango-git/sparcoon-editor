@@ -3,11 +3,12 @@
  * `update` re-syncs widgets from the model and skips a field being edited.
  */
 
+import { assetPicksOf } from "../../domain/assetPicks";
 import type { AttributeTypeName, GraphNode } from "../../domain/graphModel";
 import type { NodeMetrics } from "../../domain/layout/arrangeGraph";
 import type { FXNodeMeta, FXParamMeta, FXSocketMeta } from "../../domain/nodePalette";
 import { attributeNameFromSlot, humanizeKey } from "../../domain/nodePalette";
-import { assetParamsOf, type FXAssetKind } from "../../engine/core/nodes/FXAssetKind";
+import type { FXAssetKind } from "../../engine/core/nodes/FXAssetKind";
 import { t } from "../../i18n";
 import { nodeDescription, nodeLabel, nodeParamLabel, nodeSocketLabel } from "../../i18n/nodeText";
 import type { AssetPickerOption } from "../components/assetPicker";
@@ -37,6 +38,7 @@ import {
 } from "./nodeGrid";
 import { buildHelpIcon } from "./nodeHelpIcon";
 import { buildTextureAssetRows, type TextureAssetOption } from "./nodeTextureRow";
+import { buildVariantRows } from "./nodeVariantRows";
 import { NodeWidgets } from "./nodeWidgets";
 import { socketTypeColor } from "./socketColors";
 
@@ -310,9 +312,10 @@ export class NodeView {
         bodyRows.push(this.paramNameRow(node, paramNameKey));
       }
     }
-    for (const { key, kind } of assetParamsOf(metadata)) {
+    const picks = assetPicksOf(metadata);
+    for (const pick of picks.filter((each) => !each.list)) {
       bodyRows.push(
-        buildAssetRow(node, key, kind, assetOptions[kind] ?? [], {
+        buildAssetRow(node, pick.key, pick.kind, assetOptions[pick.kind] ?? [], {
           widgets: this.widgets,
           onParamChange: this.onParamChange,
           labelledRow: (label, control) => this.labelledRow(label, control),
@@ -333,6 +336,17 @@ export class NodeView {
     }
     for (const [key, parameter] of paramEntries) {
       bodyRows.push(this.paramRow(node, key, parameter));
+    }
+    for (const pick of picks.filter((each) => each.list)) {
+      bodyRows.push(
+        ...buildVariantRows(node, pick.key, assetOptions[pick.kind] ?? [], {
+          widgets: this.widgets,
+          onParamChange: this.onParamChange,
+          onLiveParamChange,
+          labelledRow: (label, control) => this.labelledRow(label, control),
+          scale,
+        }),
+      );
     }
 
     const body = mountBody(bodyRows);

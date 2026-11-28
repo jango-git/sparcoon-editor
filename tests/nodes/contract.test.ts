@@ -98,6 +98,8 @@ function distinctValue(spec: FXParamSpec): unknown {
       return {
         stops: [...spec.default.stops, { position: 0.5, color: [0.5, 0.5, 0.5, 1] }],
       };
+    case "numbers":
+      return [...spec.default, 0.5];
     case "enum":
     case "valueType":
       return spec.options.find((o) => o !== spec.default) ?? spec.default;

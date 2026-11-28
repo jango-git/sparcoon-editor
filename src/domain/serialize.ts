@@ -10,6 +10,7 @@ import type { FXGraphSnapshotData, FXNodeData } from "../engine/core/live/FXSnap
 import { FX_SNAPSHOT_VERSION } from "../engine/core/live/FXSnapshotData";
 import type { FXAttributeRequest } from "../engine/core/socket/FXAttribute";
 import type { FXGLSLTypeName } from "../engine/core/socket/FXValueType";
+import { FX_VARIANT_SLOT } from "../engine/render/target/FXParticleRenderTarget";
 import { isFakeNodeType, ROUTE_INPUT_KEY, ROUTE_TYPE } from "./fakeNodes";
 import type {
   AttributeTypeName,
@@ -21,16 +22,25 @@ import type {
 } from "./graphModel";
 import { resolveInputType } from "./graphTypeResolution";
 import { expandFamilyNode, nodeFamily, type ResolveWired } from "./nodeFamilies";
-import { attributeNameFromSlot, GraphKind, metaForNode } from "./nodePalette";
+import {
+  attributeNameFromSlot,
+  type GeometryVariant,
+  GraphKind,
+  metaForNode,
+  variantThresholds,
+} from "./nodePalette";
 import { isSink } from "./sinks";
 
 /**
  * `kind` disambiguates the (rare) non-unique node type for wire-driven family expansion
  * (split -> split-mat{N}); defaults safely since every matrix producer is `domain: "shared"`.
+ * `variants` are those a particle emitter's render graph draws (see `drawnGeometryVariants`),
+ * which feed its `variant` slot through a pick; with none the slot is dropped.
  */
 export function serializeGraph(
   graph: EditorGraph,
   kind: GraphKind = GraphKind.Render,
+  variants: readonly GeometryVariant[] = [],
 ): FXGraphSnapshotData {
   const resolveSource = makeRouteResolver(graph);
   const nodes: Record<string, FXNodeData> = {};
@@ -95,6 +105,7 @@ export function serializeGraph(
   const attributeTypes = new Map<string, AttributeTypeName>(
     graph.attributes.map((attribute) => [attribute.name, attribute.type]),
   );
+  let variantIndex: GraphSocketReference | undefined;
   const outputBindings: FXOutputBinding[] = [];
   for (const binding of graph.outputBindings) {
     // Resolve the bound source through any routes to the real producer; a binding fed by a
@@ -109,6 +120,10 @@ export function serializeGraph(
       continue;
     }
     const resolved: GraphOutputBinding = { ...binding, from };
+    if (resolved.slot === FX_VARIANT_SLOT) {
+      variantIndex = from;
+      continue;
+    }
     const name = attributeNameFromSlot(binding.slot);
     const type = name === undefined ? undefined : attributeTypes.get(name);
     if (name !== undefined && type !== undefined) {
@@ -121,6 +136,10 @@ export function serializeGraph(
       // Behavior bindings carry the sink phase through as an authoritative placement signal.
       ...(resolved.phase !== undefined ? { phase: resolved.phase } : {}),
     });
+  }
+
+  if (variants.length > 0) {
+    materializeVariantPick(variants, variantIndex, nodes, connections, outputBindings);
   }
 
   return { version: FX_SNAPSHOT_VERSION, nodes, connections, outputBindings };
@@ -212,6 +231,35 @@ function materializeAttributeWrite(
   connections.push({ from: binding.from, to: { nodeId: storeId, socketKey: "value" } });
   outputBindings.push({ slot: binding.slot, from: { nodeId: storeId, socketKey: "value" }, phase });
 }
+
+/**
+ * Feeds the `variant` slot of a sink drawing `variants` from a synthetic `variant-pick` node,
+ * which rounds and clamps `index`, what the sink's slot is wired with, or picks by the weights
+ * when it is unwired. A `variant` wire on a sink drawing no variants is dropped, so the shaders of
+ * another geometry carry no pick.
+ */
+function materializeVariantPick(
+  variants: readonly GeometryVariant[],
+  index: GraphSocketReference | undefined,
+  nodes: Record<string, FXNodeData>,
+  connections: FXConnection[],
+  outputBindings: FXOutputBinding[],
+): void {
+  nodes[VARIANT_PICK_ID] = {
+    type: "variant-pick",
+    params: { thresholds: variantThresholds(variants) },
+  };
+  if (index !== undefined) {
+    connections.push({ from: index, to: { nodeId: VARIANT_PICK_ID, socketKey: "index" } });
+  }
+  outputBindings.push({
+    slot: FX_VARIANT_SLOT,
+    from: { nodeId: VARIANT_PICK_ID, socketKey: "out" },
+  });
+}
+
+/** The id of the synthetic `variant-pick` node, one per render graph. */
+const VARIANT_PICK_ID = "variant:pick";
 
 /**
  * Flags a request for an attribute that is not declared or has another type, for example an

@@ -4,7 +4,13 @@ import type { LibraryAssetNames } from "../domain/assetChecks";
 import type { EditorGraph } from "../domain/graphModel";
 import { computeGraphStats } from "../domain/graphStats";
 import { GraphKind, metaFor } from "../domain/nodePalette";
-import { coerceGeometrySource, RENDER_SINK_TYPE } from "../domain/sinkMeta";
+import {
+  artifactMeshNames,
+  coerceGeometrySource,
+  RENDER_SINK_TYPE,
+  renderGraphVariants,
+  toArtifactGeometrySource,
+} from "../domain/sinkMeta";
 import { assetParamsOf, type FXAssetKind, mapAssetKinds } from "../engine/core/nodes/FXAssetKind";
 import type {
   AnimationTrack,
@@ -96,7 +102,7 @@ export function libraryAssetNames(source: SourceState): LibraryAssetNames {
 /**
  * How many nodes use each asset of `library`, keyed by name - every node picking it (Random Mesh
  * Point, Random Scene Mesh Point, Random Skinned Mesh Point, SDF Sample) and, for a mesh, every
- * surface sink drawing it as the geometry. Names with no users are absent (caller reads 0).
+ * surface sink drawing it as the geometry or one of its variants. Names with no users are absent (caller reads 0).
  */
 export function selectAssetUsage(store: Store, library: AssetLibrary): ReadonlyMap<string, number> {
   const usage = new Map<string, number>();
@@ -110,10 +116,9 @@ export function selectAssetUsage(store: Store, library: AssetLibrary): ReadonlyM
     for (const { name, graph } of authoredGraphs(owner)) {
       for (const node of Object.values(graph.nodes)) {
         if (library === "mesh" && node.type === RENDER_SINK_TYPE) {
-          const geometry = coerceGeometrySource(node.parameters["geometry"]);
-          if (geometry.kind === "custom") {
-            count(geometry.meshAssetName);
-          }
+          artifactMeshNames(
+            toArtifactGeometrySource(coerceGeometrySource(node.parameters)),
+          ).forEach(count);
         }
         for (const parameter of assetParamsOf(metaFor(GRAPH_SLOTS[name].kind, node.type))) {
           if (KIND_LIBRARIES[parameter.kind].library === library) {
@@ -170,7 +175,11 @@ export function selectSceneCost(store: Store): number {
     if (emitter.hidden === true) {
       continue;
     }
-    total += computeGraphStats(GraphKind.Render, emitter.renderGraph).cost;
+    total += computeGraphStats(
+      GraphKind.Render,
+      emitter.renderGraph,
+      renderGraphVariants(emitter.renderGraph),
+    ).cost;
     total += computeGraphStats(GraphKind.Behavior, emitter.behaviorGraph).cost;
     for (const { graph } of stripGraphs(emitter)) {
       total += computeGraphStats(GraphKind.Render, graph).cost;

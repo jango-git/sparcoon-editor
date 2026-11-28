@@ -1,10 +1,13 @@
+import { BoxGeometry } from "three";
 import { describe, expect, it } from "vitest";
 
 import { createEditApi } from "../../src/agent/editApi";
 import { liveSession, runTransaction, stagedSession } from "../../src/agent/transaction.Internal";
 import { RENDER_SINK_ID, SPAWN_SINK_ID } from "../../src/domain/nodePalette";
+import { addMeshAsset } from "../../src/model/commands";
 import { createDefaultEmitter, createInitialState } from "../../src/model/editorState";
 import { Store } from "../../src/model/store";
+import { bakeGeometryArrays } from "../../src/render/meshGeometryBaking";
 
 /** A store whose document holds two starter emitters (`emitter_a` active) and no meshes. */
 function twoEmitterStore(): Store {
@@ -188,6 +191,33 @@ describe("agent graph edits", () => {
     expect(() => graph.addNode("no-such-node")).toThrow(/not_found/);
     expect(() => graph.setParams("n_life", { nope: 1 })).toThrow(/invalid_argument/);
     expect(store.canUndo).toBe(false);
+  });
+
+  it("sets variants and their list in one call, and rejects a mesh the library lacks", () => {
+    const store = twoEmitterStore();
+    addMeshAsset(store, {
+      name: "Rock",
+      label: "Rock",
+      geometry: bakeGeometryArrays(new BoxGeometry(1, 1, 1)),
+      byteSize: 0,
+    });
+    const graph = apis(store).api.graph("emitter_a", "render");
+    graph.setParams(RENDER_SINK_ID, {
+      geometry: "variants",
+      variants: [{ mesh: "Rock", weight: 2 }],
+    });
+    expect(
+      store.getSource().scene.emitters[0]?.renderGraph.nodes[RENDER_SINK_ID]?.parameters,
+    ).toMatchObject({ geometry: "variants", variants: [{ mesh: "Rock", weight: 2 }] });
+    expect(() =>
+      graph.setParams(RENDER_SINK_ID, { variants: [{ mesh: "Chunk", weight: 1 }] }),
+    ).toThrow(/not_found/);
+    expect(() =>
+      graph.setParams(RENDER_SINK_ID, { variants: [{ mesh: "Rock", weight: -1 }] }),
+    ).toThrow(/invalid_argument/);
+    expect(() => graph.setParams(RENDER_SINK_ID, { geometry: "plane", variants: [] })).toThrow(
+      /invalid_argument/,
+    );
   });
 
   it("wires into a sink as an output binding and reports it as an edge to the sink", () => {

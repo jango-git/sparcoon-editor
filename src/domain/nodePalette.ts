@@ -17,6 +17,7 @@ import {
 import { ROUTE_TYPE, routeMeta } from "./fakeNodes";
 import type { AttributeTypeName, EditorAttribute, EditorGraph, GraphNode } from "./graphModel";
 import {
+  coerceGeometrySource,
   coerceRenderMode,
   DEFAULT_RENDER_HOST,
   isSinkType,
@@ -26,16 +27,22 @@ import {
 
 export type { FXNodeMeta, FXParamMeta, FXSocketMeta } from "../engine/core/nodes/FXSocketSpec";
 export {
+  artifactGeometryKey,
+  artifactMeshNames,
   coerceGeometry,
   coerceGeometrySource,
+  coerceGeometryVariants,
   coerceRenderMode,
   coerceSortInterval,
   DEFAULT_GEOMETRY,
   DEFAULT_RENDER_HOST,
   DEFAULT_RENDER_MODE,
-  encodeGeometrySource,
+  DEFAULT_VARIANT_WEIGHT,
+  drawnGeometryVariants,
   type GeometryKind,
   type GeometrySource,
+  type GeometryVariant,
+  isGeometryVariant,
   isSinkType,
   isStripHost,
   readRenderSinkConfig,
@@ -50,6 +57,8 @@ export {
   RENDER_SINK_ID,
   RENDER_SINK_TYPE,
   RENDER_SORT_INTERVAL_PARAM,
+  RENDER_VARIANTS_PARAM,
+  renderGraphVariants,
   type RenderHost,
   type RenderMode,
   type RenderSinkConfig,
@@ -78,6 +87,8 @@ export {
   type TrailSinkConfig,
   UPDATE_SINK_ID,
   UPDATE_SINK_TYPE,
+  VARIANTS_GEOMETRY,
+  variantThresholds,
 } from "./sinkMeta";
 
 /** Which authored graph a node belongs to. Maps to the engine node `domain`. */
@@ -225,11 +236,13 @@ export { attributeNameFromSlot } from "../engine/behavior/FXParticleBehaviorTarg
 
 /**
  * Engine-registered types the add-node menu hides: `store-attribute` writes are authored by
- * wiring a sink's `attr:<name>` slot; the `combine-mat{N}`/`split-mat{N}` variants are the
- * `nodeFamilies` facade's engine arm, never added directly.
+ * wiring a sink's `attr:<name>` slot, `variant-pick` by choosing variants on the surface sink; the
+ * `combine-mat{N}`/`split-mat{N}` variants are the `nodeFamilies` facade's engine arm, never added
+ * directly.
  */
 const EDITOR_HIDDEN_TYPES: ReadonlySet<string> = new Set([
   "store-attribute",
+  "variant-pick",
   "combine-mat2",
   "combine-mat3",
   "combine-mat4",
@@ -373,6 +386,7 @@ export function metaForNode(
       renderHost: host,
       attributes,
       meshAssetNames,
+      variants: coerceGeometrySource(node.parameters, host).kind === "variants",
     });
   }
   if (node.type === ROUTE_TYPE) {

@@ -141,7 +141,7 @@ export interface FXCustomParamMeta {
    * `texture`/`gradient` - a resource picker / gradient editor; `param-name` - a free-text field
    * naming a param's stable uniform/binding slot. `mesh-asset`, `scene-mesh-asset`,
    * `skinned-mesh-asset` and `volume-asset` - a picker of the content library's assets of a kind
-   * (see `FX_ASSET_KINDS`).
+   * (see `FX_ASSET_KINDS`). `mesh-variants` - the render sink's list of mesh assets with weights.
    */
   readonly kind:
     | "attribute-name"
@@ -152,7 +152,8 @@ export interface FXCustomParamMeta {
     | "mesh-asset"
     | "scene-mesh-asset"
     | "skinned-mesh-asset"
-    | "volume-asset";
+    | "volume-asset"
+    | "mesh-variants";
   readonly required: boolean;
 }
 

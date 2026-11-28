@@ -218,6 +218,8 @@ describe("emitProjectModule - structure", () => {
     expect(text).toContain("export class Effect extends FXEffect");
     // No Texture nodes in the default project -> no assets required.
     expect(text).toContain("export type EffectAssets = Record<string, never>;");
+    // Drawing no variants, it does not import their geometry builder.
+    expect(text).not.toContain("fxAcquireVariantGeometry");
   });
 
   it("stamps the runtime version it compiles against, in the spec and the header", () => {
@@ -243,6 +245,41 @@ describe("emitProjectModule - structure", () => {
     // On the JS behavior and on the GPU kernel, each by its own binding or uniform.
     expect(text.match(/volumes: \{"[\w$]+":"Rock SDF"\}/g)).toHaveLength(2);
     expect(text).toContain("  fxVolumeFetch,");
+  });
+
+  it("asks for every mesh of a variants geometry and carries the list to the artifact", () => {
+    const base = createTestState().source;
+    const emitter = base.scene.emitters[0];
+    const sink = emitter.renderGraph.nodes[RENDER_SINK_ID];
+    const renderGraph: EditorGraph = {
+      ...emitter.renderGraph,
+      nodes: {
+        ...emitter.renderGraph.nodes,
+        [RENDER_SINK_ID]: {
+          ...sink,
+          parameters: {
+            ...sink.parameters,
+            geometry: "variants",
+            variants: [
+              { mesh: "Rock", weight: 1 },
+              { mesh: "Chunk", weight: 3 },
+            ],
+          },
+        },
+      },
+    };
+    const text = emitProjectModule({
+      ...base,
+      scene: { ...base.scene, emitters: [{ ...emitter, renderGraph }] },
+    });
+    expect(text).toContain("Rock: BufferGeometry;");
+    expect(text).toContain("Chunk: BufferGeometry;");
+    expect(text).toContain(
+      'geometry: { type: "variants", externals: ["Rock","Chunk"], acquire: fxAcquireVariantGeometry },',
+    );
+    expect(text).toMatch(
+      /import \{[^}]*\bfxAcquireVariantGeometry,[^}]*\} from "sparcoon\/helpers";/,
+    );
   });
 
   it("refuses a volume the content library does not hold", () => {

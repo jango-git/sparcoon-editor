@@ -23,8 +23,10 @@ import { assembleKernelBody } from "../behavior/FXParticleBehaviorKernel.Interna
 import type { FXCompiledDrawStage } from "../core/codegen/drawStage.Internal";
 import { DRAW_COMPUTE_PARAMETERS } from "../core/codegen/drawStageBuild.Internal";
 import {
+  FX_VARIANT_GEOMETRY_HELPER,
   type FXGLSLHelperName,
   type FXJSHelperName,
+  type FXModuleHelperName,
   glslHelperSource,
 } from "../core/ir/FXHelpers.Internal";
 import type { FXAttributeRequest } from "../core/socket/FXAttribute";
@@ -165,7 +167,7 @@ export function renderArtifactBody(
     "{",
     `  lightingIntrinsics: ${JSON.stringify(shader.capabilities.lightingIntrinsics)},`,
     `  sceneDepth: ${JSON.stringify(shader.capabilities.sceneDepth)},`,
-    `  geometry: ${JSON.stringify(geometry)},`,
+    `  geometry: ${geometryLiteral(geometry)},`,
     `  options: { renderMode: ${JSON.stringify(renderMode)} },`,
     `  color: ${programLiteral("color", shader.color, stages)},`,
     ...(shader.shadow === undefined
@@ -176,6 +178,13 @@ export function renderArtifactBody(
     ...(shader.draw === undefined ? [] : [drawComputeLiteral(shader.draw)]),
     "}",
   ].join("\n");
+}
+
+/** The geometry source literal: a variants geometry names its builder, a module import. */
+function geometryLiteral(geometry: FXGeometrySource): string {
+  return geometry.type === "variants"
+    ? `{ type: "variants", externals: ${JSON.stringify(geometry.externals)}, acquire: ${FX_VARIANT_GEOMETRY_HELPER} }`
+    : JSON.stringify(geometry);
 }
 
 /** The `compute` method source. Its helpers are module imports, never inlined. */
@@ -189,7 +198,7 @@ function drawComputeLiteral(stage: FXCompiledDrawStage): string {
 
 export function helpersImportLines(
   specifier: string,
-  helpers: Iterable<FXJSHelperName | FXGLSLHelperName>,
+  helpers: Iterable<FXModuleHelperName>,
 ): string[] {
   const names = [...new Set(helpers)].sort();
   return names.length === 0

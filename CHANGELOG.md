@@ -14,6 +14,11 @@ an exported effect needs from the game are in the
   it in, and the surface's velocity there. Wired into the spawn, the velocity sends a particle off
   with the surface's motion. In the update, with the particle's seed, a particle stays on its point
   of the moving surface.
+- A particle emitter's Geometry takes Variants: several meshes of the library, each with a
+  weight, of which each particle draws one, all in one draw call. Unwired, the weights pick a
+  particle's mesh. The Variant slot of the surface sink picks it from the graph, by index in the
+  list. The agent API sets both through the sink's `geometry` and `variants` parameters in one
+  `setParams`.
 - A mesh from a `.glb` keeps its place in the file, and a skinned one its skin, skeleton and the
   clips that move its bones. Its row picks the clip the preview plays at the timeline's time.
 - A mesh's row shows the mesh in the preview scene, where its file places it.
@@ -31,7 +36,9 @@ an exported effect needs from the game are in the
   - several noises use one octave;
   - trail fades are straight lines between their keys;
   - small debris casts no shadow;
-  - Campfire's flames hold each frame of their sheet.
+  - Campfire's flames hold each frame of their sheet;
+  - Destruction's two large chunk emitters and Portal's two shard emitters are one emitter each,
+    drawing their meshes as variants.
 - The presets' preview scenes are one mesh with the colours in its vertices, drawn in one call
   (Shield's in two, its lights apart), and their boxes have no chamfers.
 - A behavior graph computes only what its outputs read: an output of a node nothing reads, such as

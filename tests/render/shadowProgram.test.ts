@@ -140,6 +140,20 @@ describe.each(COMPILERS)("the shadow program (%s)", (_tier, compiler) => {
     ]);
   });
 
+  it("carries the variant over, so the shadow drops the meshes the particle does not draw", () => {
+    const graph = graphOf(
+      {
+        col: reg.create("constant", { type: "color", value: [1, 1, 1, 1] }),
+        index: reg.create("constant", { type: "float", value: 1 }),
+      },
+      [],
+      [bind("albedo", "col", "out"), bind("variant", "index", "out")],
+    );
+    const shader = compiler.compile(graph, CASTING_PARTICLE_TARGET);
+    expect(Object.keys(shader.shadow?.outputs ?? {}).sort()).toEqual(["alpha", "variant"]);
+    expect(shader.color.outputs["variant"]).toBeDefined();
+  });
+
   it("reads an albedo lifted to the draw stage off its uniform, lifting nothing twice", () => {
     const graph = graphOf(
       {

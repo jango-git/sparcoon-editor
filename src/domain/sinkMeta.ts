@@ -8,6 +8,7 @@
 import type { FXGeometrySource, FXRenderMode } from "sparcoon";
 import type { FXRibbonUV, FXStripKind, FXStripOptions } from "sparcoon/editor";
 import { FX_STRIP_KINDS, FX_TRAIL_MAX_FRAMES } from "sparcoon/editor";
+import { fxAcquireVariantGeometry } from "sparcoon/helpers";
 
 import { killSlotOutput } from "../engine/behavior/FXKernelLifecycle.Internal";
 import {
@@ -20,8 +21,10 @@ import {
   FX_MESH_TARGET,
   FX_RIBBON_TARGET,
   FX_TRAIL_TARGET,
+  FX_VARIANT_SLOT,
 } from "../engine/render/target/FXParticleRenderTarget";
 import type { FXTarget } from "../engine/render/target/FXTarget";
+import { isRecord } from "../util/guards";
 import type { EditorAttribute, EditorGraph } from "./graphModel";
 
 /**
@@ -99,47 +102,145 @@ const GEOMETRY_OPTIONS: readonly GeometryKind[] = ["plane", "octagon", "box", "s
 export const DEFAULT_GEOMETRY: GeometryKind = "plane";
 
 /** Normalizes an unknown `geometry` parameter value to a known primitive (a `"mesh:"`-prefixed custom
- *  choice - see {@link coerceGeometrySource} - falls through to the primitive default here). */
+ *  choice or variants - see {@link coerceGeometrySource} - fall through to the primitive default
+ *  here). */
 export function coerceGeometry(value: unknown): GeometryKind {
   return (GEOMETRY_OPTIONS as readonly unknown[]).includes(value)
     ? (value as GeometryKind)
     : DEFAULT_GEOMETRY;
 }
 
+/** One mesh of a variants geometry, as the sink stores it: a mesh asset of the content library
+ *  (`""` until one is picked) and how often a particle draws it relative to the others. */
+export interface GeometryVariant {
+  readonly mesh: string;
+  readonly weight: number;
+}
+
 /** The discriminated choice an emitter's or VFX mesh's geometry resolves to: a built-in
- *  primitive, or a custom mesh asset from the content library. */
+ *  primitive, a custom mesh asset from the content library, or several of them, of which each
+ *  particle draws one. */
 export type GeometrySource =
   | { readonly kind: "primitive"; readonly primitive: GeometryKind }
-  | { readonly kind: "custom"; readonly meshAssetName: string };
+  | { readonly kind: "custom"; readonly meshAssetName: string }
+  | { readonly kind: "variants"; readonly variants: readonly GeometryVariant[] };
 
 /** The `geometry` parameter's stored-value prefix for a custom mesh-asset choice, e.g. `"mesh:wheel"` -
  *  disambiguates a mesh asset from a built-in primitive in the single structural string. */
 const CUSTOM_GEOMETRY_PREFIX = "mesh:";
 
-/** Encodes a {@link GeometrySource} back into the `geometry` parameter's stored string value. */
-export function encodeGeometrySource(source: GeometrySource): string {
-  return source.kind === "primitive"
-    ? source.primitive
-    : CUSTOM_GEOMETRY_PREFIX + source.meshAssetName;
+/** The `geometry` parameter's value choosing variants, listed in {@link RENDER_VARIANTS_PARAM}. */
+export const VARIANTS_GEOMETRY = "variants";
+
+/** The surface sink's list of {@link GeometryVariant}s, shown when the geometry is
+ *  {@link VARIANTS_GEOMETRY}. */
+export const RENDER_VARIANTS_PARAM = "variants";
+
+/** The weight of a newly added variant. */
+export const DEFAULT_VARIANT_WEIGHT = 1;
+
+/** Whether `entry` is a {@link GeometryVariant}: a mesh name and a finite weight of 0 or more. */
+export function isGeometryVariant(entry: unknown): entry is GeometryVariant {
+  return (
+    isRecord(entry) &&
+    typeof entry["mesh"] === "string" &&
+    typeof entry["weight"] === "number" &&
+    Number.isFinite(entry["weight"]) &&
+    entry["weight"] >= 0
+  );
 }
 
-/** Normalizes an unknown `geometry` parameter value to a {@link GeometrySource}: a `"mesh:<name>"`
- *  value is a custom mesh-asset reference (need not still exist); anything else is a primitive. */
-export function coerceGeometrySource(value: unknown): GeometrySource {
+/** The well-formed entries of an unknown stored variant list. */
+export function coerceGeometryVariants(value: unknown): GeometryVariant[] {
+  return Array.isArray(value) ? value.filter(isGeometryVariant) : [];
+}
+
+/** Normalizes a render sink's `geometry` (and, for variants, `variants`) parameter values to a
+ *  {@link GeometrySource}: a `"mesh:<name>"` value is a custom mesh-asset reference (need not
+ *  still exist), {@link VARIANTS_GEOMETRY} the variants listed on a particle emitter's sink,
+ *  anything else a primitive. */
+export function coerceGeometrySource(
+  parameters: Readonly<Record<string, unknown>> | undefined,
+  host: RenderHost = DEFAULT_RENDER_HOST,
+): GeometrySource {
+  const value = parameters?.["geometry"];
   if (typeof value === "string" && value.startsWith(CUSTOM_GEOMETRY_PREFIX)) {
     return { kind: "custom", meshAssetName: value.slice(CUSTOM_GEOMETRY_PREFIX.length) };
+  }
+  if (value === VARIANTS_GEOMETRY && host === "particle") {
+    return {
+      kind: "variants",
+      variants: coerceGeometryVariants(parameters?.[RENDER_VARIANTS_PARAM]),
+    };
   }
   return { kind: "primitive", primitive: coerceGeometry(value) };
 }
 
 /**
+ * The variants `source` draws, every row of the list so that an index means its row: all of them
+ * once one has a mesh, none while none has (the default primitive is drawn then) or for another
+ * geometry. A row with no mesh draws the plane and is never picked by weight.
+ */
+export function drawnGeometryVariants(source: GeometrySource): readonly GeometryVariant[] {
+  return source.kind === "variants" && source.variants.some((variant) => variant.mesh !== "")
+    ? source.variants
+    : [];
+}
+
+/**
+ * The thresholds `variant-pick` compares a particle's pick in `[0, 1)` with: the share of the
+ * weights of `variants` up to each but the last, a row with no mesh weighing 0. A weight of 0 is
+ * never drawn, and when every weight is 0 the rows with a mesh count as equal.
+ */
+export function variantThresholds(variants: readonly GeometryVariant[]): number[] {
+  const picked = variants.map((variant) => (variant.mesh === "" ? 0 : variant.weight));
+  const weights = picked.some((weight) => weight > 0)
+    ? picked
+    : variants.map((variant) => (variant.mesh === "" ? 0 : 1));
+  const total = weights.reduce((sum, weight) => sum + weight, 0);
+  let running = 0;
+  return weights.slice(0, -1).map((weight) => (running += weight) / total);
+}
+
+/**
  * Translates a GeometrySource into the artifact's external slot. A custom mesh asset is referenced
- * by name, not embedded.
+ * by name, not embedded. Variants draw the rows {@link drawnGeometryVariants} lists, a row with no
+ * mesh by an unbound name, and the default primitive when it lists none.
  */
 export function toArtifactGeometrySource(source: GeometrySource): FXGeometrySource {
-  return source.kind === "primitive"
-    ? { type: "primitive", primitive: source.primitive }
-    : { type: "custom", external: source.meshAssetName };
+  switch (source.kind) {
+    case "primitive":
+      return { type: "primitive", primitive: source.primitive };
+    case "custom":
+      return { type: "custom", external: source.meshAssetName };
+    case "variants": {
+      const drawn = drawnGeometryVariants(source);
+      return drawn.length === 0
+        ? { type: "primitive", primitive: DEFAULT_GEOMETRY }
+        : {
+            type: "variants",
+            externals: drawn.map((variant) => variant.mesh),
+            acquire: fxAcquireVariantGeometry,
+          };
+    }
+  }
+}
+
+/** The mesh assets `geometry` draws, each once, in order. */
+export function artifactMeshNames(geometry: FXGeometrySource): string[] {
+  switch (geometry.type) {
+    case "primitive":
+      return [];
+    case "custom":
+      return [geometry.external];
+    case "variants":
+      return [...new Set(geometry.externals.filter((name) => name !== ""))];
+  }
+}
+
+/** A key of `geometry`, equal for two geometries that draw the same. */
+export function artifactGeometryKey(geometry: FXGeometrySource): string {
+  return JSON.stringify(geometry);
 }
 
 function slotSocket(output: {
@@ -185,14 +286,17 @@ const UPDATE_SINK_BUILTINS: readonly FXSocketMeta[] = [
     : [slotSocket(killSlotOutput(behaviorTargets.update.killSlot))]),
 ];
 /** Whether the surface sink shows a slot in a render mode: `additivity` only when blending, the
- *  `alphaThreshold` cutoff in every mode but opaque, `albedo`, the `shadowThreshold` cutoff and
- *  the transforms always. */
-function showsSurfaceSlot(slot: string, renderMode: RenderMode): boolean {
+ *  `alphaThreshold` cutoff in every mode but opaque, `variant` only with variants to pick from,
+ *  `albedo`, the `shadowThreshold` cutoff and the transforms always. */
+function showsSurfaceSlot(slot: string, renderMode: RenderMode, variants: boolean): boolean {
   if (slot === "additivity") {
     return renderMode === "blending";
   }
   if (slot === "alphaThreshold") {
     return renderMode !== "opaque";
+  }
+  if (slot === FX_VARIANT_SLOT) {
+    return variants;
   }
   return true;
 }
@@ -206,11 +310,15 @@ const HOST_TARGETS: Readonly<Record<RenderHost, FXTarget>> = {
 
 /**
  * Surface sink input sockets for a render mode and host: the host's target outputs gated by the
- * mode.
+ * mode and by whether the geometry is variants.
  */
-function renderSinkInputsFor(renderMode: RenderMode, host: RenderHost): readonly FXSocketMeta[] {
+function renderSinkInputsFor(
+  renderMode: RenderMode,
+  host: RenderHost,
+  variants: boolean,
+): readonly FXSocketMeta[] {
   return HOST_TARGETS[host].outputs
-    .filter((output) => showsSurfaceSlot(output.slot, renderMode))
+    .filter((output) => showsSurfaceSlot(output.slot, renderMode, variants))
     .map(slotSocket);
 }
 
@@ -218,14 +326,16 @@ function attributeSocket(attribute: EditorAttribute): FXSocketMeta {
   return { key: attributeSlot(attribute.name), type: attribute.type, label: attribute.name };
 }
 
-/** The render sink's geometry selector: a built-in primitive, or (appended when the content
- *  library has any) a `"mesh:<name>"` custom mesh asset - see {@link coerceGeometrySource}. */
-function geometryParam(meshAssetNames: readonly string[]): FXParamMeta {
+/** The render sink's geometry selector: a built-in primitive, variants for a particle emitter,
+ *  or (appended when the content library has any) a `"mesh:<name>"` custom mesh asset - see
+ *  {@link coerceGeometrySource}. */
+function geometryParam(meshAssetNames: readonly string[], withVariants: boolean): FXParamMeta {
   return {
     kind: "structural",
     type: "enum",
     options: [
       ...GEOMETRY_OPTIONS,
+      ...(withVariants ? [VARIANTS_GEOMETRY] : []),
       ...meshAssetNames.map((name) => CUSTOM_GEOMETRY_PREFIX + name),
     ] as string[],
     default: DEFAULT_GEOMETRY,
@@ -358,19 +468,30 @@ export interface RenderSinkConfig {
   readonly drawParticles: boolean;
 }
 
-/** Reads a render graph's reserved-node parameters into a {@link RenderSinkConfig}; a
+/** Reads a render graph's reserved-node parameters into a {@link RenderSinkConfig} for `host`; a
  *  missing/blank node falls back to every parameter's default (Draw Particles on: only an explicit
  *  `false` turns it off). */
-export function readRenderSinkConfig(renderGraph: EditorGraph): RenderSinkConfig {
+export function readRenderSinkConfig(
+  renderGraph: EditorGraph,
+  host: RenderHost = DEFAULT_RENDER_HOST,
+): RenderSinkConfig {
   const surface = renderGraph.nodes[RENDER_SINK_ID]?.parameters;
   return {
-    geometry: coerceGeometrySource(surface?.["geometry"]),
+    geometry: coerceGeometrySource(surface, host),
     renderMode: coerceRenderMode(surface?.[RENDER_MODE_PARAM_KEY]),
     sortInterval: coerceSortInterval(surface?.[RENDER_SORT_INTERVAL_PARAM]),
     castShadow: surface?.[RENDER_CAST_SHADOW_PARAM] === true,
     receiveShadow: surface?.[RENDER_RECEIVE_SHADOW_PARAM] === true,
     drawParticles: surface?.[RENDER_DRAW_PARTICLES_PARAM] !== false,
   };
+}
+
+/** The variants a render graph of `host` draws (see {@link drawnGeometryVariants}). */
+export function renderGraphVariants(
+  renderGraph: EditorGraph,
+  host: RenderHost = DEFAULT_RENDER_HOST,
+): readonly GeometryVariant[] {
+  return drawnGeometryVariants(readRenderSinkConfig(renderGraph, host).geometry);
 }
 
 const DEFAULT_TRAIL_FRAMES = 16;
@@ -586,6 +707,9 @@ export interface SinkMetaOptions {
   /** Surface sink only: the content library's current mesh asset names, appended to the Geometry
    *  parameter's options as `"mesh:<name>"` choices. @defaultValue `[]` */
   readonly meshAssetNames?: readonly string[];
+  /** Surface sink only: whether its geometry is variants, which shows the `variant` slot and the
+   *  list of variants on a particle emitter's sink. @defaultValue `false` */
+  readonly variants?: boolean;
 }
 
 export function sinkMeta(type: string, options: SinkMetaOptions = {}): FXNodeMeta {
@@ -622,7 +746,7 @@ export function sinkMeta(type: string, options: SinkMetaOptions = {}): FXNodeMet
       type: RENDER_SINK_TYPE,
       category: "source",
       domain: "render",
-      inputs: renderSinkInputsFor(options.renderMode ?? DEFAULT_RENDER_MODE, host),
+      inputs: renderSinkInputsFor(options.renderMode ?? DEFAULT_RENDER_MODE, host, false),
       outputs: [],
       params:
         host === "trail"
@@ -641,12 +765,13 @@ export function sinkMeta(type: string, options: SinkMetaOptions = {}): FXNodeMet
       reads: [],
     };
   }
-  const geometry = geometryParam(options.meshAssetNames ?? []);
+  const geometry = geometryParam(options.meshAssetNames ?? [], !isMesh);
+  const variants = !isMesh && options.variants === true;
   return {
     type: RENDER_SINK_TYPE,
     category: "source",
     domain: "render",
-    inputs: renderSinkInputsFor(options.renderMode ?? DEFAULT_RENDER_MODE, host),
+    inputs: renderSinkInputsFor(options.renderMode ?? DEFAULT_RENDER_MODE, host, variants),
     outputs: [],
     // A mesh has no runtime emitter, so no camera depth-sort parameter. Both hosts carry the shadow flags.
     params: isMesh
@@ -664,6 +789,9 @@ export function sinkMeta(type: string, options: SinkMetaOptions = {}): FXNodeMet
           [RENDER_CAST_SHADOW_PARAM]: CAST_SHADOW_PARAM,
           [RENDER_RECEIVE_SHADOW_PARAM]: RECEIVE_SHADOW_PARAM,
         },
+    ...(variants
+      ? { customParams: [{ key: RENDER_VARIANTS_PARAM, kind: "mesh-variants", required: false }] }
+      : {}),
     reads: [],
   };
 }

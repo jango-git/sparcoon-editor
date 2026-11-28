@@ -62,6 +62,7 @@ export type FXParamSpec =
   | FXGenericValueParamSpec
   | FXInlineCurveParamSpec
   | FXGradientParamSpec
+  | FXNumberListParamSpec
   | FXEnumParamSpec
   | FXFlagParamSpec
   | FXValueTypeParamSpec;
@@ -120,6 +121,13 @@ export interface FXGradientParamSpec {
   readonly kind: "structural";
   readonly type: "gradient";
   readonly default: FXGradientData;
+}
+
+/** A list of numbers baked into the node's code. `structural`: editing it recompiles. */
+export interface FXNumberListParamSpec {
+  readonly kind: "structural";
+  readonly type: "numbers";
+  readonly default: readonly number[];
 }
 
 /** A structural choice from a fixed set of string options. */

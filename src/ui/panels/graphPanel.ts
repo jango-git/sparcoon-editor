@@ -6,12 +6,14 @@
  */
 
 import { computeGraphStats } from "../../domain/graphStats";
+import { renderGraphVariants } from "../../domain/nodePalette";
 import { t, type TKey } from "../../i18n";
 import { setEmitterStrip } from "../../model/commands";
 import type { LiveApplyStatus } from "../../model/editorState";
 import {
   authoredGraphs,
   GRAPH_SLOTS,
+  renderHostFor,
   STRIP_NAMES,
   type StripName,
   stripSlot,
@@ -76,8 +78,13 @@ export function createGraphPanel(context: EditorContext, graphView: GraphViewSta
   // Nodes and cost summed over every graph the active owner authors. Changes only on a structural
   // edit.
   const updateStats = (): void => {
-    const totals = authoredGraphs(selectActiveGraphOwner(store)).map(({ name, graph: authored }) =>
-      computeGraphStats(GRAPH_SLOTS[name].kind, authored),
+    const owner = selectActiveGraphOwner(store);
+    const totals = authoredGraphs(owner).map(({ name, graph: authored }) =>
+      computeGraphStats(
+        GRAPH_SLOTS[name].kind,
+        authored,
+        renderGraphVariants(authored, renderHostFor(owner.kind, name)),
+      ),
     );
     stats.report(
       totals.reduce((sum, total) => sum + total.nodeCount, 0),

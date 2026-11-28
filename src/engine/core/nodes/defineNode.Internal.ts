@@ -14,6 +14,7 @@ import type { FXAssetKind, FXAssetRead } from "./FXAssetKind";
 import type { FXCurveData, FXGradientData, FXParamSpec } from "./FXParamSpec";
 import type { FXSocketSpec } from "./FXSocketSpec";
 import {
+  finiteNumbers,
   finiteScalar,
   finiteScalarOrVector,
   finiteVectorOrSplat,
@@ -560,6 +561,8 @@ export class FXDescriptorNode extends FXGraphNode {
         }
         return raw as FXCurveData;
       }
+      case "numbers":
+        return finiteNumbers(where, raw);
       case "gradient": {
         const stops = (raw as FXGradientData | undefined)?.stops;
         // Serialized input can be null; `!raw` excludes it.

@@ -4,6 +4,7 @@
  * coordinates.
  */
 
+import { assetPicksOf } from "../../domain/assetPicks";
 import { bindingSinkId, findIncomingEdge } from "../../domain/graphEdges";
 import type {
   AttributeTypeName,
@@ -17,6 +18,7 @@ import { computeNodeCosts, computeSinkCost } from "../../domain/graphStats";
 import type { CommentMembers } from "../../domain/layout/commentGather";
 import type { FXNodeMeta, FXSocketMeta, RenderHost } from "../../domain/nodePalette";
 import {
+  coerceGeometrySource,
   GraphKind,
   isFakeNodeType,
   isMeshExcludedRenderNode,
@@ -27,6 +29,7 @@ import {
   paletteForKind,
   RENDER_SINK_ID,
   RENDER_SINK_TYPE,
+  renderGraphVariants,
   ROUTE_TYPE,
   searchTagsFor,
   SPAWN_SINK_ID,
@@ -42,7 +45,7 @@ import {
   inheritSourceOf,
 } from "../../engine/behavior/FXInherit";
 import type { FXInheritBuiltin } from "../../engine/behavior/FXInheritPlan";
-import { assetParamsOf, type FXAssetKind } from "../../engine/core/nodes/FXAssetKind";
+import type { FXAssetKind } from "../../engine/core/nodes/FXAssetKind";
 import { t } from "../../i18n";
 import { nodeDescription, nodeLabel, nodeSearchTags } from "../../i18n/nodeText";
 import {
@@ -484,7 +487,17 @@ export class GraphCanvas {
     // update share one FXGraph but are otherwise unrelated kernels.
     const sinkCosts: ReadonlyMap<string, number> =
       this.activeKind() === GraphKind.Render
-        ? new Map([[RENDER_SINK_ID, computeSinkCost(GraphKind.Render, graph)]])
+        ? new Map([
+            [
+              RENDER_SINK_ID,
+              computeSinkCost(
+                GraphKind.Render,
+                graph,
+                undefined,
+                renderGraphVariants(graph, this.activeRenderHost()),
+              ),
+            ],
+          ])
         : new Map([
             [SPAWN_SINK_ID, computeSinkCost(GraphKind.Behavior, graph, "spawn")],
             [UPDATE_SINK_ID, computeSinkCost(GraphKind.Behavior, graph, "update")],
@@ -1352,7 +1365,8 @@ export class GraphCanvas {
 
   /**
    * A node's socket-shape signature - a change forces a view rebuild. A behavior sink keys off
-   * the graph's attribute set, the surface sink (`$out`) off its render mode; every other node
+   * the graph's attribute set, the surface sink (`$out`) off its render mode and its geometry's
+   * kind and variant meshes (a variant shows a slot and a row, its weight is edited in place); every other node
    * keys off its resolved socket shape plus whatever else can reshape its editor (connected
    * inputs, its `valueType` choice, or - for `custom-attribute`/`texture` - the library it picks from).
    */
@@ -1365,9 +1379,13 @@ export class GraphCanvas {
       // their names in so an upload/delete refreshes the dropdown.
       // JSON-encoded, not comma-joined: an uploaded mesh's name is unsanitized user text (ingestMesh
       // does not identifier-sanitize it, unlike texture names) and could itself contain a comma.
+      const geometry = coerceGeometrySource(node.parameters, this.activeRenderHost());
+      const variantMeshes =
+        geometry.kind === "variants" ? geometry.variants.map((variant) => variant.mesh) : [];
       return (
         `renderMode:${String(node.parameters["renderMode"])}|host:${this.activeRenderHost()}` +
-        `|meshes:${JSON.stringify(this.meshAssetNames())}`
+        `|meshes:${JSON.stringify(this.meshAssetNames())}` +
+        `|geometry:${geometry.kind}|variants:${JSON.stringify(variantMeshes)}`
       );
     }
     if (node.type === SPAWN_SINK_TYPE || node.type === UPDATE_SINK_TYPE) {
@@ -1560,7 +1578,8 @@ export class GraphCanvas {
   }
 }
 
-/** The asset kinds a node of `metadata` picks (Random Mesh Point a mesh, SDF Sample a volume). */
+/** The asset kinds a node of `metadata` picks (Random Mesh Point a mesh, SDF Sample a volume, the
+ *  surface sink's variants meshes). */
 function assetKindsPicked(metadata: ReturnType<typeof metaForNode>): FXAssetKind[] {
-  return assetParamsOf(metadata).map((parameter) => parameter.kind);
+  return [...new Set(assetPicksOf(metadata).map((pick) => pick.kind))];
 }

@@ -37,6 +37,21 @@ export function finiteVector(where: string, raw: unknown, width: number): readon
   return (raw as number[]).slice();
 }
 
+/** Validates a list of finite numbers of any length; returns a defensive copy. */
+export function finiteNumbers(where: string, raw: unknown): readonly number[] {
+  if (
+    !Array.isArray(raw) ||
+    !raw.every((component) => typeof component === "number" && Number.isFinite(component))
+  ) {
+    throw new FXCompilerErrorException({
+      code: "bad-finite-numbers",
+      message: `FXNodeDefinition: ${where} expects a list of finite numbers`,
+      params: { where },
+    });
+  }
+  return (raw as number[]).slice();
+}
+
 /**
  * A fixed-`width` vector, or a single finite number splatted across it - the same rule as a wired
  * scalar on a vector input. Returns a fresh array.
