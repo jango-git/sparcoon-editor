@@ -43,6 +43,7 @@ export class NodeWidgets {
   private readonly genericValueKey: string | undefined;
   private readonly genericTypeKey: string | undefined;
   private genericValueControl: HTMLElement | undefined;
+  private readonly parameterDefaults: ReadonlyMap<string, unknown>;
 
   constructor(
     metadata: FXNodeMeta | undefined,
@@ -58,6 +59,9 @@ export class NodeWidgets {
     private readonly scale?: () => number,
   ) {
     const allParameters = metadata === undefined ? [] : Object.entries(metadata.params);
+    this.parameterDefaults = new Map(
+      allParameters.map(([key, parameter]) => [key, parameter.default]),
+    );
     const genericTypeParam = allParameters.find(
       ([, parameter]) => parameter.kind === "structural" && parameter.type === "valueType",
     );
@@ -90,7 +94,7 @@ export class NodeWidgets {
   /** Re-syncs every control from the node's params. */
   public sync(node: GraphNode): void {
     for (const [key, sync] of this.paramSyncers) {
-      sync(node.parameters[key]);
+      sync(node.parameters[key] ?? this.parameterDefaults.get(key));
     }
   }
 

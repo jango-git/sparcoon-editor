@@ -75,9 +75,9 @@ export function placeRows(layered: LayeredGraph, grid: number): void {
 
 /**
  * Parts of a level no wire joins are placed independently by the sweeps and can drift apart,
- * leaving empty space between them. Taken top to bottom, each part is moved up as far as the
- * columns it shares with the parts above allow, spacing kept. A part that interleaves with those
- * above in some column keeps its place.
+ * leaving empty space between them. Taken top to bottom, each part is moved up as far as every
+ * entity above it in its columns allows, spacing kept, whether that entity's part has been moved
+ * yet or not. A part that interleaves with those above in some column keeps its place.
  */
 function closeComponentGaps(layered: LayeredGraph, grid: number): void {
   const { layers, links } = layered;
@@ -114,34 +114,37 @@ function closeComponentGaps(layered: LayeredGraph, grid: number): void {
   const top = (members: readonly LayoutEntity[]): number =>
     Math.min(...members.map((entity) => entity.y));
   const ordered = [...components.values()].sort((first, second) => top(first) - top(second));
-  /** The lowest entity placed so far in each layer. */
-  const lowest = new Map<number, LayoutEntity>();
-  const place = (members: readonly LayoutEntity[]): void => {
-    for (const entity of members) {
-      const known = lowest.get(entity.layer);
-      if (known === undefined || known.y + known.height < entity.y + entity.height) {
-        lowest.set(entity.layer, entity);
-      }
-    }
-  };
+  const placed = new Set<LayoutEntity>();
   const [first, ...rest] = ordered;
-  place(first ?? []);
+  for (const entity of first ?? []) {
+    placed.add(entity);
+  }
   for (const members of rest) {
-    const highest = new Map<number, LayoutEntity>();
-    for (const entity of members) {
-      const known = highest.get(entity.layer);
-      if (known === undefined || entity.y < known.y) {
-        highest.set(entity.layer, entity);
-      }
-    }
+    const own = new Set(members);
     let room = Infinity;
-    for (const [layer, upper] of highest) {
-      const above = lowest.get(layer);
-      if (above !== undefined) {
-        room = Math.min(room, upper.y - (above.y + above.height + gapBetween(above, upper, grid)));
+    for (const entity of members) {
+      for (const other of layers[entity.layer] ?? []) {
+        if (own.has(other)) {
+          continue;
+        }
+        if (other.y < entity.y) {
+          room = Math.min(
+            room,
+            entity.y - (other.y + other.height + gapBetween(other, entity, grid)),
+          );
+        } else if (placed.has(other)) {
+          room = Math.min(room, 0);
+        }
       }
     }
     if (room === Infinity) {
+      const lowest = new Map<number, LayoutEntity>();
+      for (const entity of placed) {
+        const known = lowest.get(entity.layer);
+        if (known === undefined || known.y + known.height < entity.y + entity.height) {
+          lowest.set(entity.layer, entity);
+        }
+      }
       room = top(members) - Math.min(...[...lowest.values()].map((entity) => entity.y));
     }
     const shift = Math.floor(room / grid) * grid;
@@ -150,7 +153,9 @@ function closeComponentGaps(layered: LayeredGraph, grid: number): void {
         entity.y -= shift;
       }
     }
-    place(members);
+    for (const entity of members) {
+      placed.add(entity);
+    }
   }
 }
 

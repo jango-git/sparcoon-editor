@@ -1,3 +1,5 @@
+import type { FXSimulationSpace } from "sparcoon";
+
 import type { FXExpr } from "../ir/FXExpr";
 import type { FXExprBuilderApi } from "../ir/FXExprBuilder";
 import type { FXGLSLHelperName } from "../ir/FXHelpers.Internal";
@@ -22,6 +24,8 @@ export interface FXValueParam {
  * compiler. Codegen is SSA-style: every output is a named local, computed once even if shared.
  */
 export interface FXCompilerContext {
+  /** The space every value of the graph is in (the target's). */
+  readonly simulationSpace: FXSimulationSpace;
   /** The IR-builder facade for a node's `build`, with `call` bound to this backend's signature registry. */
   readonly builders: FXExprBuilderApi;
 

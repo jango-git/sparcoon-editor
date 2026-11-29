@@ -5,7 +5,7 @@
  * actually accepts.
  */
 
-import type { FXGeometrySource, FXRenderMode } from "sparcoon";
+import type { FXGeometrySource, FXRenderMode, FXSimulationSpace } from "sparcoon";
 import type { FXRibbonUV, FXStripKind, FXStripOptions } from "sparcoon/editor";
 import { FX_STRIP_KINDS, FX_TRAIL_MAX_FRAMES } from "sparcoon/editor";
 import { fxAcquireVariantGeometry } from "sparcoon/helpers";
@@ -414,6 +414,28 @@ const TRY_GPU_SIMULATION_PARAM: FXParamMeta = {
 
 export const SPAWN_TRY_GPU_SIMULATION_PARAM = "tryGpuSimulation";
 
+/**
+ * The space the emitter's particles and every value of its graphs are in: the world, or the
+ * emitter's own frame (they move, turn and scale with it).
+ */
+const SIMULATION_SPACE_OPTIONS: readonly FXSimulationSpace[] = ["world", "emitter"];
+
+const SIMULATION_SPACE_PARAM: FXParamMeta = {
+  kind: "structural",
+  type: "enum",
+  options: SIMULATION_SPACE_OPTIONS,
+  default: "world",
+};
+
+export const SPAWN_SIMULATION_SPACE_PARAM = "simulationSpace";
+
+/** Normalizes an unknown `simulationSpace` parameter value to a known space. */
+function coerceSimulationSpace(value: unknown): FXSimulationSpace {
+  return (SIMULATION_SPACE_OPTIONS as readonly unknown[]).includes(value)
+    ? (value as FXSimulationSpace)
+    : "world";
+}
+
 /** Default expected particle count of a new emitter. */
 const DEFAULT_EXPECTED_CAPACITY = 256;
 
@@ -438,10 +460,12 @@ function coerceExpectedCapacity(value: unknown): number {
   return Number.isFinite(parsed) && parsed >= 1 ? Math.floor(parsed) : DEFAULT_EXPECTED_CAPACITY;
 }
 
-/** The spawn graph's runtime config: the GPU-simulation opt-in and the emitter's buffer capacity. */
+/** The spawn graph's runtime config: the GPU-simulation opt-in, the emitter's buffer capacity and
+ *  the space it simulates in. */
 export interface SpawnSinkConfig {
   readonly tryGpuSimulation: boolean;
   readonly expectedCapacity: number;
+  readonly simulationSpace: FXSimulationSpace;
 }
 
 /**
@@ -453,6 +477,7 @@ export function readSpawnSinkConfig(behaviorGraph: EditorGraph): SpawnSinkConfig
   return {
     tryGpuSimulation: spawn?.[SPAWN_TRY_GPU_SIMULATION_PARAM] !== false,
     expectedCapacity: coerceExpectedCapacity(spawn?.[SPAWN_EXPECTED_CAPACITY_PARAM]),
+    simulationSpace: coerceSimulationSpace(spawn?.[SPAWN_SIMULATION_SPACE_PARAM]),
   };
 }
 
@@ -724,6 +749,7 @@ export function sinkMeta(type: string, options: SinkMetaOptions = {}): FXNodeMet
       params: {
         [SPAWN_TRY_GPU_SIMULATION_PARAM]: TRY_GPU_SIMULATION_PARAM,
         [SPAWN_EXPECTED_CAPACITY_PARAM]: EXPECTED_CAPACITY_PARAM,
+        [SPAWN_SIMULATION_SPACE_PARAM]: SIMULATION_SPACE_PARAM,
       },
       reads: [],
     };

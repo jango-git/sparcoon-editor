@@ -69,16 +69,18 @@ export function classifyRates(
 }
 
 /**
- * A rough ALU count of one expression - what moving it saves: every arithmetic, call, select and
- * raw node counts one; refs, literals and the pure data movement of swizzles, constructors and
- * column reads count nothing.
+ * A rough ALU count of one expression - what moving it saves: every arithmetic, select and raw
+ * node counts one, a call one per component of its result (an `inverse` of a mat4 is no single
+ * operation); refs, literals and the pure data movement of swizzles, constructors and column reads
+ * count nothing.
  */
 export function operationCount(expression: FXExpr): number {
   const own = ((): number => {
     switch (expression.kind) {
+      case "call":
+        return expression.type.components;
       case "bin":
       case "un":
-      case "call":
       case "select":
       case "raw":
         return 1;

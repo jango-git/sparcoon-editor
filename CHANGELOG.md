@@ -9,6 +9,10 @@ an exported effect needs from the game are in the
 
 ### Added
 
+- Simulation Space on the Spawn sink: in Emitter, an emitter's particles live in its own frame and
+  move, turn and scale with it, trails and ribbons included. World keeps them in the world, as
+  before. The From World node brings a world-space point or direction into an Emitter graph. See
+  [Simulation space](README.md#simulation-space).
 - Quality levels. The game plays effects at Low, Medium or High, picked for the device: below
   High fewer particles spawn and sorting runs less often, and at Low nothing casts a shadow. The
   bars button on an object's timeline row shows it only from Medium or only at High, and the game
@@ -37,10 +41,23 @@ an exported effect needs from the game are in the
 - The bundled presets cost less to draw. Large soft sprites use the octagon geometry, and
   Destruction's two large chunk emitters and Portal's two shard emitters are one emitter each,
   drawing their meshes as variants.
+- In Shield, Portal, Destruction and Lightning Crack, the emitters whose particles follow the effect
+  simulate in Emitter space. Moved, turned or scaled in the game, their particles turn and scale
+  with it, and the trails of Shield's and Destruction's bolts and of Portal's sparks and grit move
+  with it.
 - A behavior graph computes only what its outputs read: an output of a node nothing reads, such as
   the normal of a Random Mesh Point placing particles by its position, costs nothing. Random values
   drawn after an unread one change, so particles may spawn at other points. Hash and Random Mesh
   Point keep their values. An exported effect changes once re-exported.
+- The timeline's name column widens to the longest name with its row's buttons, from 200 to 480
+  pixels. A width dragged by hand holds until the divider is double-clicked.
+
+### Fixed
+
+- The Spawn sink of an emitter could show Try GPU Simulation unchecked while it was on. A node of
+  a project saved before one of its parameters existed showed `undefined` in that parameter's
+  list. A project now opens with every parameter at its value or default, and saves it.
+- Arrange could lay one card over another in a graph, or a comment, holding parts no wire joins.
 
 ## 0.7.0 - 2026-11-26
 

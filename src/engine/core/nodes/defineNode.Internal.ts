@@ -1,3 +1,5 @@
+import type { FXSimulationSpace } from "sparcoon";
+
 import type { FXCompilerContext, FXValueParamHandle } from "../compiler/FXCompilerContext";
 import { FXCompilerErrorException } from "../compiler/FXCompilerError";
 import { FXGraphNode } from "../FXGraphNode";
@@ -50,7 +52,7 @@ export interface FXDescriptorBuildArgs {
   readonly params: Record<string, FXExpr | string | boolean>;
   /** The node's resolved generic type `T` (only meaningful for a generic node). */
   readonly resolvedT: FXValueType;
-  readonly target: { read: (name: string) => FXExpr };
+  readonly target: { read: (name: string) => FXExpr; simulationSpace: FXSimulationSpace };
   /** Materializes a shared sub-expression into an SSA local (see {@link FXCompilerContext.defineLocal}). */
   readonly local: (hint: string, expr: FXExpr) => FXExpr;
   /** Links a GLSL helper the node's `raw` GLSL calls (see {@link FXCompilerContext.emitHelper}). */
@@ -372,7 +374,10 @@ export class FXDescriptorNode extends FXGraphNode {
       params: parameters,
       assets: this.assets.resolve(context, this.type),
       resolvedT,
-      target: { read: (name) => context.readTargetInput(name) },
+      target: {
+        read: (name) => context.readTargetInput(name),
+        simulationSpace: context.simulationSpace,
+      },
       local: (hint, expr) => context.defineLocal(hint, expr),
       emitHelper: (helper) => context.emitHelper(helper),
       fn: context.builders,

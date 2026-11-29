@@ -87,6 +87,7 @@ const IDENTITY_EMITTER: FXEmitterTransform = {
   worldMatrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
   velocity: [0, 0, 0],
   angularVelocity: [0, 0, 0],
+  simulationMatrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
 };
 
 type Bindings = Readonly<Record<string, FXKernelBindingHandle>>;

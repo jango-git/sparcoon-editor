@@ -2,7 +2,7 @@
  * Live compile, runtime options, GPU budget and built state of an emitter's trail or ribbon graph.
  */
 
-import type { FXBufferLayout, FXRenderArtifact } from "sparcoon";
+import type { FXBufferLayout, FXRenderArtifact, FXSimulationSpace } from "sparcoon";
 import type { FXStripOptions } from "sparcoon/editor";
 
 import { unwrittenAttributeWarnings } from "../domain/attributeChecks";
@@ -66,12 +66,13 @@ export class EmitterStrip<K extends StripName = StripName> {
     public readonly strip: K,
     private readonly registry: FXNodeRegistry<FXRenderNode>,
     private readonly tier: FXGLSLRenderTier,
+    private readonly simulationSpace: () => FXSimulationSpace,
   ) {
     const live: FXLiveGraph<FXRenderNode, FXCompiledShader> = new FXLiveGraph(
       new FXGraphReconciler(registry),
       new FXRenderLiveBackend(
         tier,
-        (attributes) => buildStripTarget(strip, attributes),
+        (attributes) => buildStripTarget(strip, attributes, simulationSpace()),
         (compiled) => {
           this.shader = compiled;
           this.attributes = collectAttributeRequests(live.graphView).requests;
@@ -200,7 +201,7 @@ export class EmitterStrip<K extends StripName = StripName> {
       shader,
       snapshot,
       registry: this.registry,
-      buildTarget: (attributes) => buildStripTarget(this.strip, attributes),
+      buildTarget: (attributes) => buildStripTarget(this.strip, attributes, this.simulationSpace()),
     });
     const assemble = (compiled: FXCompiledShader): FXRenderArtifact =>
       compiled === shader

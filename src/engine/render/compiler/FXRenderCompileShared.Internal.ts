@@ -181,6 +181,7 @@ export function finalizeRenderPrograms<L extends FXTypedLocal>(
     capabilities,
     ...(placement.draw === undefined ? {} : { draw: placement.draw }),
     hash,
+    simulationSpace: target.simulationSpace,
   };
 }
 

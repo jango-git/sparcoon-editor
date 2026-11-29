@@ -8,12 +8,14 @@ import {
   DEFAULT_GEOMETRY,
   DEFAULT_RENDER_HOST,
   DEFAULT_RENDER_MODE,
+  defaultParametersFor,
   GraphKind,
   isSinkType,
   isStripHost,
   RENDER_SINK_ID,
   RENDER_SINK_TYPE,
   type RenderHost,
+  sinkMeta,
   SPAWN_SINK_ID,
   SPAWN_SINK_TYPE,
   UPDATE_SINK_ID,
@@ -29,13 +31,16 @@ export function isSink(node: Pick<GraphNode, "type"> | undefined): boolean {
   return node !== undefined && isSinkType(node.type);
 }
 
+/** A sink with every parameter its schema declares at its default, `parameters` over them. */
 function makeSink(
   id: string,
   type: string,
   position: GraphPosition,
   parameters: Record<string, unknown> = {},
+  host: RenderHost = DEFAULT_RENDER_HOST,
 ): GraphNode {
-  return { id, type, parameters, position };
+  const defaults = defaultParametersFor(sinkMeta(type, { renderHost: host }));
+  return { id, type, parameters: { ...defaults, ...parameters }, position };
 }
 
 function createBehaviorSinks(): readonly GraphNode[] {
@@ -55,6 +60,7 @@ export function createRenderSink(host: RenderHost = DEFAULT_RENDER_HOST): GraphN
     isStripHost(host)
       ? { renderMode: DEFAULT_RENDER_MODE }
       : { geometry: DEFAULT_GEOMETRY, renderMode: DEFAULT_RENDER_MODE },
+    host,
   );
 }
 

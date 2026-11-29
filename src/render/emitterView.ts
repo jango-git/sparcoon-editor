@@ -11,7 +11,7 @@ import type {
   FXRenderArtifact,
   FXUniformValue,
 } from "sparcoon";
-import { fxGetQuality, type FXQualityLevel } from "sparcoon";
+import { fxGetQuality, type FXQualityLevel, type FXSimulationSpace } from "sparcoon";
 import type {
   FXApplyValues,
   FXEmitterBurstOptions,
@@ -231,6 +231,9 @@ export class EmitterView implements GraphApplier, FXSpawnTarget, FXParticleEvent
   private currentTryGpuSimulation = false;
   // Cast-shadow flag of the current apply. The shadow program compiles only when it is set.
   private currentCastShadow = false;
+  /** Spawn-sink simulation space of the current apply: every target, the strips' too, compiles
+   *  in it. */
+  private currentSimulationSpace: FXSimulationSpace = "world";
 
   private readonly drivenParams = new Set<string>();
   // Reapplied to a rebuilt emitter so the pose does not snap to the origin.
@@ -263,7 +266,8 @@ export class EmitterView implements GraphApplier, FXSpawnTarget, FXParticleEvent
       new FXGraphReconciler(renderRegistry),
       new FXRenderLiveBackend(
         renderBackend,
-        (attributes) => buildParticleTarget(attributes, this.currentCastShadow),
+        (attributes) =>
+          buildParticleTarget(attributes, this.currentCastShadow, this.currentSimulationSpace),
         (compiled) => {
           this.shader = compiled;
           this.renderAttributes = collectAttributeRequests(this.renderLive.graphView).requests;
@@ -279,7 +283,12 @@ export class EmitterView implements GraphApplier, FXSpawnTarget, FXParticleEvent
           this.behaviorAttributes = collectAttributeRequests(this.behaviorLive.graphView).requests;
         },
         (attributes, graph) =>
-          particleBehaviorTargetsFor(graph, this.currentTryGpuSimulation, attributes),
+          particleBehaviorTargetsFor(
+            graph,
+            this.currentTryGpuSimulation,
+            attributes,
+            this.currentSimulationSpace,
+          ),
       ),
     );
   }
@@ -381,6 +390,7 @@ export class EmitterView implements GraphApplier, FXSpawnTarget, FXParticleEvent
     // Set before `behaviorLive.apply`, whose validation reads it synchronously.
     this.currentTryGpuSimulation = spawnConfig.tryGpuSimulation;
     this.currentCastShadow = castShadow;
+    this.currentSimulationSpace = spawnConfig.simulationSpace;
     const hold = (statuses: HeldStatuses): GraphApplyResult => heldResult(stripNames, statuses);
 
     // Live graphs never throw. A bad edit comes back in `errors` and the last good IR is kept.
@@ -706,6 +716,7 @@ export class EmitterView implements GraphApplier, FXSpawnTarget, FXParticleEvent
         name,
         this.renderRegistry,
         this.renderBackend,
+        () => this.currentSimulationSpace,
       ));
       return [{ name, live, input }];
     });
@@ -873,7 +884,8 @@ export class EmitterView implements GraphApplier, FXSpawnTarget, FXParticleEvent
       shader,
       snapshot,
       registry: this.renderRegistry,
-      buildTarget: (attributes) => buildParticleTarget(attributes, this.currentCastShadow),
+      buildTarget: (attributes) =>
+        buildParticleTarget(attributes, this.currentCastShadow, this.currentSimulationSpace),
     });
     const assemble = (compiled: FXCompiledShader): FXRenderArtifact =>
       compiled === shader

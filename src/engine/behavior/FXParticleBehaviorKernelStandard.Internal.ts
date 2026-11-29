@@ -6,6 +6,7 @@ import {
   FX_TRANSFORM_FEEDBACK_OBJECT_VELOCITY_UNIFORM,
   FX_TRANSFORM_FEEDBACK_QUALITY_UNIFORM,
   FX_TRANSFORM_FEEDBACK_RAND_SEED_UNIFORM,
+  FX_TRANSFORM_FEEDBACK_SIMULATION_MATRIX_UNIFORM,
 } from "sparcoon";
 
 import type { FXCompiledDrawStage, FXTypedLocal } from "../core/codegen/drawStage.Internal";
@@ -54,6 +55,7 @@ import {
   inheritedUniform,
   inheritedUniformRead,
   SCENE_DEPTH_UNIFORMS,
+  SIMULATION_MATRIX_UNIFORM,
   transformFeedbackUniformBudget,
 } from "./FXKernelUniformsStandard.Internal";
 import {
@@ -124,6 +126,7 @@ const EMITTER_FIELD_UNIFORMS: Readonly<Record<FXEmitterTransformField, string>> 
   worldMatrix: FX_TRANSFORM_FEEDBACK_MODEL_MATRIX_UNIFORM,
   velocity: FX_TRANSFORM_FEEDBACK_OBJECT_VELOCITY_UNIFORM,
   angularVelocity: FX_TRANSFORM_FEEDBACK_OBJECT_ANGULAR_VELOCITY_UNIFORM,
+  simulationMatrix: FX_TRANSFORM_FEEDBACK_SIMULATION_MATRIX_UNIFORM,
 };
 
 /**
@@ -324,6 +327,13 @@ class FXKernelStateStandard {
     this.uniforms.push(uniform);
   }
 
+  /** Declares the simulation matrix's contract uniform, once, for a phase reading it. */
+  public declareSimulationMatrix(): void {
+    if (!this.uniforms.includes(SIMULATION_MATRIX_UNIFORM)) {
+      this.declareContractUniform(SIMULATION_MATRIX_UNIFORM);
+    }
+  }
+
   /** Declares the scene depth's contract uniforms, for a phase with a node reading it. */
   public declareSceneDepth(): void {
     this.readsSceneDepth = true;
@@ -353,7 +363,7 @@ class FXParticleKernelContextStandard
     private readonly target: FXKernelTarget,
     types: ReadonlyMap<string, FXValueType>,
   ) {
-    super(graph, node, nodeId, outputVariables, types);
+    super(graph, node, nodeId, outputVariables, types, target.simulationSpace);
   }
 
   public get phase(): FXBehaviorPhase {
@@ -389,6 +399,9 @@ class FXParticleKernelContextStandard
       throw new Error(
         `FXKernelContextStandard.readTargetInput: target "${this.target.name}" provides no builtin "${name}"`,
       );
+    }
+    if (input.host?.kind === "emitter" && input.host.field === "simulationMatrix") {
+      this.state.declareSimulationMatrix();
     }
     // Unlike the JS backend, a vector target input is never expanded into per-component refs -
     // the resolver below maps the whole name straight to a natively vector-typed `in` attribute.

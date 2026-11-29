@@ -74,7 +74,7 @@
     "label": "Route"
   },
   "$spawn": {
-    "description": "The spawn sink: values wired here are written once, at particle birth (initial position, lifetime and any declared attributes). Try GPU Simulation asks both the live preview and the exporter to also compile this behavior graph to run on the GPU (WebGL2) - a best-effort request, not a guarantee: a graph using a JS-only construct falls back to the CPU simulation for this emitter, and the GPU version only actually runs on a device that supports it. Expected Capacity is the most particles this emitter holds at once, on the CPU and the GPU alike - it never grows, and a birth into a full emitter replaces the oldest particle, so set it to at least the peak number alive; changing it rebuilds the emitter and restarts playback.",
+    "description": "The spawn sink: values wired here are written once, at particle birth (initial position, lifetime and any declared attributes). Try GPU Simulation asks both the live preview and the exporter to also compile this behavior graph to run on the GPU (WebGL2) - a best-effort request, not a guarantee: a graph using a JS-only construct falls back to the CPU simulation for this emitter, and the GPU version only actually runs on a device that supports it. Expected Capacity is the most particles this emitter holds at once, on the CPU and the GPU alike - it never grows, and a birth into a full emitter replaces the oldest particle, so set it to at least the peak number alive; changing it rebuilds the emitter and restarts playback. Simulation Space is where the particles and every value of the emitter's graphs live. In World they stay where they were born as the emitter moves. In Emitter they live in the emitter's own frame and move, turn and scale with it. Changing it rebuilds the emitter and restarts playback.",
     "inputs": {
       "lifetime": {
         "label": "Lifetime"
@@ -96,6 +96,9 @@
     "params": {
       "expectedCapacity": {
         "label": "Expected Capacity"
+      },
+      "simulationSpace": {
+        "label": "Simulation Space"
       },
       "tryGpuSimulation": {
         "label": "Try GPU Simulation"
@@ -979,7 +982,7 @@
     }
   },
   "inverse-world-matrix": {
-    "description": "The inverse of the object's world matrix (world => object space), as a mat4.",
+    "description": "The inverse of World Matrix (the simulation space into the emitter's frame), as a mat4.",
     "label": "Inverse World Matrix",
     "outputs": {
       "out": {
@@ -1248,7 +1251,7 @@
     }
   },
   "object-angular-velocity": {
-    "description": "The object's world-space torque (axis * radians/second), as a vec3.",
+    "description": "The object's torque (axis * radians/second) in the simulation space, as a vec3.",
     "label": "Object Torque",
     "outputs": {
       "out": {
@@ -1257,7 +1260,7 @@
     }
   },
   "object-velocity": {
-    "description": "The object's world-space linear velocity (units/second), as a vec3.",
+    "description": "The object's linear velocity (units/second) in the simulation space, as a vec3.",
     "label": "Object Velocity",
     "outputs": {
       "out": {
@@ -1478,7 +1481,7 @@
     "searchTags": ["random", "point", "sample", "surface", "geometry", "model", "shape", "emit"]
   },
   "random-scene-mesh-point": {
-    "description": "Random Mesh Point on a mesh of the scene, in the world, where the app draws the mesh: the point taken through the mesh's world matrix, the normal through its normal matrix. In the update, with the particle's seed, a particle stays on its point of the moving mesh. The app supplies the Mesh under the asset's name. Velocity is how fast that point moves, from the previous pose of the mesh to this one: zero while the mesh holds still or has only one pose yet. Wired into the spawn, it sends a particle off with the mesh's motion.",
+    "description": "Random Mesh Point on a mesh of the scene, where the app draws the mesh, in the simulation space: the point taken through the mesh's world matrix, the normal through its normal matrix. In the update, with the particle's seed, a particle stays on its point of the moving mesh. The app supplies the Mesh under the asset's name. Velocity is how fast that point moves, from the previous pose of the mesh to this one: zero while the mesh holds still or has only one pose yet. Wired into the spawn, it sends a particle off with the mesh's motion.",
     "label": "Random Scene Mesh Point",
     "outputs": {
       "normal": {
@@ -1494,7 +1497,7 @@
     "searchTags": ["random", "point", "sample", "surface", "scene", "object", "world", "emit"]
   },
   "random-skinned-mesh-point": {
-    "description": "Random Mesh Point on a skinned mesh of the scene, posed as the app last rendered the mesh, in the world, where the app draws it: each corner of the triangle skinned by its bones, position and normal alike. Until the mesh is first rendered the surface keeps its unposed shape. Points are drawn by the areas of the unposed triangles, so a stretched part of the pose gets fewer points per area. In the update, with the particle's seed, a particle stays on its point of the moving surface. The app supplies the SkinnedMesh under the asset's name. Velocity is how fast that point of the surface moves, from the previous pose to this one, the whole mesh's move included: zero while the mesh holds still or has only one pose yet. Wired into the spawn, it sends a particle off with the surface's motion.",
+    "description": "Random Mesh Point on a skinned mesh of the scene, posed as the app last rendered the mesh, where the app draws it, in the simulation space: each corner of the triangle skinned by its bones, position and normal alike. Until the mesh is first rendered the surface keeps its unposed shape. Points are drawn by the areas of the unposed triangles, so a stretched part of the pose gets fewer points per area. In the update, with the particle's seed, a particle stays on its point of the moving surface. The app supplies the SkinnedMesh under the asset's name. Velocity is how fast that point of the surface moves, from the previous pose to this one, the whole mesh's move included: zero while the mesh holds still or has only one pose yet. Wired into the spawn, it sends a particle off with the surface's motion.",
     "label": "Random Skinned Mesh Point",
     "outputs": {
       "normal": {
@@ -1561,7 +1564,7 @@
     ]
   },
   "scene-depth-sample": {
-    "description": "The signed distance from Position to the opaque scene the emitter's camera sees, and the normal there facing the camera, both in world space, read from the camera's depth of the frame before. A point more than Thickness behind the surface is behind an occluder and finds none, as does a point off screen or behind the camera. Only the GPU simulation reads the depth: simulated on the CPU, it finds no surface. Wire it into Field Collision to bounce particles off the scene.",
+    "description": "The signed distance from Position to the opaque scene the emitter's camera sees, and the normal there facing the camera, both in the simulation space, read from the camera's depth of the frame before. A point more than Thickness behind the surface is behind an occluder and finds none, as does a point off screen or behind the camera. Only the GPU simulation reads the depth: simulated on the CPU, it finds no surface. Wire it into Field Collision to bounce particles off the scene.",
     "inputs": {
       "position": {
         "label": "Position"
@@ -2159,7 +2162,7 @@
     "searchTags": ["normal", "surface", "shading", "fresnel", "rim", "facing"]
   },
   "surface-position": {
-    "description": "World-space position of the point being shaded: of a VFX mesh's surface, of a particle's quad or a trail's ribbon. Into object space through Inverse World Matrix and Transform Point.",
+    "description": "Position of the point being shaded in the simulation space (in the world for a VFX mesh): of a VFX mesh's surface, of a particle's quad or a trail's ribbon. Into object space through Inverse World Matrix and Transform Point.",
     "label": "Surface Position",
     "outputs": {
       "position": {
@@ -2491,7 +2494,7 @@
     "searchTags": ["swirl", "spin", "spiral", "tornado", "whirl", "twist"]
   },
   "world-matrix": {
-    "description": "The object's world (model) matrix, as a mat4.",
+    "description": "The emitter's frame into the simulation space, as a mat4. In a World emitter and on a VFX mesh it is the world (model) matrix. In an Emitter emitter it is the identity, and for a spawn from another pose that pose as seen from the emitter.",
     "label": "World Matrix",
     "outputs": {
       "out": {
@@ -2528,5 +2531,25 @@
       }
     },
     "searchTags": ["half lambert", "wrap", "smoke", "scatter", "translucency", "back light"]
+  },
+  "from-world": {
+    "description": "A world-space Value in the simulation space. In a World emitter it stays as it is, in an Emitter one it goes through the emitter's current pose. A point is moved, turned and scaled, a direction only turned and scaled.",
+    "inputs": {
+      "value": {
+        "label": "Value"
+      }
+    },
+    "label": "From World",
+    "outputs": {
+      "out": {
+        "label": "Value"
+      }
+    },
+    "params": {
+      "kind": {
+        "label": "Kind"
+      }
+    },
+    "searchTags": ["world", "space", "convert", "gravity", "local"]
   }
 }

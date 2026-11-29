@@ -24,6 +24,11 @@ import type { FXExprBuilderApi, FXNodeDefinition } from "../../core/nodes/define
 import { defineNode } from "../../core/nodes/defineNode";
 import { FX_RANDOM_SEED_INPUT } from "../../core/socket/FXReadableBuiltins";
 import { FX_VALUE_TYPES } from "../../core/socket/FXValueType";
+import {
+  simulationToWorld,
+  SPACE_READS,
+  worldToSimulation,
+} from "../../core/space/simulationSpace";
 import { unitOrZero } from "./common";
 
 /**
@@ -232,6 +237,18 @@ function noObjectPoint(fn: FXExprBuilderApi): Record<string, FXExpr> {
   };
 }
 
+/** The world-space outputs of a node sampling a mesh of the scene, in the simulation space. */
+function objectPointInSimulationSpace(
+  outputs: { position: FXExpr; normal: FXExpr; velocity: FXExpr },
+  space: Parameters<typeof worldToSimulation>[2],
+): Record<string, FXExpr> {
+  return {
+    position: worldToSimulation(outputs.position, "point", space),
+    normal: worldToSimulation(outputs.normal, "normal", space),
+    velocity: worldToSimulation(outputs.velocity, "direction", space),
+  };
+}
+
 /** The outputs every node sampling a mesh of the scene gives. */
 const OBJECT_POINT_OUTPUTS = {
   position: { type: "vec3" },
@@ -255,8 +272,9 @@ export const fxRandomSceneMeshPoint = defineNode({
   outputs: OBJECT_POINT_OUTPUTS,
   params: {},
   assets: { mesh: "sceneMesh" },
+  reads: SPACE_READS,
   cost: ({ params }) => (params["mesh"] === "" ? 0 : RANDOM_SCENE_MESH_POINT_COST),
-  build: ({ inputs, assets, local, fn }) => {
+  build: ({ inputs, assets, target, local, fn }) => {
     const table = assets["mesh"];
     if (table === undefined) {
       return noObjectPoint(fn);
@@ -264,18 +282,21 @@ export const fxRandomSceneMeshPoint = defineNode({
     const point = surfacePoint(table, FX_SURFACE_TEXELS_PER_TRIANGLE, inputs, local, fn);
     const object = objectFrames(table, local, fn);
     const shape = local("ob_point", point.blend(corners(point, FX_SURFACE_VERTEX_A, fn)));
-    const position = through(object.frame, shape, 1, fn);
-    return {
-      position,
-      normal: fn.call(
-        "normalize",
-        fn.mul(object.normalFrame, point.blend(corners(point, FX_SURFACE_NORMAL_A, fn))),
-      ),
-      velocity: fn.mul(
-        fn.sub(position, through(object.previousFrame, shape, 1, fn)),
-        object.motion,
-      ),
-    };
+    const position = local("ob_position", through(object.frame, shape, 1, fn));
+    return objectPointInSimulationSpace(
+      {
+        position,
+        normal: fn.call(
+          "normalize",
+          fn.mul(object.normalFrame, point.blend(corners(point, FX_SURFACE_NORMAL_A, fn))),
+        ),
+        velocity: fn.mul(
+          fn.sub(position, through(object.previousFrame, shape, 1, fn)),
+          object.motion,
+        ),
+      },
+      { target, local, fn },
+    );
   },
 });
 
@@ -298,8 +319,9 @@ export const fxRandomSkinnedMeshPoint = defineNode({
   outputs: OBJECT_POINT_OUTPUTS,
   params: {},
   assets: { mesh: "skinnedMesh" },
+  reads: SPACE_READS,
   cost: ({ params }) => (params["mesh"] === "" ? 0 : RANDOM_SKINNED_MESH_POINT_COST),
-  build: ({ inputs, assets, local, fn }) => {
+  build: ({ inputs, assets, target, local, fn }) => {
     const table = assets["mesh"];
     if (table === undefined) {
       return noObjectPoint(fn);
@@ -368,21 +390,24 @@ export const fxRandomSkinnedMeshPoint = defineNode({
         point.blend(eachCorner((corner) => skinned[corner][field])),
         object.posed,
       );
-    return {
-      position: blendPosed(through(object.frame, point.blend(positions), 1, fn), "position"),
-      normal: fn.call(
-        "normalize",
-        blendPosed(fn.mul(object.normalFrame, point.blend(normals)), "normal"),
-      ),
-      velocity: fn.mul(
-        point.blend(
-          eachCorner((corner) =>
-            fn.sub(skinned[corner].position, skinned[corner].previousPosition),
-          ),
+    return objectPointInSimulationSpace(
+      {
+        position: blendPosed(through(object.frame, point.blend(positions), 1, fn), "position"),
+        normal: fn.call(
+          "normalize",
+          blendPosed(fn.mul(object.normalFrame, point.blend(normals)), "normal"),
         ),
-        object.motion,
-      ),
-    };
+        velocity: fn.mul(
+          point.blend(
+            eachCorner((corner) =>
+              fn.sub(skinned[corner].position, skinned[corner].previousPosition),
+            ),
+          ),
+          object.motion,
+        ),
+      },
+      { target, local, fn },
+    );
   },
 });
 
@@ -497,13 +522,22 @@ export const fxSceneDepthSample = defineNode({
   outputs: { distance: { type: "float" }, normal: { type: "vec3" } },
   params: {},
   readsSceneDepth: true,
+  reads: SPACE_READS,
   cost: SCENE_DEPTH_SAMPLE_COST,
-  build: ({ inputs, local, fn }) => {
+  build: ({ inputs, target, local, fn }) => {
+    const space = { target, local, fn };
     const contact = local(
       "dc",
-      fn.call("sceneDepthContact", inputs["position"], inputs["thickness"]),
+      fn.call(
+        "sceneDepthContact",
+        simulationToWorld(inputs["position"], "point", space),
+        inputs["thickness"],
+      ),
     );
-    return { distance: fn.swizzle(contact, "w"), normal: fn.swizzle(contact, "xyz") };
+    return {
+      distance: fn.swizzle(contact, "w"),
+      normal: worldToSimulation(fn.swizzle(contact, "xyz"), "normal", space),
+    };
   },
 });
 

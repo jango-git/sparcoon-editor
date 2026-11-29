@@ -1,3 +1,5 @@
+import type { FXSimulationSpace } from "sparcoon";
+
 import type { FXCompiledDrawStage } from "../../core/codegen/drawStage.Internal";
 import type { FXRenderCapabilities } from "../../core/compiler/collectRenderCapabilities";
 import type { FXGLSLHelperName } from "../../core/ir/FXHelpers.Internal";
@@ -77,6 +79,8 @@ export interface FXCompiledShader {
   readonly draw?: FXCompiledDrawStage;
   /** Deterministic structural hash, suitable as a program cache key. */
   readonly hash: string;
+  /** The space every value of the graph is in (the target's). */
+  readonly simulationSpace: FXSimulationSpace;
 }
 
 export function zeroValue(type: FXValueType): number | number[] {

@@ -6,6 +6,7 @@ import type { FXParamSpec } from "../../core/nodes/FXParamSpec";
 import { FX_VALUE_TYPES } from "../../core/socket/FXValueType";
 import {
   CAMERA_MODEL_PARAM,
+  cameraAxis,
   cameraDirectionForModel,
   cameraModelReads,
   orthogonalTowardTarget,
@@ -97,14 +98,9 @@ export const fxLookAtCamera = defineNode({
     const sineRoll = local("lac_s", fn.call("sin", inputs["roll"]));
 
     if (params.axis === "all") {
-      // view->world rotation: its columns are the camera basis expressed in world space.
-      const toWorld = local(
-        "lac_tw",
-        fn.call("transpose", fn.construct(MAT3, target.read("viewMatrix"))),
-      );
-      const cameraForward = local("lac_f", fn.mul(toWorld, fn.litVec(0, 0, 1)));
-      const right = local("lac_r", fn.mul(toWorld, fn.litVec(1, 0, 0)));
-      const up = local("lac_u", fn.mul(toWorld, fn.litVec(0, 1, 0)));
+      const cameraForward = cameraAxis("lac_f", fn.litVec(0, 0, 1), target, local, fn);
+      const right = cameraAxis("lac_r", fn.litVec(1, 0, 0), target, local, fn);
+      const up = cameraAxis("lac_u", fn.litVec(0, 1, 0), target, local, fn);
       // Roll: rotate right/up within the view plane, forward is the roll axis (unchanged).
       const rolledRight = fn.add(fn.mul(right, cosineRoll), fn.mul(up, sineRoll));
       const rolledUp = fn.sub(fn.mul(up, cosineRoll), fn.mul(right, sineRoll));

@@ -80,6 +80,7 @@ export function buildValueBehaviorTarget(slots: readonly FXValueSlot[]): FXBehav
   const schema = slots.map((slot) => `${slot.name}:${slot.type.glslTypeName}`).join(",");
   const update: FXKernelTarget = {
     name: `value-update{${schema}}`,
+    simulationSpace: "world",
     buffers: [{ name: VALUES_BUFFER, stride: offset }],
     // `dt` lets a graph advance a value over time; the VALUE_* inputs let it read
     // the current (persisted) value. No integration, no preamble - plain writes.

@@ -1,5 +1,8 @@
+import type { FXSimulationSpace } from "sparcoon";
+
 import type { FXRatePolicy } from "../../core/codegen/rates.Internal";
 import type { FXExpr } from "../../core/ir/FXExpr";
+import type { FXExprBuilderApi } from "../../core/ir/FXExprBuilder";
 import type { FXValueType } from "../../core/socket/FXValueType";
 import type { FXShaderStage } from "../FXShaderStage";
 
@@ -73,6 +76,22 @@ export interface FXTarget {
    * down to what these read (see `projectComponents`); an unbound output stays unbound in it.
    */
   readonly shadow?: readonly FXShadowOutput[];
+  /** The space every value of the graph is in. */
+  readonly simulationSpace: FXSimulationSpace;
+  /**
+   * What a read of an input stands for instead of the input itself, per stage: how a host whose
+   * values are not in the space the input is named for hands them over in its own. Each alias
+   * reads other inputs of the target directly.
+   */
+  readonly aliases?: Readonly<Record<string, (context: FXAliasContext) => FXExpr>>;
+}
+
+/** What an alias builds its expression with: the stage reading it, the IR builders, and the SSA
+ *  local a value it shares across reads (such as one computed once per draw) is held in. */
+export interface FXAliasContext {
+  readonly stage: FXShaderStage;
+  readonly fn: FXExprBuilderApi;
+  readonly local: (hint: string, expr: FXExpr) => FXExpr;
 }
 
 export interface FXShadowOutput {

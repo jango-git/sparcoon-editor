@@ -1,3 +1,4 @@
+import type { FXSimulationSpace } from "sparcoon";
 import type { FXKernelResourceNames } from "sparcoon";
 
 import type { FXExpr } from "../core/ir/FXExpr";
@@ -110,4 +111,6 @@ export interface FXCompiledKernel {
   readonly inherit?: FXInheritPlan;
   /** Deterministic structural hash of the whole graph, the recompile gate. */
   readonly hash: string;
+  /** The space its particles are simulated in (the targets'). */
+  readonly simulationSpace: FXSimulationSpace;
 }

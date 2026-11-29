@@ -34,6 +34,7 @@ function renderGraph(): FXGraph<FXRenderNode> {
 
 const renderTarget = (inputType: FXValueType): FXTarget => ({
   name: "shared-name",
+  simulationSpace: "world",
   inputs: [
     { name: "PARTICLE_AGE", type: inputType, stages: [VERTEX, FRAGMENT], rate: "primitive" },
   ],
@@ -54,6 +55,7 @@ function behaviorGraph(): FXGraph<FXBehaviorNode> {
 const kernelTarget = (offset: number): FXBehaviorTargets => ({
   update: {
     name: "shared-name",
+    simulationSpace: "world",
     buffers: [{ name: "values", stride: 2 }],
     inputs: [FX_DT_INPUT],
     outputs: [{ slot: "v", type: FLOAT, required: false, buffer: "values", offsets: [offset] }],
@@ -99,6 +101,7 @@ describe("structural hash folds the target shape, not just its name", () => {
     const graph = behaviorGraph();
     const shell = (name: string): FXKernelTarget => ({
       name,
+      simulationSpace: "world",
       buffers: [{ name: "values", stride: 2 }],
       inputs: [FX_DT_INPUT],
       outputs: [{ slot: "v", type: FLOAT, required: false, buffer: "values", offsets: [0] }],

@@ -1,3 +1,5 @@
+import type { FXSimulationSpace } from "sparcoon";
+
 import type { FXGraph } from "../FXGraph";
 import type { FXGraphNode } from "../FXGraphNode";
 import type { FXExpr } from "../ir/FXExpr";
@@ -22,6 +24,8 @@ export abstract class FXCompileContextBase<N extends FXGraphNode, V> {
     protected readonly nodeId: string,
     protected readonly outputVariables: Map<string, V>,
     protected readonly types: ReadonlyMap<string, FXValueType>,
+    /** The space every value of the graph is in (its target's). */
+    public readonly simulationSpace: FXSimulationSpace,
   ) {}
 
   public resolvedType(): FXValueType {

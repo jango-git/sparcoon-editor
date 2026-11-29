@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { SPAWN_SINK_ID } from "../../src/domain/nodePalette";
 import { createInitialState, type SourceState } from "../../src/model/editorState";
 import { DEFAULT_VIEWPORT_VIEW, type ViewportView } from "../../src/model/viewportView";
 import { plainPayload } from "../../src/persistence/payloadCodec";
@@ -58,6 +59,24 @@ describe("projectFile: serialize/deserialize round-trip", () => {
     expect(
       (await loadedProject(await serializeProject(once, DEFAULT_VIEWPORT_VIEW)))?.timeline.loop,
     ).toBe(false);
+  });
+
+  it("gives a node a parameter added after the project was saved at its default", async () => {
+    const source = createInitialState().source;
+    const legacy = JSON.parse(await serializeProject(source, DEFAULT_VIEWPORT_VIEW)) as {
+      source: {
+        scene: {
+          emitters: { behaviorGraph: { nodes: Record<string, { parameters: object }> } }[];
+        };
+      };
+    };
+    legacy.source.scene.emitters[0].behaviorGraph.nodes[SPAWN_SINK_ID].parameters = {};
+    const loaded = await loadedProject(JSON.stringify(legacy));
+    expect(loaded?.scene.emitters[0]?.behaviorGraph.nodes[SPAWN_SINK_ID]?.parameters).toEqual({
+      tryGpuSimulation: true,
+      expectedCapacity: 256,
+      simulationSpace: "world",
+    });
   });
 
   it("keeps an emitter's editor-only events flag, and leaves it off when absent", async () => {
@@ -235,7 +254,12 @@ describe("projectFile: renamed nodes and inputs", () => {
     const loaded = (await loadedProject(formatOne(saved)))?.scene.emitters[0].behaviorGraph;
 
     expect(loaded?.nodes["cyl"]?.type).toBe("random-cylinder-point");
-    expect(loaded?.nodes["cyl"]?.parameters).toEqual({ radius: 2, height: 3 });
+    expect(loaded?.nodes["cyl"]?.parameters).toEqual({
+      radius: 2,
+      height: 3,
+      axis: "y",
+      surfaceOnly: false,
+    });
     expect(loaded?.connections.find((connection) => connection.id === "wire")?.to).toEqual({
       nodeId: "cyl",
       socketKey: "height",

@@ -73,6 +73,7 @@ function kernelTargetSignature(target: FXKernelTarget): string {
         ? undefined
         : [target.inherit.layout.stride, target.inherit.layout.defaults],
     birth: target.birth === true,
+    simulationSpace: target.simulationSpace,
   } satisfies Record<keyof FXKernelTarget, unknown>;
   return JSON.stringify([
     "kernel",
@@ -85,6 +86,7 @@ function kernelTargetSignature(target: FXKernelTarget): string {
     parts.killSlot,
     parts.inherit,
     parts.birth,
+    parts.simulationSpace,
   ]);
 }
 

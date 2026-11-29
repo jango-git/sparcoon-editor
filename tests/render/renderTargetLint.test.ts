@@ -33,6 +33,7 @@ const { VERTEX, FRAGMENT } = FXShaderStage;
 function baseTarget(): FXTarget {
   return {
     name: "lint-render",
+    simulationSpace: "world",
     inputs: [
       { name: "PARTICLE_AGE", type: FLOAT, stages: [VERTEX, FRAGMENT], rate: "primitive" },
       { name: "p_uv", type: VEC2, stages: [FRAGMENT], rate: "vertex" },

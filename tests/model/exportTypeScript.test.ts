@@ -7,6 +7,7 @@ import { createEmptyGraph, type EditorGraph } from "../../src/domain/graphModel"
 import {
   GraphKind,
   RENDER_SINK_ID,
+  SPAWN_SIMULATION_SPACE_PARAM,
   SPAWN_SINK_ID,
   SPAWN_TRY_GPU_SIMULATION_PARAM,
 } from "../../src/domain/nodePalette";
@@ -182,6 +183,11 @@ function emitterWithShadows(cast?: boolean, receive?: boolean): SourceState {
 /** The starter with "Try GPU simulation" set on its spawn sink - the same read-a-sink-parameter
  *  pattern as the shadow flags. */
 function emitterWithGpuFlag(on: boolean): SourceState {
+  return emitterWithSpawnParameter(SPAWN_TRY_GPU_SIMULATION_PARAM, on);
+}
+
+/** The test project with `value` set on its emitter's spawn sink under `name`. */
+function emitterWithSpawnParameter(name: string, value: unknown): SourceState {
   const base = createTestState().source;
   const emitter = base.scene.emitters[0];
   const graph = emitter.behaviorGraph;
@@ -192,7 +198,7 @@ function emitterWithGpuFlag(on: boolean): SourceState {
       ...graph.nodes,
       [SPAWN_SINK_ID]: {
         ...sink,
-        parameters: { ...sink.parameters, [SPAWN_TRY_GPU_SIMULATION_PARAM]: on },
+        parameters: { ...sink.parameters, [name]: value },
       },
     },
   };
@@ -953,6 +959,16 @@ describe("emitProjectModule - GPU (transform-feedback) simulation opt-in", () =>
     const text = emitProjectModule(emitterWithGpuFlag(false));
     expect(text).not.toContain("FXParticleKernelArtifact");
     expect(text).not.toContain("gpuBehavior");
+  });
+});
+
+describe("emitProjectModule - simulation space", () => {
+  it("marks an emitter-space emitter's behavior and render artifacts, and nothing of a world one", () => {
+    const text = emitProjectModule(
+      emitterWithSpawnParameter(SPAWN_SIMULATION_SPACE_PARAM, "emitter"),
+    );
+    expect(text.split('simulationSpace: "emitter",').length - 1).toBeGreaterThanOrEqual(2);
+    expect(emitProjectModule(createTestState().source)).not.toContain("simulationSpace");
   });
 });
 

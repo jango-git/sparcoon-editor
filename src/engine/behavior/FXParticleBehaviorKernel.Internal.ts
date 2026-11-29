@@ -210,7 +210,7 @@ class FXParticleKernelContext
     private readonly target: FXKernelTarget,
     types: ReadonlyMap<string, FXValueType>,
   ) {
-    super(graph, node, nodeId, outputVariables, types);
+    super(graph, node, nodeId, outputVariables, types, target.simulationSpace);
   }
 
   public get phase(): FXBehaviorPhase {
@@ -473,6 +473,7 @@ export function compileBehavior(
     update,
     ...(inherit === undefined ? {} : { inherit }),
     hash,
+    simulationSpace: targets.update.simulationSpace,
   };
 }
 

@@ -300,7 +300,7 @@ class FXNodeCompilerContext
     types: ReadonlyMap<string, FXValueType>,
     private readonly stageOf: (id: string) => FXShaderStage,
   ) {
-    super(graph, node, nodeId, outputVariables, types);
+    super(graph, node, nodeId, outputVariables, types, target.simulationSpace);
   }
 
   public get builders(): FXExprBuilderApi {
@@ -375,6 +375,14 @@ class FXNodeCompilerContext
         message: `FXCompilerContext.readTargetInput: input "${name}" is not available in the ${this.stage} stage`,
         nodeId: this.nodeId,
         socketKey: name,
+      });
+    }
+    const alias = this.target.aliases?.[name];
+    if (alias !== undefined) {
+      return alias({
+        stage: this.stage,
+        fn: this.builders,
+        local: (hint, expr) => this.defineLocal(hint, expr),
       });
     }
     return ref("targetInput", name, input.type);

@@ -87,6 +87,7 @@ const IDENTITY_EMITTER = {
   worldMatrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
   velocity: [0, 0, 0],
   angularVelocity: [0, 0, 0],
+  simulationMatrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
 };
 
 const COUNT = 10_000;

@@ -12,6 +12,7 @@ import {
   FX_TRANSFORM_FEEDBACK_RAND_SEED_UNIFORM,
   FX_TRANSFORM_FEEDBACK_SCENE_DEPTH_FRAME_UNIFORM,
   FX_TRANSFORM_FEEDBACK_SCENE_DEPTH_UNIFORM,
+  FX_TRANSFORM_FEEDBACK_SIMULATION_MATRIX_UNIFORM,
   FX_TRANSFORM_FEEDBACK_SPAWN_ID_BASE_UNIFORM,
   FX_TRANSFORM_FEEDBACK_SPAWN_RANGE_COUNT_UNIFORM,
   FX_TRANSFORM_FEEDBACK_SPAWN_RANGE_START_UNIFORM,
@@ -71,6 +72,13 @@ export const FIXED_UNIFORMS: readonly FXKernelUniform[] = [
   { glslTypeName: "vec3", name: FX_TRANSFORM_FEEDBACK_OBJECT_VELOCITY_UNIFORM },
   { glslTypeName: "vec3", name: FX_TRANSFORM_FEEDBACK_OBJECT_ANGULAR_VELOCITY_UNIFORM },
 ];
+
+/** The contract uniform of the simulation matrix, declared only by a phase of an emitter-space
+ *  kernel that reads it. */
+export const SIMULATION_MATRIX_UNIFORM: FXKernelUniform = {
+  glslTypeName: "mat4",
+  name: FX_TRANSFORM_FEEDBACK_SIMULATION_MATRIX_UNIFORM,
+};
 
 /** The contract uniforms of the scene depth, declared only by a phase that reads it - their nine
  *  vectors would otherwise count against every program's budget. */

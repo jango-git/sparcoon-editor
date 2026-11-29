@@ -1,3 +1,5 @@
+import type { FXSimulationSpace } from "sparcoon";
+
 import type { FXExpr } from "../../core/ir/FXExpr";
 import type { FXExprBuilderApi } from "../../core/nodes/defineNode";
 import type { FXParamSpec } from "../../core/nodes/FXParamSpec";
@@ -38,19 +40,38 @@ export function cameraModelReads(model: unknown): readonly string[] {
 export const CAMERA_AXIS_DEGENERACY_THRESHOLD = 0.001;
 
 /**
- * view-space `(0,0,1)` rotated to world - the shared camera-forward direction, the same for every
- * particle. Cheap approximation compared to {@link pointCameraDirection}.
+ * The view-space axis `axis` (a unit vector) in the simulation space: through the transpose of
+ * the view matrix's rotation, the camera's basis. In an emitter-space emitter the view matrix
+ * holds the emitter's scale too, so the axis is normalized there.
  */
-function parallelCameraDirection(
-  target: { read: (name: string) => FXExpr },
+export function cameraAxis(
+  hint: string,
+  axis: FXExpr,
+  target: { read: (name: string) => FXExpr; simulationSpace: FXSimulationSpace },
   local: (hint: string, expr: FXExpr) => FXExpr,
   fn: FXExprBuilderApi,
 ): FXExpr {
-  const toWorld = local(
+  const toSimulation = local(
     "cam_tw",
     fn.call("transpose", fn.construct(MAT3, target.read("viewMatrix"))),
   );
-  return local("cam_pd", fn.mul(toWorld, fn.litVec(0, 0, 1)));
+  const rotated = fn.mul(toSimulation, axis);
+  return local(
+    hint,
+    target.simulationSpace === "emitter" ? fn.call("normalize", rotated) : rotated,
+  );
+}
+
+/**
+ * View-space `(0,0,1)` in the simulation space - the shared camera-forward direction, the same
+ * for every particle. Cheap approximation compared to {@link pointCameraDirection}.
+ */
+function parallelCameraDirection(
+  target: { read: (name: string) => FXExpr; simulationSpace: FXSimulationSpace },
+  local: (hint: string, expr: FXExpr) => FXExpr,
+  fn: FXExprBuilderApi,
+): FXExpr {
+  return cameraAxis("cam_pd", fn.litVec(0, 0, 1), target, local, fn);
 }
 
 /**
@@ -77,7 +98,7 @@ function pointCameraDirection(
 export function cameraDirectionForModel(
   model: string,
   position: FXExpr | undefined,
-  target: { read: (name: string) => FXExpr },
+  target: { read: (name: string) => FXExpr; simulationSpace: FXSimulationSpace },
   local: (hint: string, expr: FXExpr) => FXExpr,
   fn: FXExprBuilderApi,
 ): FXExpr {

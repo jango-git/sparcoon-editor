@@ -13,6 +13,7 @@ import type { FXCompiledShader } from "../../src/engine/render/compiler/FXCompil
 import { FXCompilerStandard } from "../../src/engine/render/compiler/FXCompilerStandard";
 import { RENDER_DRAW_INPUTS } from "../../src/engine/render/compiler/FXRenderDrawInputs.Internal";
 import {
+  buildParticleTarget,
   FX_MESH_TARGET,
   FX_PARTICLE_TARGET,
 } from "../../src/engine/render/target/FXParticleRenderTarget";
@@ -43,6 +44,7 @@ function computed(
       time: 0,
       deltaTime: 0,
       modelMatrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+      simulationMatrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
       objectVelocity: [0, 0, 0],
       objectAngularVelocity: [0, 0, 0],
       seed: 0,
@@ -71,6 +73,26 @@ describe("the draw stage, compiled", () => {
     const pose = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 5, 0, 0, 1];
     const matrix = computed(shader, { modelMatrix: pose })[transform] as number[];
     expect(matrix.slice(12, 15)).toEqual([-4, 2, 3]);
+  });
+
+  it("computes the camera of an emitter-space emitter's frame once per tick", () => {
+    const graph = graphOf(
+      {
+        look: reg.create("look-at-camera", { axis: "y", cameraModel: "point" }),
+        compose: reg.create("compose-transform"),
+        col: reg.create("constant", { type: "color", value: [1, 1, 1, 1] }),
+      },
+      [edge("look", "out", "compose", "rotation")],
+      [bind("particleTransform", "compose", "out"), bind("albedo", "col", "out")],
+    );
+    const shader = compiler.compile(graph, buildParticleTarget([], false, "emitter"));
+    expect(shader.color.vertex.body.join("\n")).not.toContain("Inverse");
+    const inverse = Object.values(
+      computed(shader, {
+        simulationMatrix: [2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 5, 0, 0, 1],
+      }),
+    ).find((value) => Array.isArray(value) && value.length === 16) as number[];
+    [-2.5, 0, 0].forEach((value, i) => expect(inverse[12 + i]).toBeCloseTo(value));
   });
 
   it("computes a Quality node once per tick from the level it draws at", () => {

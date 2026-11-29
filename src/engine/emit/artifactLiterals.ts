@@ -31,6 +31,7 @@ import {
 } from "../core/ir/FXHelpers.Internal";
 import type { FXAttributeRequest } from "../core/socket/FXAttribute";
 import type { FXValueType } from "../core/socket/FXValueType";
+import { artifactSpaceLines } from "../core/space/simulationSpace";
 import type {
   FXCompiledProgram,
   FXCompiledShader,
@@ -165,6 +166,7 @@ export function renderArtifactBody(
 ): string {
   return [
     "{",
+    ...artifactSpaceLines(shader.simulationSpace, "  "),
     `  lightingIntrinsics: ${JSON.stringify(shader.capabilities.lightingIntrinsics)},`,
     `  sceneDepth: ${JSON.stringify(shader.capabilities.sceneDepth)},`,
     `  geometry: ${geometryLiteral(geometry)},`,
@@ -278,6 +280,7 @@ export function behaviorArtifactBody(kernel: FXCompiledKernel, baseIndent = ""):
   const methodBody = `${inner}  `;
   const lines: string[] = [
     "{",
+    ...artifactSpaceLines(kernel.simulationSpace, inner),
     `${inner}buffers: ${JSON.stringify(kernel.update.buffers)},`,
     `${inner}bindings: ${bindingsLiteral(kernel)},`,
     ...resourceLines(kernelResourceFields(kernel), inner),

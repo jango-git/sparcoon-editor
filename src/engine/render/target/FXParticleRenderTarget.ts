@@ -1,4 +1,4 @@
-import type { FXParticleReads, FXSurfaceReads } from "sparcoon";
+import type { FXParticleReads, FXSimulationSpace, FXSurfaceReads } from "sparcoon";
 import {
   type FXGLSLRenderTier,
   fxGraphUniformAllowance,
@@ -7,11 +7,13 @@ import {
   packedVectors,
 } from "sparcoon/editor";
 
+import { construct, lit, litVec, mul, ref, swizzle } from "../../core/ir/FXExprBuilder";
 import type { FXAttributeRequest } from "../../core/socket/FXAttribute";
 import { canonicalAttributeSuffix } from "../../core/socket/FXAttribute";
 import { FX_RANDOM_SEED_INPUT } from "../../core/socket/FXReadableBuiltins";
 import type { FXValueType } from "../../core/socket/FXValueType";
 import { FX_VALUE_TYPES } from "../../core/socket/FXValueType";
+import { FX_SIMULATION_MATRIX_INPUT } from "../../core/space/simulationSpace";
 import { FXShaderStage } from "../FXShaderStage";
 import type {
   FXInputRate,
@@ -45,9 +47,9 @@ const PARTICLE_BUILTINS: readonly FXTargetInput[] = [
   // A VFX mesh, with no particles, has its own seed under the same name (see MESH_BUILTINS).
   { name: FX_RANDOM_SEED_INPUT, type: FLOAT, stages: BOTH_STAGES, rate: "primitive" },
   { name: "p_uv", type: VEC2, stages: [FXShaderStage.FRAGMENT], rate: "vertex" },
-  // World-space surface frame + position, built by the runtime from the billboard transform:
-  // geometryNormal (surface normal), geometryTangent (u-axis tangent, spans the TBN with the
-  // normal), worldPosition (fragment world position, for fresnel / view-direction).
+  /** Surface frame + position in the simulation space, built by the runtime from the particle
+   *  transform: geometryNormal (surface normal), geometryTangent (u-axis tangent, spans the TBN
+   *  with the normal), worldPosition (fragment position, for fresnel / view-direction). */
   { name: "geometryNormal", type: VEC3, stages: [FXShaderStage.FRAGMENT], rate: "fragment" },
   { name: "geometryTangent", type: VEC3, stages: [FXShaderStage.FRAGMENT], rate: "fragment" },
   { name: "worldPosition", type: VEC3, stages: [FXShaderStage.FRAGMENT], rate: "fragment" },
@@ -58,14 +60,16 @@ const PARTICLE_BUILTINS: readonly FXTargetInput[] = [
   // and interpolated. Enables distance-based fades.
   { name: "p_cameraDistance", type: FLOAT, stages: [FXShaderStage.FRAGMENT], rate: "vertex" },
   { name: "modelMatrix", type: MAT4, stages: BOTH_STAGES, rate: "frame" },
+  /** The simulation space into the world (the identity but in an emitter-space emitter). */
+  { name: FX_SIMULATION_MATRIX_INPUT, type: MAT4, stages: BOTH_STAGES, rate: "frame" },
   // Three declares and updates `viewMatrix` in both prefixes (BOTH_STAGES also keeps a
   // stage-flexible reader like `look-at-camera` from failing the nominal-stage read check).
   { name: "viewMatrix", type: MAT4, stages: BOTH_STAGES, rate: "view" },
   // Three declares `cameraPosition` in both prefixes; feeds billboards and fresnel.
   { name: "cameraPosition", type: VEC3, stages: BOTH_STAGES, rate: "view" },
-  // The emitter/mesh's world-space linear/angular velocity, pushed by FXEmitter/FXEffect each
-  // tick. Unprefixed: a domain-shared builtin, also exposed by the behavior target, not a
-  // render-local uniform.
+  // The emitter/mesh's linear/angular velocity in the simulation space, pushed by
+  // FXEmitter/FXEffect each tick. Unprefixed: a domain-shared builtin, also exposed by the
+  // behavior target, not a render-local uniform.
   { name: "objectVelocity", type: VEC3, stages: BOTH_STAGES, rate: "frame" },
   { name: "objectAngularVelocity", type: VEC3, stages: BOTH_STAGES, rate: "frame" },
   // The quality level drawn at, its index in sparcoon's FX_QUALITY_LEVELS. The behavior target
@@ -298,6 +302,55 @@ const SHADOW_OUTPUTS: readonly FXShadowOutput[] = [
   { slot: FX_VARIANT_SLOT, from: FX_VARIANT_SLOT },
 ];
 
+/** Three's model-view matrix: what an emitter-space target hands over as `viewMatrix`. */
+const EMITTER_SPACE_INPUTS: readonly FXTargetInput[] = [
+  { name: "modelViewMatrix", type: MAT4, stages: BOTH_STAGES, rate: "view" },
+];
+
+const IDENTITY = construct(
+  MAT4,
+  litVec(1, 0, 0, 0),
+  litVec(0, 1, 0, 0),
+  litVec(0, 0, 1, 0),
+  litVec(0, 0, 0, 1),
+);
+
+/**
+ * What an emitter-space target hands over in the emitter's frame for the inputs named for the
+ * world: `modelMatrix` (the emitter's frame into the simulation space) as the identity, the camera
+ * through the inverse of the simulation matrix (once per tick on the CPU), and `viewMatrix` as
+ * three's model-view matrix.
+ */
+const EMITTER_SPACE_ALIASES: NonNullable<FXTarget["aliases"]> = {
+  modelMatrix: () => IDENTITY,
+  cameraPosition: ({ fn, local }) =>
+    swizzle(
+      mul(
+        local(
+          "sp_inverse",
+          fn.call("inverse", ref("targetInput", FX_SIMULATION_MATRIX_INPUT, MAT4)),
+        ),
+        construct(VEC4, ref("targetInput", "cameraPosition", VEC3), lit(1)),
+      ),
+      "xyz",
+    ),
+  viewMatrix: () => ref("targetInput", "modelViewMatrix", MAT4),
+};
+
+/** `target`, a world-space target, for an emitter simulating in `simulationSpace`. */
+function inSimulationSpace(target: FXTarget, simulationSpace: FXSimulationSpace): FXTarget {
+  if (simulationSpace === "world") {
+    return target;
+  }
+  return {
+    ...target,
+    name: `${target.name}-${simulationSpace}`,
+    inputs: [...target.inputs, ...EMITTER_SPACE_INPUTS],
+    simulationSpace,
+    aliases: EMITTER_SPACE_ALIASES,
+  };
+}
+
 const SURFACE_OUTPUTS: readonly FXTargetOutput[] = [
   ...SHARED_SURFACE_OUTPUTS,
   PARTICLE_TRANSFORM_OUTPUT,
@@ -310,13 +363,18 @@ const SURFACE_OUTPUTS: readonly FXTargetOutput[] = [
 export function buildParticleTarget(
   attributes: readonly FXAttributeRequest[] = [],
   castShadow = false,
+  simulationSpace: FXSimulationSpace = "world",
 ): FXTarget {
-  return {
-    name: `particle${canonicalAttributeSuffix(attributes)}`,
-    inputs: [...PARTICLE_BUILTINS, ...attributeRenderInputs(attributes, "primitive")],
-    outputs: SURFACE_OUTPUTS,
-    ...(castShadow ? { shadow: SHADOW_OUTPUTS } : {}),
-  };
+  return inSimulationSpace(
+    {
+      name: `particle${canonicalAttributeSuffix(attributes)}`,
+      simulationSpace: "world",
+      inputs: [...PARTICLE_BUILTINS, ...attributeRenderInputs(attributes, "primitive")],
+      outputs: SURFACE_OUTPUTS,
+      ...(castShadow ? { shadow: SHADOW_OUTPUTS } : {}),
+    },
+    simulationSpace,
+  );
 }
 
 export const FX_PARTICLE_TARGET: FXTarget = buildParticleTarget();
@@ -350,6 +408,7 @@ const MESH_BUILTINS: readonly FXTargetInput[] = [
 export function buildMeshTarget(castShadow = false): FXTarget {
   return {
     name: "mesh",
+    simulationSpace: "world",
     inputs: MESH_BUILTINS,
     outputs: SHARED_SURFACE_OUTPUTS,
     ...(castShadow ? { shadow: SHARED_SHADOW_OUTPUTS } : {}),
@@ -399,12 +458,19 @@ const TRAIL_OUTPUTS: readonly FXTargetOutput[] = [
 
 /** The trail render target (an emitter's trail graph), with a `p_fx_<name>` input per requested
  *  attribute - read off the particle's recorded path like every other builtin. */
-export function buildTrailTarget(attributes: readonly FXAttributeRequest[] = []): FXTarget {
-  return {
-    name: `trail${canonicalAttributeSuffix(attributes)}`,
-    inputs: [...TRAIL_BUILTINS, ...attributeRenderInputs(attributes, "vertex")],
-    outputs: TRAIL_OUTPUTS,
-  };
+export function buildTrailTarget(
+  attributes: readonly FXAttributeRequest[] = [],
+  simulationSpace: FXSimulationSpace = "world",
+): FXTarget {
+  return inSimulationSpace(
+    {
+      name: `trail${canonicalAttributeSuffix(attributes)}`,
+      simulationSpace: "world",
+      inputs: [...TRAIL_BUILTINS, ...attributeRenderInputs(attributes, "vertex")],
+      outputs: TRAIL_OUTPUTS,
+    },
+    simulationSpace,
+  );
 }
 
 export const FX_TRAIL_TARGET: FXTarget = buildTrailTarget();
@@ -415,12 +481,19 @@ export const FX_TRAIL_TARGET: FXTarget = buildTrailTarget();
  * particle's path. `p_uv.x` runs along the ribbon from its newest particle (0): each point's age
  * over its lifetime, or a repeat every few particles (the ribbon sink's UV).
  */
-export function buildRibbonTarget(attributes: readonly FXAttributeRequest[] = []): FXTarget {
-  return {
-    name: `ribbon${canonicalAttributeSuffix(attributes)}`,
-    inputs: [...TRAIL_BUILTINS, ...attributeRenderInputs(attributes, "vertex")],
-    outputs: TRAIL_OUTPUTS,
-  };
+export function buildRibbonTarget(
+  attributes: readonly FXAttributeRequest[] = [],
+  simulationSpace: FXSimulationSpace = "world",
+): FXTarget {
+  return inSimulationSpace(
+    {
+      name: `ribbon${canonicalAttributeSuffix(attributes)}`,
+      simulationSpace: "world",
+      inputs: [...TRAIL_BUILTINS, ...attributeRenderInputs(attributes, "vertex")],
+      outputs: TRAIL_OUTPUTS,
+    },
+    simulationSpace,
+  );
 }
 
 export const FX_RIBBON_TARGET: FXTarget = buildRibbonTarget();
@@ -430,6 +503,9 @@ export const FX_RIBBON_TARGET: FXTarget = buildRibbonTarget();
 export function buildStripTarget(
   strip: "trail" | "ribbon",
   attributes: readonly FXAttributeRequest[] = [],
+  simulationSpace: FXSimulationSpace = "world",
 ): FXTarget {
-  return strip === "trail" ? buildTrailTarget(attributes) : buildRibbonTarget(attributes);
+  return strip === "trail"
+    ? buildTrailTarget(attributes, simulationSpace)
+    : buildRibbonTarget(attributes, simulationSpace);
 }

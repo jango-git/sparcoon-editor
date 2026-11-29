@@ -7,7 +7,7 @@
  * baseline one).
  */
 
-import type { FXBufferLayout, FXGeometrySource, FXRenderMode } from "sparcoon";
+import type { FXBufferLayout, FXGeometrySource, FXRenderMode, FXSimulationSpace } from "sparcoon";
 
 import type { LibraryAssetNames } from "../domain/assetChecks";
 import { missingAssetErrors, NO_LIBRARY_ASSETS } from "../domain/assetChecks";
@@ -179,6 +179,7 @@ function compileStrip<K extends StripName>(
   behaviorAttributes: readonly FXAttributeRequest[],
   kernel: FXCompiledKernel,
   kernelBuffers: readonly FXBufferLayout[] | undefined,
+  simulationSpace: FXSimulationSpace,
 ): StripIR<K> {
   const fail = (message: string): never => {
     throw new Error(`exportTypeScript: ${emitter.name} (${strip}): ${message}`);
@@ -202,7 +203,10 @@ function compileStrip<K extends StripName>(
   if (depthFadeError !== undefined) {
     fail(depthFadeError.message);
   }
-  const shaders = compileForEveryGLSLTier(graph, buildStripTarget(strip, renderAttributes));
+  const shaders = compileForEveryGLSLTier(
+    graph,
+    buildStripTarget(strip, renderAttributes, simulationSpace),
+  );
   const [budgetError] = stripRenderBudgetFindings(
     strip,
     assembleForEveryGLSLTier(shaders, STRIP_GEOMETRY, renderAttributes, config.renderMode),
@@ -279,14 +283,19 @@ export function compileEmitter(
   }
   const shaders = compileForEveryGLSLTier(
     renderGraph,
-    buildParticleTarget(renderAttributes, config.castShadow),
+    buildParticleTarget(renderAttributes, config.castShadow, spawnConfig.simulationSpace),
   );
 
   // Compiled before the budget is counted: the GPU kernel's slot layout, when there is one,
   // decides what the Standard tier's particle mesh takes.
   const bundle = compileBehaviorBundle(
     behaviorGraph,
-    particleBehaviorTargetsFor(behaviorGraph, spawnConfig.tryGpuSimulation, behaviorAttributes),
+    particleBehaviorTargetsFor(
+      behaviorGraph,
+      spawnConfig.tryGpuSimulation,
+      behaviorAttributes,
+      spawnConfig.simulationSpace,
+    ),
   );
   const kernelBuffers = bundle.standardProgram?.buffers;
   // Particles that are not drawn take nothing of a GPU.
@@ -319,6 +328,7 @@ export function compileEmitter(
       behaviorAttributes,
       bundle.kernel,
       kernelBuffers,
+      spawnConfig.simulationSpace,
     );
 
   return {

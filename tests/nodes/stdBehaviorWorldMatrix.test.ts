@@ -24,7 +24,12 @@ function emitterTransform(
   worldMatrix: readonly number[],
   velocity: readonly number[] = [0, 0, 0],
 ): FXEmitterTransform {
-  return { worldMatrix, velocity, angularVelocity: [0, 0, 0] };
+  return {
+    worldMatrix,
+    velocity,
+    angularVelocity: [0, 0, 0],
+    simulationMatrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+  };
 }
 
 /** `matrixType` -> transform-point(1, 2, 3), bound to the position of `phase`. */

@@ -1,3 +1,5 @@
+import type { FXSimulationSpace } from "sparcoon";
+
 import type { FXGraphNode } from "../FXGraphNode";
 import type { FXExpr } from "../ir/FXExpr";
 import type { FXExprBuilderApi } from "../ir/FXExprBuilder";
@@ -174,7 +176,8 @@ export interface FXNodeDescriptor<
     params: FXResolvedParams<P>;
     /** The node's resolved generic type `T` - only meaningful for a generic node. */
     resolvedT: FXValueType;
-    target: { read: (name: string) => FXExpr };
+    /** The target's inputs, and the space every value of the graph is in. */
+    target: { read: (name: string) => FXExpr; simulationSpace: FXSimulationSpace };
     /** Materializes a shared sub-expression into an SSA local (reused across outputs/components). */
     local: (hint: string, expr: FXExpr) => FXExpr;
     /** Links a GLSL helper of `sparcoon/helpers` that the node's `raw` GLSL calls. */

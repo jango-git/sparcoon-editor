@@ -18,6 +18,7 @@ function shader(vertex: readonly string[], fragment: readonly string[]): FXCompi
     targetReads: [],
   });
   return {
+    simulationSpace: "world",
     uniforms: {},
     color: {
       varyings: [],

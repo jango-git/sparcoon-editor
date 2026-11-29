@@ -55,6 +55,7 @@ function constantProgressGraph(): FXGraph<FXBehaviorNode> {
 function baseTarget(): FXKernelTarget {
   return {
     name: "lint-update",
+    simulationSpace: "world",
     buffers: [{ name: "values", stride: 4 }],
     inputs: [{ name: "VALUE_progress", type: FLOAT, buffer: "values", offsets: [0] }, FX_DT_INPUT],
     outputs: [
@@ -373,6 +374,7 @@ describe("validateKernelTarget - phase awareness and the spawn/update pair", () 
   function pair(): { spawn: FXKernelTarget; update: FXKernelTarget } {
     const spawn: FXKernelTarget = {
       name: "pair-spawn",
+      simulationSpace: "world",
       buffers: [{ name: "values", stride: 4 }],
       inputs: [{ name: "VALUE_progress", type: FLOAT, buffer: "values", offsets: [0] }],
       outputs: [{ slot: "progress", type: FLOAT, required: false, buffer: "values", offsets: [0] }],

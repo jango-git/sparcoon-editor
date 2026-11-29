@@ -1,4 +1,4 @@
-import type { FXEmitterTransform } from "sparcoon";
+import type { FXEmitterTransform, FXSimulationSpace } from "sparcoon";
 import {
   FX_AGE,
   FX_CORE_BUFFERS,
@@ -19,6 +19,7 @@ import { canonicalAttributeSuffix } from "../core/socket/FXAttribute";
 import { FX_RANDOM_SEED_INPUT } from "../core/socket/FXReadableBuiltins";
 import type { FXValueType } from "../core/socket/FXValueType";
 import { FX_VALUE_TYPES } from "../core/socket/FXValueType";
+import { FX_SIMULATION_MATRIX_INPUT } from "../core/space/simulationSpace";
 import type { FXBehaviorNode } from "./FXBehaviorNode";
 import type { FXKernelBufferLayout, FXKernelIntegration } from "./FXCompiledKernel";
 import { collectInheritRequests, planInherits } from "./FXInherit";
@@ -110,6 +111,8 @@ export interface FXKernelTarget {
    * for the particle's birth age and id - not the state of the slot's previous particle.
    */
   readonly birth?: boolean;
+  /** The space every value of the graph is in. */
+  readonly simulationSpace: FXSimulationSpace;
 }
 
 /**
@@ -138,17 +141,14 @@ const MAT4 = FX_VALUE_TYPES.mat4;
 const INT = FX_VALUE_TYPES.int;
 
 /**
- * The emitter's world (model) matrix, readable in both phases as `modelMatrix` - the same name
- * the render backend exposes, so one shared `world-matrix` node reads it on either side. In the
- * spawn phase it is read as it stood at each particle's birth (`FXKernelTargetInput.atBirth`).
+ * The emitter's frame into the simulation space (its world matrix in a world-space emitter),
+ * readable in both phases as `modelMatrix` - the same name the render backend exposes, so one
+ * shared `world-matrix` node reads it on either side. In the spawn phase it is read as it stood at
+ * each particle's birth (`FXKernelTargetInput.atBirth`).
  */
 export const FX_MODEL_MATRIX_INPUT = "modelMatrix";
 
-/**
- * The emitter's world-space linear/angular velocity, readable in both phases. Never derived from
- * `PARTICLE_POSITION`, which declares no space - a graph that keeps positions relative to the
- * emitter must convert this velocity itself.
- */
+/** The emitter's linear/angular velocity in the simulation space, readable in both phases. */
 export const FX_OBJECT_VELOCITY_INPUT = "objectVelocity";
 export const FX_OBJECT_ANGULAR_VELOCITY_INPUT = "objectAngularVelocity";
 
@@ -159,6 +159,16 @@ const EMITTER_HOST_INPUTS: readonly FXKernelTargetInput[] = [
     name: FX_OBJECT_ANGULAR_VELOCITY_INPUT,
     type: VEC3,
     host: { kind: "emitter", field: "angularVelocity" },
+  },
+];
+
+/** The simulation space into the world, readable in both phases (`FXEmitterTransform.
+ *  simulationMatrix`). */
+const SIMULATION_MATRIX_INPUTS: readonly FXKernelTargetInput[] = [
+  {
+    name: FX_SIMULATION_MATRIX_INPUT,
+    type: MAT4,
+    host: { kind: "emitter", field: "simulationMatrix" },
   },
 ];
 
@@ -366,8 +376,9 @@ export function buildParticleBehaviorTargets(
   attributes: readonly FXAttributeRequest[] = [],
   tryGpuSimulation = false,
   inherits: readonly FXInheritRequest[] = [],
+  simulationSpace: FXSimulationSpace = "world",
 ): { spawn: FXKernelTarget; update: FXKernelTarget; tryGpuSimulation: boolean } {
-  const suffix = canonicalAttributeSuffix(attributes);
+  const suffix = `${canonicalAttributeSuffix(attributes)}${simulationSpaceSuffix(simulationSpace)}`;
   const inheritPlan = planInherits(inherits);
   const buffers = slotOrder([...FX_CORE_BUFFERS, ...attributeBuffers(attributes)]);
   const attributeInputEntries = attributeInputs(attributes);
@@ -379,6 +390,7 @@ export function buildParticleBehaviorTargets(
     inputs: [
       ...readInputs,
       ...SPAWN_EMITTER_HOST_INPUTS,
+      ...SIMULATION_MATRIX_INPUTS,
       ...PARTICLE_INDEX_INPUTS,
       FX_SEED_INPUT,
       FX_QUALITY_INPUT,
@@ -387,6 +399,7 @@ export function buildParticleBehaviorTargets(
     ],
     outputs: [...writeOutputs(true), ...attributeSlotEntries],
     birth: true,
+    simulationSpace,
     ...(inheritPlan.layout.stride === 0 ? {} : { inherit: inheritPlan }),
   };
   const update: FXKernelTarget = {
@@ -396,6 +409,7 @@ export function buildParticleBehaviorTargets(
       ...readInputs,
       FX_DT_INPUT,
       ...EMITTER_HOST_INPUTS,
+      ...SIMULATION_MATRIX_INPUTS,
       ...PARTICLE_INDEX_INPUTS,
       FX_SEED_INPUT,
       FX_QUALITY_INPUT,
@@ -404,6 +418,7 @@ export function buildParticleBehaviorTargets(
     outputs: [...writeOutputs(false), ...attributeSlotEntries],
     // No integration: motion is an `integrate-motion` node.
     killSlot: FX_KILL_SLOT,
+    simulationSpace,
   };
   return { spawn, update, tryGpuSimulation };
 }
@@ -416,10 +431,17 @@ export function particleBehaviorTargetsFor(
   graph: FXGraph<FXBehaviorNode>,
   tryGpuSimulation = false,
   attributes: readonly FXAttributeRequest[] = collectAttributeRequests(graph).requests,
+  simulationSpace: FXSimulationSpace = "world",
 ): FXBehaviorTargets & { spawn: FXKernelTarget } {
   return buildParticleBehaviorTargets(
     attributes,
     tryGpuSimulation,
     collectInheritRequests(graph).requests,
+    simulationSpace,
   );
+}
+
+/** What a target name carries of its simulation space: nothing for the world. */
+export function simulationSpaceSuffix(simulationSpace: FXSimulationSpace): string {
+  return simulationSpace === "world" ? "" : `-${simulationSpace}`;
 }

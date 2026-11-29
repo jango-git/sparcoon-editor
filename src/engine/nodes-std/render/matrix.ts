@@ -4,6 +4,7 @@ import { defineNode } from "../../core/nodes/defineNode";
 import type { FXParamSpec } from "../../core/nodes/FXParamSpec";
 import type { FXGLSLTypeName, FXValueType } from "../../core/socket/FXValueType";
 import { FX_VALUE_TYPES, matrixDimension } from "../../core/socket/FXValueType";
+import { SPACE_READS, worldToSimulation } from "../../core/space/simulationSpace";
 import {
   CAMERA_MODEL_PARAM,
   cameraDirectionForModel,
@@ -683,9 +684,42 @@ export const fxMatrixToMat3 = defineNode({
 });
 
 /**
- * The object's world (model) matrix as a mat4 source, reading the `modelMatrix` builtin - Three's
- * uniform in render, the emitter's `matrixWorld` in behavior (in spawn, as it stood at each
- * particle's birth). Transforms object-space into world space.
+ * A world-space point or direction in the emitter's simulation space: the value itself in a
+ * world-space emitter, through the inverse of the emitter's current world matrix in an
+ * emitter-space one.
+ */
+export const fxFromWorld = defineNode({
+  type: "from-world",
+  domain: "shared",
+  stage: "param",
+  phase: "param",
+  category: "matrix",
+  inputs: { value: { type: "vec3", value: [0, -1, 0] } },
+  outputs: { out: { type: "vec3" } },
+  params: {
+    kind: {
+      kind: "structural",
+      type: "enum",
+      options: ["point", "direction"],
+      default: "direction",
+    },
+  },
+  cost: 12,
+  reads: SPACE_READS,
+  build: ({ inputs, params, target, local, fn }) => ({
+    out: worldToSimulation(inputs["value"], params.kind === "point" ? "point" : "direction", {
+      target,
+      local,
+      fn,
+    }),
+  }),
+});
+
+/**
+ * The object's frame into the simulation space as a mat4 source, reading the `modelMatrix`
+ * builtin - its world (model) matrix for a VFX mesh and a world-space emitter (in spawn, as it
+ * stood at each particle's birth), the identity for an emitter-space one (in spawn, the pose a
+ * birth comes from relative to the emitter's).
  */
 export const fxWorldMatrix = defineNode({
   type: "world-matrix",
@@ -702,7 +736,7 @@ export const fxWorldMatrix = defineNode({
 });
 
 /**
- * The inverse of the world matrix (world -> object space), as `inverse(modelMatrix)`. Nothing
+ * The inverse of World Matrix (the simulation space into the object's frame), as `inverse(modelMatrix)`. Nothing
  * supplies an inverse-model uniform, so it is derived - in an update the kernel hoists it once per
  * call (`modelMatrix` is particle-invariant there); in a spawn it is each birth's own (see
  * `FXKernelTargetInput.atBirth`).
@@ -722,8 +756,8 @@ export const fxInverseWorldMatrix = defineNode({
 });
 
 /**
- * The object's world-space linear velocity (units/second), reading the `objectVelocity` builtin -
- * derived once per tick from the emitter/mesh's `matrixWorld`, never from (emitter-local) `PARTICLE_POSITION`.
+ * The object's linear velocity (units/second) in the simulation space, reading the
+ * `objectVelocity` builtin - derived once per tick from the emitter/mesh's `matrixWorld`.
  */
 export const fxObjectVelocity = defineNode({
   type: "object-velocity",
@@ -740,9 +774,8 @@ export const fxObjectVelocity = defineNode({
 });
 
 /**
- * The object's world-space torque (rotation axis * radians/second - an angular velocity, not a
- * moment of force), reading the `objectAngularVelocity` builtin. See {@link fxObjectVelocity} for
- * the world-vs-local composition note.
+ * The object's torque (rotation axis * radians/second - an angular velocity, not a moment of
+ * force) in the simulation space, reading the `objectAngularVelocity` builtin.
  */
 export const fxObjectAngularVelocity = defineNode({
   type: "object-angular-velocity",
@@ -837,6 +870,7 @@ export const FX_RENDER_MATRIX_NODES: readonly FXNodeDefinition[] = [
   fxNormalMatrix,
   fxMatrixToMat3,
   fxWorldMatrix,
+  fxFromWorld,
   fxInverseWorldMatrix,
   fxObjectVelocity,
   fxObjectAngularVelocity,

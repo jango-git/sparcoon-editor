@@ -64,7 +64,7 @@ An effect is a root **VFX group** and the objects in it:
 Every graph ends in sinks, the nodes its results flow into:
 
 - **Spawn** - values at a particle's birth: position, velocity, lifetime, attributes. The emitter's
-  capacity and GPU simulation are set here too.
+  capacity, GPU simulation and [simulation space](#simulation-space) are set here too.
 - **Update** - values at every simulation step, and killing a particle, for example when it touches
   a collider.
 - **Surface** - color, particle shape (billboard, primitive or mesh), blend mode, sorting and
@@ -122,7 +122,7 @@ If the particle was not born from a reaction, the node returns its default value
   soft particles (Depth Fade), lighting (Lambert, Half-Lit, ambient), normal maps, particle
   orientation.
 - **Shared:** math, curves, noise (value, fractal, curl, Voronoi), random numbers, the quality
-  level.
+  level, values given in world coordinates.
 
 Every node shows an approximate cost in GPU operations - for comparing graphs, not for estimating
 frame time.
@@ -142,6 +142,22 @@ depth the game gives the camera, as the
 [runtime's README](https://github.com/jango-git/sparcoon#scene-depth) shows. Depth Fade works only
 in the blending render mode. Depth Sample collides only in the GPU simulation. On the CPU it finds
 no surface, and the node is marked with a warning.
+
+## Simulation space
+
+**Simulation Space** on the Spawn sink is where an emitter's particles and every value of its
+graphs live.
+
+- **World** - a particle stays where it was born while the emitter moves on, and its trail stays
+  behind.
+- **Emitter** - the emitter's own frame: particles, their sizes, trails and ribbons move, turn and
+  scale with the emitter.
+
+World Matrix takes a point of the emitter's frame into the simulation space, so a graph that
+places its births through World Matrix works in both. Nodes that read the game's scene, the camera
+or the lights convert what they read. A value meant in world coordinates enters an Emitter graph
+through **From World**, for example gravity pointing down in the world: in an Emitter graph the
+Gravity node's acceleration turns with the emitter.
 
 ## Quality levels
 

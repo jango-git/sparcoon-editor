@@ -18,7 +18,12 @@ function fixture(
   velocity: readonly [number, number, number],
   angularVelocity: readonly [number, number, number],
 ): FXEmitterTransform {
-  return { worldMatrix: IDENTITY_MATRIX, velocity, angularVelocity };
+  return {
+    worldMatrix: IDENTITY_MATRIX,
+    velocity,
+    angularVelocity,
+    simulationMatrix: IDENTITY_MATRIX,
+  };
 }
 
 /** Binds `nodeType` (with the given inline input values) to `position`; runs one `phase` call. */

@@ -736,6 +736,8 @@ export function createDefaultVfxMesh(id: string, name: string): VfxMeshDoc {
       { slot: "albedo", from: { nodeId: "n_albedo", socketKey: "out" } },
       { slot: "vertexTransform", from: { nodeId: "n_world", socketKey: "out" } },
     ],
+    [],
+    "mesh",
   );
   return {
     id,

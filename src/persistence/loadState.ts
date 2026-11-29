@@ -6,10 +6,11 @@
 
 import { asEmissionBasis, asKeyEase, asParticleEventKind } from "sparcoon/editor";
 
-import { createEmptyGraph, type EditorGraph } from "../domain/graphModel";
+import { createEmptyGraph, type EditorGraph, type GraphNode } from "../domain/graphModel";
 import {
   DEFAULT_RENDER_HOST,
   GraphKind,
+  metaForNode,
   NON_STRIP_SURFACE_SLOTS,
   PARTICLE_ONLY_SURFACE_SLOTS,
   type RenderHost,
@@ -161,7 +162,35 @@ function normalizeGraph(
       ? (record["comments"] as EditorGraph["comments"])
       : empty.comments,
   };
-  return ensureSinks(graph, kind, host);
+  return withDefaultParameters(ensureSinks(graph, kind, host), kind, host);
+}
+
+/** The graph with every parameter its nodes' schemas declare and a node lacks set to its default,
+ *  so a parameter added after the project was saved reads and shows as that default. */
+function withDefaultParameters(graph: EditorGraph, kind: GraphKind, host: RenderHost): EditorGraph {
+  let nodes: Record<string, GraphNode> | undefined;
+  for (const [id, node] of Object.entries(graph.nodes)) {
+    if (!isRecord(node) || !isRecord(node.parameters)) {
+      continue;
+    }
+    const metadata = metaForNode(kind, node, graph.attributes, host);
+    if (metadata === undefined) {
+      continue;
+    }
+    const missing = Object.entries(metadata.params).filter(([key]) => !(key in node.parameters));
+    if (missing.length === 0) {
+      continue;
+    }
+    nodes ??= { ...graph.nodes };
+    nodes[id] = {
+      ...node,
+      parameters: {
+        ...node.parameters,
+        ...Object.fromEntries(missing.map(([key, parameter]) => [key, parameter.default])),
+      },
+    };
+  }
+  return nodes === undefined ? graph : { ...graph, nodes };
 }
 
 /** Normalizes a persisted document to the current source shape; anything unrecognized (not a
@@ -255,7 +284,9 @@ function normalizeVfxMesh(value: unknown): VfxMeshDoc | undefined {
   const mesh: VfxMeshDoc = {
     id: value["id"],
     name: typeof name === "string" && name.trim() !== "" ? name : "Mesh",
-    renderGraph: pruneParticleOnlyBindings(normalizeGraph(value["renderGraph"], GraphKind.Render)),
+    renderGraph: pruneParticleOnlyBindings(
+      normalizeGraph(value["renderGraph"], GraphKind.Render, "mesh"),
+    ),
     tracks: normalizeTracks(value["tracks"]),
     transform: normalizeTransform(value["transform"]),
     transformTracks: normalizeTransformTracks(value["transformTracks"]),

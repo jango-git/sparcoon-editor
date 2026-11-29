@@ -23,6 +23,7 @@ import {
 } from "../behavior/FXParticleBehaviorKernel.Internal";
 import { buildDrawCompute } from "../core/codegen/drawStageBuild.Internal";
 import type { FXAttributeRequest } from "../core/socket/FXAttribute";
+import { artifactSpaceField } from "../core/space/simulationSpace";
 import type { FXCompiledProgram, FXCompiledShader } from "../render/compiler/FXCompiledShader";
 import { zeroValue } from "../render/compiler/FXCompiledShader";
 import { fragmentStageSource, stageSource, varyingDecls } from "./artifactLiterals";
@@ -78,6 +79,7 @@ export function assembleRenderArtifact(
     uniforms[name] = toUniformInit(handle.value, handle.type.glslTypeName);
   }
   return {
+    ...artifactSpaceField(shader.simulationSpace),
     lightingIntrinsics: shader.capabilities.lightingIntrinsics,
     sceneDepth: shader.capabilities.sceneDepth,
     geometry,
@@ -121,6 +123,7 @@ function mergeBindingSlots(
 
 export function assembleBehaviorArtifact(kernel: FXCompiledKernel): FXBehaviorArtifact {
   const base: FXBehaviorArtifact = {
+    ...artifactSpaceField(kernel.simulationSpace),
     // The slot, in the target's order (see `buildParticleBehaviorTargets`).
     buffers: kernel.update.buffers.map((buffer) => ({ name: buffer.name, stride: buffer.stride })),
     bindings: mergeBindingSlots(kernel),
