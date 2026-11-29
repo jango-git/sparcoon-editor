@@ -386,6 +386,39 @@ export const fxSelect = defineNode({
   },
 });
 
+/**
+ * The input of the quality level the effect plays at (`u_quality`: 0 for `"low"`, 1 for
+ * `"medium"`, 2 for `"high"`). Branchless: every input is always computed.
+ */
+export const fxQuality = defineNode({
+  type: "quality",
+  domain: "shared",
+  stage: "param",
+  phase: "param",
+  category: "math",
+  generic: { constraint: NUMERIC },
+  inputs: {
+    low: { type: "T", required: true, value: 1 },
+    medium: { type: "T", required: true, value: 1 },
+    high: { type: "T", required: true, value: 1 },
+  },
+  outputs: { out: { type: "T" } },
+  params: {},
+  // Two comparisons + a select per comparison and component.
+  cost: ({ resolvedT }) => 2 + 2 * resolvedT.components,
+  reads: ["u_quality"],
+  build: ({ inputs, fn, target }) => {
+    const level = target.read("u_quality");
+    return {
+      out: fn.select(
+        fn.lt(level, fn.lit(0.5)),
+        inputs["low"],
+        fn.select(fn.lt(level, fn.lit(1.5)), inputs["medium"], inputs["high"]),
+      ),
+    };
+  },
+});
+
 /** GLSL `smoothstep(edge0, edge1, x)`; scalar edges default to 0/1. */
 export const fxSmoothstep = defineNode({
   type: "smoothstep",
@@ -596,6 +629,7 @@ export const FX_SHARED_MATH_NODES: readonly FXNodeDefinition[] = [
   fxClamp,
   fxMix,
   fxSelect,
+  fxQuality,
   fxSmoothstep,
   fxRemap,
   fxSplit,

@@ -191,8 +191,8 @@ export class SceneEmitters implements SceneApplier {
   }
 
   /**
-   * Poses the VFX group and every emitter and mesh at `time`, and syncs mute visibility. `time` is
-   * the caret frame when parked, else the caret time.
+   * Poses the VFX group and every emitter and mesh at `time`, and syncs mute visibility and quality
+   * thresholds. `time` is the caret frame when parked, else the caret time.
    */
   public applySceneTransforms(scene: SceneModel, time: number): void {
     if (this.transformsLocked) {
@@ -215,6 +215,7 @@ export class SceneEmitters implements SceneApplier {
         ),
       );
       visibilityChanged = setVisible(view, emitter.hidden !== true) || visibilityChanged;
+      view?.setMinQuality(emitter.minQuality ?? "low");
     }
     for (const mesh of scene.meshes) {
       const meshView = this.meshViews.get(mesh.id);
@@ -222,6 +223,7 @@ export class SceneEmitters implements SceneApplier {
         pose(mesh.transform, mesh.transformTracks, entityKey({ kind: "vfxMesh", id: mesh.id })),
       );
       visibilityChanged = setVisible(meshView, mesh.hidden !== true) || visibilityChanged;
+      meshView?.setMinQuality(mesh.minQuality ?? "low");
     }
     if (visibilityChanged) {
       this.refreshSceneDepthRead();

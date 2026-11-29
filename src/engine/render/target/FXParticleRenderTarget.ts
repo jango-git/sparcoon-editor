@@ -68,6 +68,9 @@ const PARTICLE_BUILTINS: readonly FXTargetInput[] = [
   // render-local uniform.
   { name: "objectVelocity", type: VEC3, stages: BOTH_STAGES, rate: "frame" },
   { name: "objectAngularVelocity", type: VEC3, stages: BOTH_STAGES, rate: "frame" },
+  // The quality level drawn at, its index in sparcoon's FX_QUALITY_LEVELS. The behavior target
+  // exposes it under the same name, so one node reads it in either domain.
+  { name: "u_quality", type: FLOAT, stages: BOTH_STAGES, rate: "frame" },
 ];
 
 export function attributeVaryingName(name: string): string {

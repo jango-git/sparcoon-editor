@@ -37,6 +37,7 @@ export {
   removeEmitter,
   renameEmitter,
   selectEmitter,
+  setEmitterMinQuality,
   setEmitterStrip,
   toggleEmitterHidden,
 } from "./emitterCommands";
@@ -62,6 +63,7 @@ export {
   removeVfxMesh,
   renameVfxMesh,
   selectVfxMesh,
+  setVfxMeshMinQuality,
   toggleVfxMeshHidden,
 } from "./meshCommands";
 export { importProject, setProjectName } from "./projectCommands";

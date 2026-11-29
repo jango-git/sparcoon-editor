@@ -36,6 +36,7 @@ export const UPDATE_KERNEL_PARAMETERS: readonly string[] = [
   "seed",
   "bindings",
   "emitter",
+  "quality",
 ];
 
 export const SPAWN_KERNEL_PARAMETERS: readonly string[] = [
@@ -46,6 +47,7 @@ export const SPAWN_KERNEL_PARAMETERS: readonly string[] = [
   "bindings",
   "emitter",
   INHERITED_PARAMETER,
+  "quality",
 ];
 
 export function bufferBaseName(name: string): string {

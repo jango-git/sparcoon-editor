@@ -3,6 +3,8 @@
  * base transform of any entity, the VFX group's included.
  */
 
+import type { FXQualityLevel } from "sparcoon";
+
 import {
   addEmitter,
   addVfxMesh,
@@ -10,8 +12,10 @@ import {
   removeVfxMesh,
   renameEmitter,
   renameVfxMesh,
+  setEmitterMinQuality,
   setEmitterStrip,
   setEntityBaseChannel,
+  setVfxMeshMinQuality,
   toggleEmitterHidden,
   toggleVfxMeshHidden,
 } from "../model/commands";
@@ -20,7 +24,7 @@ import type { StripName } from "../model/graphSlots";
 import type { Store } from "../model/store";
 import { eulerToQuat } from "../model/transform";
 import { resolveEntity, resolveOwner } from "./address.Internal";
-import { requireKnownKeys, requireVector3 } from "./arguments.Internal";
+import { requireKnownKeys, requireQualityLevel, requireVector3 } from "./arguments.Internal";
 import { AgentError } from "./errors";
 import type { EditSession } from "./transaction.Internal";
 import { type SceneView, sceneView } from "./views";
@@ -50,6 +54,12 @@ export interface SceneEdits {
    * edit, saved and undoable like the others.
    */
   setHidden(ownerId: string, hidden: boolean): void;
+  /**
+   * The lowest quality level an emitter or mesh is shown at: `"low"` for every level, `"medium"`,
+   * or `"high"` only. An effect the game creates below it does not build the object, and the
+   * preview hides it below it (`preview.setQuality`).
+   */
+  setMinQuality(ownerId: string, level: FXQualityLevel): void;
   /**
    * Turns an emitter's trail on (a band behind every particle, authored in its `"trail"` graph,
    * seeded with a flat color) or off (the trail graph is dropped). A trail cannot be combined with
@@ -131,6 +141,17 @@ export function createSceneEdits(session: EditSession): SceneEdits {
           toggleEmitterHidden(store, owner.id);
         } else {
           toggleVfxMeshHidden(store, owner.id);
+        }
+      }),
+
+    setMinQuality: (ownerId, level) =>
+      session.mutate((store) => {
+        const owner = resolveOwner(store.getSource(), ownerId);
+        const minQuality = requireQualityLevel("level", level);
+        if (owner.kind === "emitter") {
+          setEmitterMinQuality(store, owner.id, minQuality);
+        } else {
+          setVfxMeshMinQuality(store, owner.id, minQuality);
         }
       }),
 

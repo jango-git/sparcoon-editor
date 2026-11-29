@@ -1,5 +1,7 @@
 /** Emitter edits. Add, remove and select are structural, rename is a view edit. */
 
+import type { FXQualityLevel } from "sparcoon";
+
 import type { EditorGraph, GraphNode } from "../../domain/graphModel";
 import { isSink } from "../../domain/sinks";
 import {
@@ -10,6 +12,7 @@ import {
   type EmitterDoc,
   emitterGraphs,
   type SceneModel,
+  withMinQuality,
 } from "../editorState";
 import { type StripName, stripSlot } from "../graphSlots";
 import type { Store } from "../store";
@@ -131,6 +134,28 @@ export function toggleEmitterHidden(store: Store, id: string): void {
       ...scene,
       emitters: scene.emitters.map((emitter) =>
         emitter.id === id ? { ...emitter, hidden: emitter.hidden !== true } : emitter,
+      ),
+    },
+    "view",
+  );
+}
+
+/**
+ * Shows emitter `id` from quality `level` on (see `EntityMinQuality`). A view edit: the preview
+ * applies it in place, nothing recompiles. No-op if unknown or unchanged.
+ */
+export function setEmitterMinQuality(store: Store, id: string, level: FXQualityLevel): void {
+  const scene = store.getSource().scene;
+  const emitter = scene.emitters.find((candidate) => candidate.id === id);
+  if (emitter === undefined || (emitter.minQuality ?? "low") === level) {
+    return;
+  }
+  commitScene(
+    store,
+    {
+      ...scene,
+      emitters: scene.emitters.map((candidate) =>
+        candidate.id === id ? withMinQuality(candidate, level) : candidate,
       ),
     },
     "view",

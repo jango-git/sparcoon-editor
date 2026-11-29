@@ -35,6 +35,7 @@ import {
   emissionBasisField,
   type EmitterDoc,
   emitterGraphs,
+  type EntityMinQuality,
   type EnvironmentAsset,
   isSceneName,
   type Keyframe,
@@ -263,6 +264,7 @@ function normalizeVfxMesh(value: unknown): VfxMeshDoc | undefined {
     // Omitted (not `false`) when not hidden, so a document saved before mute existed round-trips
     // byte-for-byte and `exactOptionalPropertyTypes` never sees an explicit `undefined` assignment.
     ...(value["hidden"] === true ? { hidden: true } : {}),
+    ...normalizeMinQuality(value["minQuality"]),
   };
   return withDeclaredTimelineValues(mesh, meshGraphs(mesh));
 }
@@ -583,8 +585,14 @@ function normalizeEmitter(value: unknown): EmitterDoc | undefined {
     ...(value["liveEvents"] === true ? { liveEvents: true } : {}),
     // See normalizeVfxMesh: omitted (not `false`) when not hidden, for a byte-for-byte round-trip.
     ...(value["hidden"] === true ? { hidden: true } : {}),
+    ...normalizeMinQuality(value["minQuality"]),
   };
   return withDeclaredTimelineValues(emitter, emitterGraphs(emitter));
+}
+
+/** An entity's `minQuality` field: omitted for every level, an unknown value included. */
+function normalizeMinQuality(value: unknown): { readonly minQuality?: EntityMinQuality } {
+  return value === "medium" || value === "high" ? { minQuality: value } : {};
 }
 
 /** Restores the VFX group; a missing one gets the default. */

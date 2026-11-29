@@ -131,6 +131,9 @@ const IDENTITY_TRANSFORM = {
 };
 const NOTHING_INHERITED = new Float32Array(0);
 
+/** The `"high"` quality level's index, the one the kernels run at here. */
+const HIGH_QUALITY = 2;
+
 /** One spawn + one update through the artifact leaves the slots exactly as the direct kernel
  *  does, and the plume actually moved (position advanced, velocity accumulated). */
 export function expectPlumeSimulatesLikeDirectCompile(
@@ -148,8 +151,17 @@ export function expectPlumeSimulatesLikeDirectCompile(
     kernel.spawn?.bindings ?? {},
     IDENTITY_TRANSFORM,
     NOTHING_INHERITED,
+    HIGH_QUALITY,
   );
-  buildParticleUpdateKernel(kernel)(direct, COUNT, DT, SEED, kernel.update.bindings);
+  buildParticleUpdateKernel(kernel)(
+    direct,
+    COUNT,
+    DT,
+    SEED,
+    kernel.update.bindings,
+    IDENTITY_TRANSFORM,
+    HIGH_QUALITY,
+  );
 
   const viaArtifact = new Float32Array(slot.stride * COUNT);
   artifact.spawn?.(
@@ -160,8 +172,17 @@ export function expectPlumeSimulatesLikeDirectCompile(
     artifact.bindings,
     IDENTITY_TRANSFORM,
     NOTHING_INHERITED,
+    HIGH_QUALITY,
   );
-  artifact.update(viaArtifact, COUNT, DT, SEED, artifact.bindings);
+  artifact.update(
+    viaArtifact,
+    COUNT,
+    DT,
+    SEED,
+    artifact.bindings,
+    IDENTITY_TRANSFORM,
+    HIGH_QUALITY,
+  );
 
   expect([...viaArtifact]).toEqual([...direct]);
   const fields: FieldBuffers = {};

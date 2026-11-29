@@ -1420,6 +1420,27 @@
       }
     }
   },
+  "quality": {
+    "description": "Passes on the value for the quality level the effect plays at: Low, Medium or High. The game sets the level for the device. All three values are computed, and the node only picks one. Lower levels save mostly fill, so at Low keep particles no larger than at High. Larger ones cover the area of the particles left out.",
+    "inputs": {
+      "low": {
+        "label": "Low"
+      },
+      "medium": {
+        "label": "Medium"
+      },
+      "high": {
+        "label": "High"
+      }
+    },
+    "label": "Quality",
+    "outputs": {
+      "out": {
+        "label": "Result"
+      }
+    },
+    "searchTags": ["quality", "level", "device", "low", "medium", "high", "lod", "performance"]
+  },
   "random": {
     "description": "A fresh per-particle random in [min, max), each component drawn independently; store into an attribute to persist it, or use Hash for a stable value.",
     "inputs": {

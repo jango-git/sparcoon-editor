@@ -14,6 +14,7 @@ import type { HotkeyRouter } from "./focus/hotkeyRouter";
 import type { PanelFocus } from "./focus/panelFocus";
 import type { PanelFocusTracker } from "./focus/panelFocusTracker";
 import type { InputModeState } from "./inputMode";
+import type { PreviewQualityState } from "./previewQuality";
 import type { PreviewViewModeState } from "./previewViewMode";
 import type { ViewportCamera } from "./viewportCamera";
 
@@ -27,6 +28,8 @@ export interface EditorContext {
   readonly selection: SelectionStore;
   readonly inputMode: InputModeState;
   readonly previewSettings: PreviewSettingsStore;
+  /** The quality level the preview plays at (the runtime's `fxSetQuality`). */
+  readonly previewQuality: PreviewQualityState;
   /** What the viewport shows: the shaded frame or an overdraw view. */
   readonly viewMode: PreviewViewModeState;
   readonly gizmoSettings: GizmoSettingsStore;

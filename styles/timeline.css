@@ -444,13 +444,16 @@
   border-color: var(--accent);
 }
 
-/* Fake-track toggle (a `.timeline-row__action` on a channel / value sub-row): `is-live` marks the
+/* `is-limited` lights an object's quality threshold the same way while it is set, so an object the
+   game may leave out reads at a glance.
+   Fake-track toggle (a `.timeline-row__action` on a channel / value sub-row): `is-live` marks the
    track's keyframes editor-only (excluded from the TS export). The VFX group's own channels are
    always live and the toggle is `is-locked` there - forced on, not interactive. `is-locked` is a
    dimmed look only (never `pointer-events: none` / native `disabled`), so the button stays
    hoverable and its tooltip - which explains WHY it's locked - still shows; the click is a no-op
    in script instead. */
-.timeline-row__action.is-live {
+.timeline-row__action.is-live,
+.timeline-row__action.is-limited {
   color: var(--accent);
   border-color: var(--accent);
   background: color-mix(in srgb, var(--accent) 16%, var(--surface-raised));

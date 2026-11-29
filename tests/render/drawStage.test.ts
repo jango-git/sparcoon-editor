@@ -46,6 +46,7 @@ function computed(
       objectVelocity: [0, 0, 0],
       objectAngularVelocity: [0, 0, 0],
       seed: 0,
+      quality: 2,
       ...inputs,
     },
     uniforms,
@@ -70,6 +71,20 @@ describe("the draw stage, compiled", () => {
     const pose = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 5, 0, 0, 1];
     const matrix = computed(shader, { modelMatrix: pose })[transform] as number[];
     expect(matrix.slice(12, 15)).toEqual([-4, 2, 3]);
+  });
+
+  it("computes a Quality node once per tick from the level it draws at", () => {
+    const graph = graphOf(
+      {
+        q: reg.create("quality", { low: 1, medium: 2, high: 3 }),
+        col: reg.create("constant", { type: "color", value: [1, 1, 1, 1] }),
+      },
+      [],
+      [bind("alphaThreshold", "q", "out"), bind("albedo", "col", "out")],
+    );
+    const shader = compiler.compile(graph, FX_PARTICLE_TARGET);
+    const threshold = shader.color.outputs["alphaThreshold"] ?? "";
+    expect([0, 1, 2].map((quality) => computed(shader, { quality })[threshold])).toEqual([1, 2, 3]);
   });
 
   it("keeps a constant on the GPU and never makes it a uniform", () => {

@@ -6,7 +6,13 @@
  * pipeline on every structural edit.
  */
 
-import type { FXEmissionBasis, FXKeyEase, FXParticleEventKind, FXSpawnAction } from "sparcoon";
+import type {
+  FXEmissionBasis,
+  FXKeyEase,
+  FXParticleEventKind,
+  FXQualityLevel,
+  FXSpawnAction,
+} from "sparcoon";
 
 import type {
   EditorGraph,
@@ -152,6 +158,29 @@ export interface EmitterDoc {
   readonly liveEvents?: true;
   /** Hidden in the preview + outline. Editor-only - never affects the TS export. */
   readonly hidden?: boolean;
+  /** See {@link EntityMinQuality}. Omitted when shown at every level. */
+  readonly minQuality?: EntityMinQuality;
+}
+
+/**
+ * The lowest quality level an emitter or mesh is shown at (the runtime's `minQuality`): from
+ * `"medium"`, or only at `"high"`. An effect the game creates below it does not build the entity.
+ */
+export type EntityMinQuality = Exclude<FXQualityLevel, "low">;
+
+/** `entity` shown from `level` on: `minQuality` omitted for `"low"`, every level. */
+export function withMinQuality<T extends { readonly minQuality?: EntityMinQuality }>(
+  entity: T,
+  level: FXQualityLevel,
+): T {
+  return level === "low" ? withoutMinQuality(entity) : { ...entity, minQuality: level };
+}
+
+function withoutMinQuality<T extends { readonly minQuality?: EntityMinQuality }>({
+  minQuality: _minQuality,
+  ...rest
+}: T): T {
+  return rest as T;
 }
 
 /**
@@ -202,6 +231,8 @@ export interface VfxMeshDoc {
   readonly liveParams: readonly string[];
   /** Hidden in the preview + outline. Editor-only - never affects the TS export. */
   readonly hidden?: boolean;
+  /** See {@link EntityMinQuality}. Omitted when shown at every level. */
+  readonly minQuality?: EntityMinQuality;
 }
 
 /** Which kind of object the shared graph editor currently targets (its render/behavior graphs). */

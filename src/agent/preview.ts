@@ -7,6 +7,7 @@
  * composition and timing but not pixel for pixel.
  */
 
+import type { FXQualityLevel } from "sparcoon";
 import { Color, type Object3D, Vector3 } from "three";
 
 import type { SourceState } from "../model/editorState";
@@ -23,11 +24,13 @@ import type {
   FrameCaptureOptions,
   SceneCoordinator,
 } from "../render/sceneCoordinator";
+import type { PreviewQualityState } from "../ui/previewQuality";
 import { resolveEntity } from "./address.Internal";
 import {
   requireFiniteNumber,
   requireInteger,
   requireKnownKeys,
+  requireQualityLevel,
   requireVector3,
 } from "./arguments.Internal";
 import { AgentError } from "./errors";
@@ -147,6 +150,13 @@ export interface PreviewApi {
   captureSequence(options: SequenceOptions): Promise<string>;
   /** Counts a frame's overdraw. After a timed count the transport is left paused there. */
   overdraw(options: OverdrawOptions): Promise<OverdrawReport>;
+  /** The quality level the preview plays at, as the game's `fxSetQuality` sets it. */
+  getQuality(): FXQualityLevel;
+  /**
+   * Plays the preview at quality `level`: the viewport's Render tab. Resolves once the preview
+   * shows it, a rise above the level its objects were built at having rebuilt them.
+   */
+  setQuality(level: FXQualityLevel): Promise<void>;
 }
 
 export interface PreviewDependencies {
@@ -157,6 +167,7 @@ export interface PreviewDependencies {
     "advance" | "capture" | "measureOverdraw" | "getView" | "setView"
   >;
   readonly focusEntity: (entity: SceneEntity) => void;
+  readonly previewQuality: Pick<PreviewQualityState, "level" | "setLevel">;
   /** The live viewport object of an entity, for framing a capture on it and counting it alone. */
   readonly entityObject: (entity: SceneEntity) => Object3D | undefined;
 }
@@ -312,7 +323,7 @@ function composeSheet(
 }
 
 export function createPreviewApi(dependencies: PreviewDependencies): PreviewApi {
-  const { store, transport, coordinator, focusEntity, entityObject } = dependencies;
+  const { store, transport, coordinator, focusEntity, entityObject, previewQuality } = dependencies;
 
   const requireTime = (name: string, value: unknown): number => {
     const time = requireFiniteNumber(name, value);
@@ -450,5 +461,13 @@ export function createPreviewApi(dependencies: PreviewDependencies): PreviewApi 
         .sort((first, second) => second.fragments - first.fragments);
       return { width: total.width, height: total.height, ...layersOf(total), byOwner };
     },
+
+    getQuality: () => previewQuality.level,
+
+    setQuality: async (level): Promise<void> => {
+      previewQuality.setLevel(requireQualityLevel("level", level));
+      await settle();
+    },
   };
 }
+

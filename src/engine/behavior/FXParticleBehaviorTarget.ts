@@ -29,7 +29,7 @@ export type FXEmitterTransformField = keyof FXEmitterTransform;
 
 /** A parameter of the kernel function an input may read. Which phase takes which is the phase's
  *  parameter list (`SPAWN_KERNEL_PARAMETERS`, `UPDATE_KERNEL_PARAMETERS`). */
-export type FXKernelHostParameter = "dt" | "seed";
+export type FXKernelHostParameter = "dt" | "seed" | "quality";
 
 /** A value the kernel gets from its caller rather than from the particle's slot. */
 export type FXKernelHostValue =
@@ -179,6 +179,14 @@ export const FX_SEED_INPUT: FXKernelTargetInput = {
   name: "SIMULATION_SEED",
   type: FX_VALUE_TYPES.int,
   host: { kind: "parameter", parameter: "seed" },
+};
+
+/** The quality level the kernel simulates at, its `quality` parameter: the index of the level in
+ *  sparcoon's `FX_QUALITY_LEVELS`, under the name a render reads it by (`u_quality`). */
+export const FX_QUALITY_INPUT: FXKernelTargetInput = {
+  name: "u_quality",
+  type: FX_VALUE_TYPES.float,
+  host: { kind: "parameter", parameter: "quality" },
 };
 
 export const FX_PARTICLE_INDEX_INPUT = "PARTICLE_INDEX";
@@ -373,6 +381,7 @@ export function buildParticleBehaviorTargets(
       ...SPAWN_EMITTER_HOST_INPUTS,
       ...PARTICLE_INDEX_INPUTS,
       FX_SEED_INPUT,
+      FX_QUALITY_INPUT,
       ...attributeInputEntries,
       ...inheritInputs(inheritPlan),
     ],
@@ -389,6 +398,7 @@ export function buildParticleBehaviorTargets(
       ...EMITTER_HOST_INPUTS,
       ...PARTICLE_INDEX_INPUTS,
       FX_SEED_INPUT,
+      FX_QUALITY_INPUT,
       ...attributeInputEntries,
     ],
     outputs: [...writeOutputs(false), ...attributeSlotEntries],

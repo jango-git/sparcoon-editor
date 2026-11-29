@@ -47,7 +47,7 @@ export function mountApplicationShell(root: HTMLElement, context: EditorContext)
   // The right-hand N-panel hosts both the Item transform and the preview view-settings tabs
   // (Lighting / Scene / Gizmo); the left-hand one the Render and Overdraw tabs.
   const transformPanel = createViewportTransform(context);
-  const viewPanel = createViewportView(context.viewMode);
+  const viewPanel = createViewportView(context.viewMode, context.previewQuality);
   const stats = createViewportStats(context.viewMode);
   preview.element.append(
     viewPanel.element,

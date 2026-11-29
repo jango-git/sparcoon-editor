@@ -40,7 +40,7 @@ export function kernelRatePolicy(target: FXKernelTarget): FXRatePolicy {
 
 const PARAMETER_FIELDS: Readonly<
   Record<FXKernelHostParameter, keyof FXKernelDrawInputs | undefined>
-> = { dt: "deltaTime", seed: undefined };
+> = { dt: "deltaTime", seed: undefined, quality: "quality" };
 
 function passInputField(host: FXKernelHostValue | undefined): keyof FXKernelDrawInputs | undefined {
   switch (host?.kind) {

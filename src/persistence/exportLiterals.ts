@@ -15,6 +15,7 @@ import {
   type AnimationTrack,
   emissionBasisField,
   type EmitterDoc,
+  type EntityMinQuality,
   type Keyframe,
   type Reaction,
   type SourceState,
@@ -250,8 +251,14 @@ export function emitterSpecLiteral(
       : []),
     `      liveChannels: ${JSON.stringify(emitter.liveChannels)},`,
     `      liveParams: ${JSON.stringify(emitter.liveParams)},`,
+    ...minQualityLiteral(emitter.minQuality),
     "    }",
   ].join("\n");
+}
+
+/** An entity's `minQuality` line, none when it is shown at every level. */
+function minQualityLiteral(minQuality: EntityMinQuality | undefined): readonly string[] {
+  return minQuality === undefined ? [] : [`      minQuality: ${JSON.stringify(minQuality)},`];
 }
 
 export function meshSpecLiteral(
@@ -264,7 +271,6 @@ export function meshSpecLiteral(
     "    {",
     `      name: ${JSON.stringify(mesh.name)},`,
     `      render: ${byTier(renderNames)},`,
-    `      geometry: ${JSON.stringify(ir.geometry)},`,
     ...(ir.castShadow ? ["      castShadow: true,"] : []),
     ...(ir.receiveShadow ? ["      receiveShadow: true,"] : []),
     `      externalSlots: ${JSON.stringify(slots)},`,
@@ -273,6 +279,7 @@ export function meshSpecLiteral(
     `      tracks: ${tracksLiteral(mesh.tracks, mesh.liveParams)},`,
     `      liveChannels: ${JSON.stringify(mesh.liveChannels)},`,
     `      liveParams: ${JSON.stringify(mesh.liveParams)},`,
+    ...minQualityLiteral(mesh.minQuality),
     "    }",
   ].join("\n");
 }

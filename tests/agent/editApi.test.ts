@@ -71,6 +71,19 @@ describe("agent transactions", () => {
     expect(() => edit(async () => {})).toThrow(/synchronous/);
   });
 
+  it("sets an object's quality threshold, and rejects a value that is no level", () => {
+    const store = twoEmitterStore();
+    const { api } = apis(store);
+    api.scene.setMinQuality("emitter_a", "high");
+    expect(store.getSource().scene.emitters[0].minQuality).toBe("high");
+    expect(api.scene.get().emitters[0].minQuality).toBe("high");
+    api.scene.setMinQuality("emitter_a", "low");
+    expect("minQuality" in store.getSource().scene.emitters[0]).toBe(false);
+    expect(() => {
+      api.scene.setMinQuality("emitter_a", "ultra" as never);
+    }).toThrow(/level/);
+  });
+
   it("records nothing for a call that changes nothing", () => {
     const store = twoEmitterStore();
     const { api } = apis(store);

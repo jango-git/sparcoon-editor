@@ -1,10 +1,13 @@
 /** VFX mesh edits. A mesh has only a render graph, and a scene may hold zero meshes. */
 
+import type { FXQualityLevel } from "sparcoon";
+
 import {
   canRemoveObject,
   createDefaultVfxMesh,
   type SceneModel,
   type VfxMeshDoc,
+  withMinQuality,
 } from "../editorState";
 import type { Store } from "../store";
 import { withFreshIds } from "./emitterCommands";
@@ -68,6 +71,25 @@ export function toggleVfxMeshHidden(store: Store, id: string): void {
       ...scene,
       meshes: scene.meshes.map((mesh) =>
         mesh.id === id ? { ...mesh, hidden: mesh.hidden !== true } : mesh,
+      ),
+    },
+    "view",
+  );
+}
+
+/** Shows mesh `id` from quality `level` on, as {@link setEmitterMinQuality} does an emitter. */
+export function setVfxMeshMinQuality(store: Store, id: string, level: FXQualityLevel): void {
+  const scene = store.getSource().scene;
+  const mesh = scene.meshes.find((candidate) => candidate.id === id);
+  if (mesh === undefined || (mesh.minQuality ?? "low") === level) {
+    return;
+  }
+  commitScene(
+    store,
+    {
+      ...scene,
+      meshes: scene.meshes.map((candidate) =>
+        candidate.id === id ? withMinQuality(candidate, level) : candidate,
       ),
     },
     "view",

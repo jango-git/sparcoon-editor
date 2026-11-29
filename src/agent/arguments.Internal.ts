@@ -3,6 +3,8 @@
  * A driver hands over untyped JSON, so these run before any command sees the value.
  */
 
+import { FX_QUALITY_LEVELS, type FXQualityLevel } from "sparcoon";
+
 import { AgentError } from "./errors";
 
 export function requireFiniteNumber(name: string, value: unknown): number {
@@ -80,4 +82,16 @@ export function copyPlainData<T>(name: string, value: T): T {
   } catch {
     throw new AgentError("invalid_argument", `${name} must be plain data.`);
   }
+}
+
+/** `value` as a quality level; throws `invalid_argument` on anything else. */
+export function requireQualityLevel(name: string, value: unknown): FXQualityLevel {
+  const level = FX_QUALITY_LEVELS.find((each) => each === value);
+  if (level === undefined) {
+    throw new AgentError(
+      "invalid_argument",
+      `${name} must be one of ${FX_QUALITY_LEVELS.map((each) => `"${each}"`).join(", ")}.`,
+    );
+  }
+  return level;
 }

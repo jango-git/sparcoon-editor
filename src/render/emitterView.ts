@@ -11,6 +11,7 @@ import type {
   FXRenderArtifact,
   FXUniformValue,
 } from "sparcoon";
+import { fxGetQuality, type FXQualityLevel } from "sparcoon";
 import type {
   FXApplyValues,
   FXEmitterBurstOptions,
@@ -106,6 +107,7 @@ import { KernelBuildWait } from "./kernelBuildWait";
 import { ParticleEventForward } from "./particleEventForward";
 import { NO_PREVIEW_ASSETS, previewAssetNames, type PreviewAssets } from "./previewAssets";
 import { type ProgramLinkFailures, programLinkFailures } from "./programLinkFailures";
+import { qualityRaisedAbove } from "./qualityCeiling";
 
 export type TextureResolver = (paramName: string) => Texture;
 
@@ -235,6 +237,10 @@ export class EmitterView implements GraphApplier, FXSpawnTarget, FXParticleEvent
   private lastTransform: Transform | undefined = undefined;
   // Reapplied likewise, so a muted emitter does not flash visible.
   private lastVisible = true;
+  // Reapplied likewise: the lowest quality level the emitter is shown at.
+  private lastMinQuality: FXQualityLevel = "low";
+  // The quality level the running emitter's render half was built at (see qualityRaisedAbove).
+  private builtQuality: FXQualityLevel = fxGetQuality();
   private readonly marker: GizmoMarker = createGizmoMarker("emitter");
 
   private readonly renderRegistry: FXNodeRegistry<FXRenderNode>;
@@ -652,6 +658,14 @@ export class EmitterView implements GraphApplier, FXSpawnTarget, FXParticleEvent
     }
   }
 
+  /** The lowest quality level the emitter is shown at (see `FXEmitter.minQuality`). */
+  public setMinQuality(level: FXQualityLevel): void {
+    this.lastMinQuality = level;
+    if (this.emitter !== undefined) {
+      this.emitter.minQuality = level;
+    }
+  }
+
   public applyTransform(transform: Transform): void {
     this.lastTransform = transform;
     if (this.emitter !== undefined) {
@@ -724,7 +738,8 @@ export class EmitterView implements GraphApplier, FXSpawnTarget, FXParticleEvent
       castShadow !== this.builtCastShadow ||
       receiveShadow !== this.builtReceiveShadow ||
       config.drawParticles !== this.builtDrawParticles ||
-      this.shader !== this.builtShader;
+      this.shader !== this.builtShader ||
+      qualityRaisedAbove(this.builtQuality);
     // Behavior-half changes (simulation, capacity, CPU/GPU backend). Only a fresh driver can resize
     // buffers or swap backend.
     const behaviorStructural =
@@ -789,6 +804,7 @@ export class EmitterView implements GraphApplier, FXSpawnTarget, FXParticleEvent
       this.builtCastShadow = castShadow;
       this.builtReceiveShadow = receiveShadow;
       this.builtDrawParticles = config.drawParticles;
+      this.builtQuality = fxGetQuality();
     }
 
     // Scrub values into the running emitter so live particles do not reset. External textures take
@@ -915,6 +931,7 @@ export class EmitterView implements GraphApplier, FXSpawnTarget, FXParticleEvent
     this.builtDrawParticles = config.drawParticles;
     this.builtTryGpuSimulation = spawnConfig.tryGpuSimulation;
     this.builtExpectedCapacity = spawnConfig.expectedCapacity;
+    this.builtQuality = fxGetQuality();
     for (const name of STRIP_NAMES) {
       const strip = artifacts.strips[name];
       strip?.live.markBuilt(strip);
@@ -1061,6 +1078,7 @@ export class EmitterView implements GraphApplier, FXSpawnTarget, FXParticleEvent
       ...(trail === undefined ? {} : { trail: trail.options }),
       ...(ribbon === undefined ? {} : { ribbon: ribbon.options }),
       camera: this.camera,
+      minQuality: this.lastMinQuality,
       ...(config.sortInterval > 0 ? { sort: { fraction: 1 / config.sortInterval } } : {}),
     });
     this.emitter?.destroy();

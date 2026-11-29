@@ -9,6 +9,13 @@ an exported effect needs from the game are in the
 
 ### Added
 
+- Quality levels. The game plays effects at Low, Medium or High, picked for the device: below
+  High fewer particles spawn and sorting runs less often, and at Low nothing casts a shadow. The
+  bars button on an object's timeline row shows it only from Medium or only at High, and the game
+  does not create it below that. The Quality node passes on one of three values by the level. The
+  viewport's Render tab plays the preview at a level. See [Quality levels](README.md#quality-levels).
+- The agent API's `scene.setMinQuality` sets the level an object is shown from, and
+  `preview.setQuality` plays the preview at a level.
 - Random Scene Mesh Point and Random Skinned Mesh Point give a random point on a mesh of the
   game's scene, in the world where the game draws it, a skinned one in the pose the game last drew
   it in, and the surface's velocity there. Wired into the spawn, the velocity sends a particle off
@@ -27,24 +34,13 @@ an exported effect needs from the game are in the
 
 ### Changed
 
-- The bundled presets cost less to draw:
-  - round planes use the octagon geometry;
-  - Destruction's shockwave plane is shown only while its front runs, and its scorched foot is a
-    plane of its own, 1 m across;
-  - smoke and dust are shaded without a spherical normal;
-  - Shield's dome reads its pattern by the mesh's UV, and its veil flows on one noise;
-  - several noises use one octave;
-  - trail fades are straight lines between their keys;
-  - small debris casts no shadow;
-  - Campfire's flames hold each frame of their sheet;
-  - Destruction's two large chunk emitters and Portal's two shard emitters are one emitter each,
-    drawing their meshes as variants.
-- The presets' preview scenes are one mesh with the colours in its vertices, drawn in one call
-  (Shield's in two, its lights apart), and their boxes have no chamfers.
+- The bundled presets cost less to draw. Large soft sprites use the octagon geometry, and
+  Destruction's two large chunk emitters and Portal's two shard emitters are one emitter each,
+  drawing their meshes as variants.
 - A behavior graph computes only what its outputs read: an output of a node nothing reads, such as
-  the normal of a Random Mesh Point placing particles by its position, costs nothing. A graph whose
-  unread outputs draw random values draws other values for the rest, so its particles spawn at
-  other points. Re-export effects to have the cheaper kernels.
+  the normal of a Random Mesh Point placing particles by its position, costs nothing. Random values
+  drawn after an unread one change, so particles may spawn at other points. Hash and Random Mesh
+  Point keep their values. An exported effect changes once re-exported.
 
 ## 0.7.0 - 2026-11-26
 
@@ -119,10 +115,8 @@ an exported effect needs from the game are in the
 - Arrange no longer runs two wires along one stretch where they swap rows between columns, as it
   did in the Portal's Grit trail.
 - Destruction's shockwave no longer lights up the square of ground it never reaches as it fades.
-- On the GPU a spawn graph reads the newborn's own slot: its id, its birth age and zero for the
-  rest, as on the CPU. It used to read the state of the particle the slot held before, so a Read
-  State of the id, or a Hash or Random Mesh Point left on its default seed, gave every newborn of
-  a burst the same value on the emitter's first lap.
+- On the GPU simulation a Read State of the id, or a Hash or Random Mesh Point left on its default
+  seed, gave every newborn of a burst the same value on the emitter's first lap.
 
 ## 0.5.0 - 2026-11-25
 
@@ -136,8 +130,7 @@ an exported effect needs from the game are in the
 
 ### Changed
 
-- The project file stores HDRIs, scenes and mesh geometry gzipped. Mesh geometry takes about an
-  eighth of the space it did. A project saved by this version does not open in an earlier one.
+- The project file is smaller. Mesh geometry takes about an eighth of the space it did. A project saved by this version does not open in an earlier one.
 - The Ground switch of the viewport's Scene tab is gone: the **Void** scene shows no ground.
 - Agent API version 3: `project.get()` returns a promise, a capture keeps the scene with
   `scene: true` instead of `ground: true`, and `assets` has `addScene(fileName, data)` and
@@ -161,9 +154,9 @@ an exported effect needs from the game are in the
 ### Changed
 
 - On the CPU simulation the random values of an emitter repeat from run to run, as on the GPU. A
-  replay of the same frame times spawns the same particles. A Random in the update still draws
-  another value every frame. An effect gets it once re-exported, and needs the runtime of the
-  same release.
+  newly built effect played with the same frame times spawns the same particles. A Random in the
+  update still draws another value every frame. An effect gets it once re-exported, and needs
+  sparcoon 0.25.
 - On a phone or tablet without a mouse, Example effects leads to the
   [examples page](https://jango-git.github.io/sparcoon/), where the effects play in the browser.
 
@@ -195,8 +188,7 @@ an exported effect needs from the game are in the
 
 - On the CPU simulation the update skips dead particles, as the GPU one does. The saving is
   largest for graphs with noise on mostly empty emitters. An effect gets it once re-exported.
-- An exported effect imports its GLSL helpers from `sparcoon/helpers`, as it does its CPU math and
-  noise, instead of carrying its own copy of each.
+- Exported effects share their shader helpers instead of each carrying its own copy.
 - An emitter or a mesh gets a shadow program only with Cast Shadow on: an export without it holds
   none. In a project of 15 effects the two changes take the effects from 1063 KB to 702 KB
   minified. An effect gets them once re-exported.
@@ -225,8 +217,7 @@ an exported effect needs from the game are in the
   drawn, for an emitter shown by its trail or ribbon alone. Such an emitter cannot sort, and one
   that draws nothing at all is marked with a warning.
 - Sort Every works on GPU-simulated emitters, which used to report that depth sorting had no
-  effect on them. A sorted emitter is rebuilt when sorting is turned on or off, and its render
-  budget counts the reads of its particles from textures.
+  effect on them. A sorted emitter is rebuilt when sorting is turned on or off.
 - The SDF Sample node gives the signed distance from a point to a surface and the outward normal
   there, read from a volume asset. Field Collision bounces particles off any surface given by such
   a distance and normal. Both run in the simulation on either backend.
@@ -234,8 +225,8 @@ an exported effect needs from the game are in the
   opens. The box, resolution, distance band and solid or shell mode are set there, beside a 3D view
   of the mesh and the box, and the bake shows in it as the surface it holds at a chosen distance
   before it is added to the library. Picking a volume in an SDF Sample sets the node's box and
-  distance encoding from the bake. A volume downloads as a PNG atlas of its slices, and an exported
-  effect takes it from the game as an R8 `Data3DTexture`. The agent API bakes one with
+  distance encoding from the bake. A volume downloads as a PNG atlas of its slices, which goes to
+  the game's programmer. The agent API bakes one with
   `assets.bakeVolume`.
 - The Depth Sample node gives the signed distance from a point to the rendered scene and the
   normal there, read from the camera's depth of the frame before, so Field Collision bounces
@@ -256,7 +247,6 @@ an exported effect needs from the game are in the
   at once.
 - In the Portal preset the sparks drawn into the portal leave a trail of the spiral they come in
   along.
-- The autosaved project is stored in the same format as the project file.
 - A mesh's row on the Content screen counts its users - the nodes sampling it and the surfaces
   drawing it - as a texture's row does.
 

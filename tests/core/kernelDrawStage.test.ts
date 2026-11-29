@@ -123,6 +123,7 @@ describe("a GPU kernel's draw stage", () => {
         worldMatrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
         velocity: [0, 0, 0],
         angularVelocity: [0, 0, 0],
+        quality: 2,
       },
       uniforms,
     );
@@ -130,6 +131,44 @@ describe("a GPU kernel's draw stage", () => {
     expect(x).toBe(0);
     expect(y).toBeCloseTo(-9.81 * 0.5 * Math.exp(-0.75), 5);
     expect(z).toBe(0);
+  });
+
+  it("computes a Quality node once per pass from the level it simulates at", () => {
+    const r = new FXNodeRegistry<FXBehaviorNode>();
+    registerStandardBehaviorNodes(r);
+    const graph = new FXGraph<FXBehaviorNode>();
+    graph.ingest({
+      nodes: new Map([["q", r.create("quality", { low: 1, medium: 2, high: 3 })]]),
+      connections: [],
+      outputBindings: [
+        {
+          slot: "positionX",
+          from: { nodeId: "q", socketKey: "out" },
+          phase: FXBehaviorPhase.UPDATE,
+        },
+      ],
+    });
+    const artifact = assembleGpuKernelArtifact(
+      assembleTransformFeedbackProgram(
+        compileBehaviorStandard(graph, buildParticleBehaviorTargets([])),
+      ),
+    );
+    const name = Object.keys(artifact.bindings)[0] ?? "";
+    const valueAt = (quality: number): unknown => {
+      const uniforms = { ...artifact.bindings, [name]: { value: 0 } };
+      artifact.compute?.(
+        {
+          deltaTime: 0,
+          worldMatrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+          velocity: [0, 0, 0],
+          angularVelocity: [0, 0, 0],
+          quality,
+        },
+        uniforms,
+      );
+      return uniforms[name].value;
+    };
+    expect([0, 1, 2].map(valueAt)).toEqual([1, 2, 3]);
   });
 
   it("lifts spawn's values only as far as update's bindings leave room in the one program", () => {
@@ -175,7 +214,7 @@ describe("a GPU kernel's draw stage", () => {
     // With room to spare, spawn's value is computed once per pass.
     expect(compileWith(1).spawn?.draw).toBeDefined();
     // Update's bindings fill the program to Standard's minimum: spawn's value stays per particle.
-    const full = compileWith(993);
+    const full = compileWith(992);
     expect(full.spawn?.draw).toBeUndefined();
     expect(
       transformFeedbackUniformBudget([...(full.spawn?.uniforms ?? []), ...full.update.uniforms])(

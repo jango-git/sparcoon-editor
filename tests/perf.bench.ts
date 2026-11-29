@@ -83,6 +83,11 @@ updateGraph.ingest({
 
 const compiled = compileParticleBehavior(updateGraph);
 const runFn = buildParticleUpdateKernel(compiled);
+const IDENTITY_EMITTER = {
+  worldMatrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+  velocity: [0, 0, 0],
+  angularVelocity: [0, 0, 0],
+};
 
 const COUNT = 10_000;
 function freshBuffer(): Float32Array {
@@ -98,6 +103,6 @@ function freshBuffer(): Float32Array {
 describe("update kernel - 10k particles", () => {
   const fnBuf = freshBuffer();
   bench("compiled (new Function)", () => {
-    runFn(fnBuf, COUNT, 1 / 60, 0, compiled.update.bindings);
+    runFn(fnBuf, COUNT, 1 / 60, 0, compiled.update.bindings, IDENTITY_EMITTER, 2);
   });
 });

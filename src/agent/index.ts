@@ -23,6 +23,7 @@ import type { TransportStore } from "../model/transport";
 import type { SceneCoordinator } from "../render/sceneCoordinator";
 import type { GizmoSettingsStore } from "../settings/gizmoSettings";
 import type { PreviewSettingsStore } from "../settings/previewSettings";
+import type { PreviewQualityState } from "../ui/previewQuality";
 import type { ViewportCamera } from "../ui/viewportCamera";
 import { type AssetsApi, createAssetsApi } from "./assets";
 import { type CatalogApi, createCatalogApi } from "./catalog";
@@ -84,6 +85,7 @@ export interface AgentApiDependencies {
   readonly store: Store;
   readonly transport: TransportStore;
   readonly previewSettings: PreviewSettingsStore;
+  readonly previewQuality: PreviewQualityState;
   readonly gizmoSettings: GizmoSettingsStore;
   readonly camera: ViewportCamera;
   readonly coordinator: Pick<
@@ -105,14 +107,22 @@ declare global {
 }
 
 export function createAgentApi(dependencies: AgentApiDependencies): SparcoonAgentApi {
-  const { store, transport, coordinator, focusEntity, entityObject, showGraph } = dependencies;
+  const { store, transport, coordinator, focusEntity, entityObject, showGraph, previewQuality } =
+    dependencies;
   return {
     version: AGENT_API_VERSION,
     ...createEditApi(liveSession(store)),
     catalog: createCatalogApi(),
     assets: createAssetsApi(store),
     project: createProjectApi(dependencies),
-    preview: createPreviewApi({ store, transport, coordinator, focusEntity, entityObject }),
+    preview: createPreviewApi({
+      store,
+      transport,
+      coordinator,
+      focusEntity,
+      entityObject,
+      previewQuality,
+    }),
     edit: (body) => runTransaction(store, (staging) => body(createEditApi(stagedSession(staging)))),
     undo: (): boolean => {
       const available = store.canUndo;

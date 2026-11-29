@@ -3,23 +3,27 @@
  * Enter/blur commits, Esc cancels) + remove button. Clicking selects (and expands) the object.
  */
 
-import { t } from "../../i18n";
+import type { FXQualityLevel } from "sparcoon";
+
+import { t, type TKey } from "../../i18n";
 import {
   removeEmitter,
   removeVfxMesh,
   renameEmitter,
   renameVfxMesh,
+  setEmitterMinQuality,
   setLiveEvents,
+  setVfxMeshMinQuality,
   toggleEmitterHidden,
   toggleVfxMeshHidden,
 } from "../../model/commands";
-import type { EmitterDoc, VfxMeshDoc } from "../../model/editorState";
+import type { EmitterDoc, EntityMinQuality, VfxMeshDoc } from "../../model/editorState";
 import type { Store } from "../../model/store";
 import { attachCountdownConfirm } from "../components/countdownConfirm";
 import { createToggleButton } from "../components/toggleButton";
 import { attachTooltip } from "../components/tooltip";
 import { createElement } from "../dom";
-import { actionIcons, icon, timelineIcons, viewportIcons } from "../icons";
+import { actionIcons, icon, qualityFromIcon, timelineIcons, viewportIcons } from "../icons";
 
 /** Clicks needed to confirm a row remove: three, so a stray click never deletes an object. */
 const REMOVE_CLICKS = 3;
@@ -65,6 +69,43 @@ interface RowLabelConfig {
   /** Whether the object is hidden from the outline/preview (the mute eye), and its toggle. */
   readonly hidden: boolean;
   readonly onToggleHidden: () => void;
+  /** The lowest quality level the object is shown at, and its setter. */
+  readonly minQuality: EntityMinQuality | undefined;
+  readonly onSetMinQuality: (level: FXQualityLevel) => void;
+}
+
+/** Each threshold's tip keys and the threshold a click moves on to. */
+const MIN_QUALITY_STEPS: Readonly<
+  Record<
+    FXQualityLevel,
+    { readonly title: TKey; readonly description: TKey; readonly next: FXQualityLevel }
+  >
+> = {
+  low: { title: "timeline.minQualityAll", description: "timeline.minQualityAllTip", next: "medium" },
+  medium: {
+    title: "timeline.minQualityMedium",
+    description: "timeline.minQualityMediumTip",
+    next: "high",
+  },
+  high: { title: "timeline.minQualityHigh", description: "timeline.minQualityHighTip", next: "low" },
+};
+
+/**
+ * The quality threshold: a click steps through every level, from Medium and only at High. Lit and
+ * shown at rest while set, like the live toggle, so an object the game may leave out reads at a
+ * glance.
+ */
+function buildMinQualityButton(
+  minQuality: EntityMinQuality | undefined,
+  onSet: (level: FXQualityLevel) => void,
+): HTMLElement {
+  const level = minQuality ?? "low";
+  const step = MIN_QUALITY_STEPS[level];
+  const button = rowActionButton(qualityFromIcon(level), t(step.title), t(step.description), () =>
+    onSet(step.next),
+  );
+  button.classList.toggle("is-limited", minQuality !== undefined);
+  return button;
 }
 
 /** The mute control: an eye button, always visible, swapping glyph + tint with `hidden`. */
@@ -177,6 +218,7 @@ function buildRowLabel(config: RowLabelConfig): HTMLElement {
       );
     }
   }
+  children.push(buildMinQualityButton(config.minQuality, config.onSetMinQuality));
   // The mute eye sits right before Remove, always visible (unlike the hover-only row actions), so
   // hidden objects read at a glance even on a resting timeline.
   children.push(buildVisibilityButton(config.hidden, config.onToggleHidden));
@@ -219,6 +261,8 @@ export function buildLabel(
     },
     hidden: emitter.hidden === true,
     onToggleHidden: () => toggleEmitterHidden(store, emitter.id),
+    minQuality: emitter.minQuality,
+    onSetMinQuality: (level) => setEmitterMinQuality(store, emitter.id, level),
   });
 }
 
@@ -239,6 +283,8 @@ export function buildMeshLabel(
     onRemove: () => removeVfxMesh(store, mesh.id),
     hidden: mesh.hidden === true,
     onToggleHidden: () => toggleVfxMeshHidden(store, mesh.id),
+    minQuality: mesh.minQuality,
+    onSetMinQuality: (level) => setVfxMeshMinQuality(store, mesh.id, level),
   });
 }
 

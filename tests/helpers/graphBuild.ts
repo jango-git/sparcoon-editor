@@ -101,9 +101,11 @@ export type FieldSpawnKernel = (
   emitter?: FXEmitterTransform,
   inherited?: Float32Array,
   seed?: number,
+  quality?: number,
 ) => void;
 
-/** An update kernel over per-field arrays, drawing its randoms from seed 0 unless told otherwise. */
+/** An update kernel over per-field arrays, drawing its randoms from seed 0 and at the `"high"`
+ *  quality level unless told otherwise. */
 export type FieldUpdateKernel = (
   fields: FieldBuffers,
   count: number,
@@ -111,12 +113,13 @@ export type FieldUpdateKernel = (
   bindings: Bindings,
   emitter?: FXEmitterTransform,
   seed?: number,
+  quality?: number,
 ) => void;
 
 /** The compiled spawn kernel, called on per-field arrays (see `overFields`). */
 export function fieldSpawnKernel(compiled: FXCompiledKernel): FieldSpawnKernel {
   const run = overFields(compiled.update.buffers, buildParticleSpawnKernel(compiled));
-  return (fields, start, count, bindings, emitter, inherited, seed = 0): void => {
+  return (fields, start, count, bindings, emitter, inherited, seed = 0, quality = 2): void => {
     run(
       fields,
       start,
@@ -125,6 +128,7 @@ export function fieldSpawnKernel(compiled: FXCompiledKernel): FieldSpawnKernel {
       bindings,
       emitter ?? IDENTITY_EMITTER,
       inherited ?? Float32Array.from(compiled.inherit?.layout.defaults ?? []),
+      quality,
     );
   };
 }
@@ -132,8 +136,8 @@ export function fieldSpawnKernel(compiled: FXCompiledKernel): FieldSpawnKernel {
 /** The compiled update kernel, called on per-field arrays (see `overFields`). */
 export function fieldUpdateKernel(compiled: FXCompiledKernel): FieldUpdateKernel {
   const run = overFields(compiled.update.buffers, buildParticleUpdateKernel(compiled));
-  return (fields, count, dt, bindings, emitter, seed = 0): void => {
-    run(fields, count, dt, seed, bindings, emitter);
+  return (fields, count, dt, bindings, emitter, seed = 0, quality = 2): void => {
+    run(fields, count, dt, seed, bindings, emitter ?? IDENTITY_EMITTER, quality);
   };
 }
 
@@ -157,6 +161,8 @@ export interface RunKernelOptions {
   readonly emitter?: FXEmitterTransform;
   /** The seed the kernel's randoms hash (default 0). */
   readonly seed?: number;
+  /** The quality level's index the kernel simulates at (default 2, `"high"`). */
+  readonly quality?: number;
 }
 
 /**
@@ -167,7 +173,16 @@ export function runKernel(
   graph: FXGraph<FXBehaviorNode>,
   options: RunKernelOptions = {},
 ): FieldBuffers {
-  const { phase = "update", targets, count = 1, dt = 0.016, state = {}, emitter, seed } = options;
+  const {
+    phase = "update",
+    targets,
+    count = 1,
+    dt = 0.016,
+    state = {},
+    emitter,
+    seed,
+    quality,
+  } = options;
   const compiled =
     targets !== undefined ? compileBehavior(graph, targets) : compileParticleBehavior(graph);
   const buffers = buffersFor(compiled, count);
@@ -183,9 +198,18 @@ export function runKernel(
       emitter,
       undefined,
       seed,
+      quality,
     );
   } else {
-    fieldUpdateKernel(compiled)(buffers, count, dt, compiled.update.bindings, emitter, seed);
+    fieldUpdateKernel(compiled)(
+      buffers,
+      count,
+      dt,
+      compiled.update.bindings,
+      emitter,
+      seed,
+      quality,
+    );
   }
   return buffers;
 }

@@ -106,6 +106,7 @@ describe("Hash's default seed", () => {
           objectVelocity: [0, 0, 0],
           objectAngularVelocity: [0, 0, 0],
           seed,
+          quality: 2,
         },
         uniforms,
       );

@@ -38,12 +38,10 @@ screen and press **Load**.
 
 ## Purpose
 
-The editor targets effects for mobile ads and playables, where the build size is limited, devices
-are old and code generation at runtime is forbidden. Graphs compile into shaders and simulation code
-as you work, and only the result goes into the game.
+The editor targets effects for mobile ads and playables on old devices.
 
-It is not a fit if you need a 3D scene editor, effects assembled from data at runtime, WebGPU or
-another engine (Babylon.js, PlayCanvas, PixiJS).
+It is not a fit if you need a 3D scene editor, WebGPU or another engine (Babylon.js, PlayCanvas,
+PixiJS).
 
 ## Quick start
 
@@ -123,7 +121,8 @@ If the particle was not born from a reaction, the node returns its default value
 - **Render:** textures and flipbooks, UV transforms, gradients, color correction, fresnel, dissolve,
   soft particles (Depth Fade), lighting (Lambert, Half-Lit, ambient), normal maps, particle
   orientation.
-- **Shared:** math, curves, noise (value, fractal, curl, Voronoi), random numbers.
+- **Shared:** math, curves, noise (value, fractal, curl, Voronoi), random numbers, the quality
+  level.
 
 Every node shows an approximate cost in GPU operations - for comparing graphs, not for estimating
 frame time.
@@ -134,18 +133,34 @@ Every graph compiles for two tiers, **Standard** (WebGL2) and **Baseline** (WebG
 switches between them, and the export carries both. The node set is the same, but the quality of
 some nodes depends on the tier.
 
-There is no WebGPU tier, and effects play only with three's `WebGLRenderer`. WebGPU support will be
-added if users of the editor ask for it, or once mobile playables no longer target WebGL1 devices.
-To ask for it, open an [issue](https://github.com/jango-git/sparcoon/issues).
-
 An emitter simulates on the GPU if that is enabled (the default), the graph allows it and the device
 supports it, and on the CPU otherwise.
 
 Depth Fade and Depth Sample read the depth of the opaque scene. In the preview that is the preview
 scene (the studio ground or an uploaded scene) as the viewport camera sees it. In a game it is the
 depth the game gives the camera, as the
-[runtime's README](https://github.com/jango-git/sparcoon#scene-depth) shows. Depth Sample collides
-only in the GPU simulation. On the CPU it finds no surface, and the node is marked with a warning.
+[runtime's README](https://github.com/jango-git/sparcoon#scene-depth) shows. Depth Fade works only
+in the blending render mode. Depth Sample collides only in the GPU simulation. On the CPU it finds
+no surface, and the node is marked with a warning.
+
+## Quality levels
+
+The game plays every effect at one of three quality levels, **Low**, **Medium** or **High**,
+picked for the device. The viewport's Render tab plays the preview at a level, and a reload plays
+it at High again.
+
+- Below High fewer particles spawn, 60% at Medium and 30% at Low, and sorting runs less often. At
+  Low nothing casts a shadow.
+- An emitter that draws a ribbon spawns all its particles. A reaction spawns as many particles as
+  set for each particle of its source, whose own particles are already fewer.
+- The bars button on an object's timeline row shows it at every level, from Medium, or only at
+  High. The game does not create it below that level. Leaving objects out saves more than the
+  fewer particles do.
+- The **Quality** node passes on one of three values by the level. All three values are computed.
+- What a lower level saves is mostly fill - the layers of particles drawn over each pixel, which
+  grow when the camera comes close to an effect. Larger particles at Low cover the area the missing
+  ones would have and take the saving back, so through the Quality node lower the size or opacity
+  at Low rather than raise them.
 
 ## Assets and preview
 
@@ -157,17 +172,17 @@ only in the GPU simulation. On the CPU it finds no surface, and the node is mark
   on it to show what they sit on. It is not exported.
 - A mesh is sampled as a shape of the effect by Random Mesh Point, in its own space, or as a mesh
   of the game's scene, in the world where the game draws it: by Random Scene Mesh Point without a
-  skin, by Random Skinned Mesh Point with one. The game passes the `Mesh` or `SkinnedMesh` it
-  draws, as the [runtime's README](https://github.com/jango-git/sparcoon#meshes-of-the-scene)
-  shows.
+  skin, by Random Skinned Mesh Point with one. The game passes the mesh, as the
+  [runtime's README](https://github.com/jango-git/sparcoon#meshes-of-the-scene) shows.
 - A skinned mesh plays one of its clips, picked in its row, at the timeline's time, and Random
-  Skinned Mesh Point samples it in that pose.
+  Skinned Mesh Point samples it in that pose. It places points by the areas of the unposed
+  triangles, so a stretched part of the pose gets fewer points per area and a squashed part more.
 - A mesh bakes into a volume, a signed distance field (SDF), on the screen its row's **Bake SDF**
   opens. A closed mesh bakes as a solid by default, an open one as a shell. The view beside the
   settings shows the surface the bake holds, and **Add to library** keeps it.
 - A volume is in the space of its mesh, so a graph moves a particle's position into that space
   before sampling it. Picking a volume in a node sets the node's box and distance encoding.
-- A volume downloads as a PNG of its slices. The game builds a 3D texture from it, as the
+- A volume downloads as a PNG of its slices, which goes to the game's programmer, as the
   [runtime's README](https://github.com/jango-git/sparcoon#signed-distance-fields) shows.
 - The preview is lit manually (Sun, Hemisphere) or by an HDRI environment. Preview lighting is not
   exported, and in the game the effect is lit by the lights of its scene.
@@ -194,11 +209,10 @@ Using the effect in a game is described in the
 
 - A project lives in the browser and is autosaved, and `Ctrl+S` saves it as `.json`. There is no
   cloud, no share links and no accounts.
-- A project from an earlier version opens in the current one. Missing fields get default values,
-  renamed nodes and their renamed inputs and outputs are carried over, and a removed node stays in
-  the graph with an error.
+- A project from an earlier version opens in the current one. A removed node stays in the graph
+  with an error, and the effect does not export.
 - A project saved by a later version of the editor in a newer project format does not open.
-- After updating the runtime, export your effects again.
+- When the game updates the runtime, export your effects again.
 
 ## Interface
 
@@ -232,7 +246,7 @@ The editor publishes `window.sparcoon`, an API through which an agent builds an 
   into a comment.
 - `catalog` - a graph's nodes with their inputs, outputs and parameters.
 - `assets`, `project` - assets, projects, presets and export.
-- `preview` - playback, frame captures and the viewport camera.
+- `preview` - playback, frame captures, the viewport camera and the quality level.
 - `status()` - the compile result after the last edit.
 
 Inputs and outputs are JSON. `version` goes up on incompatible API changes.
@@ -247,10 +261,6 @@ npm test
 npm run typecheck
 npm run lint
 ```
-
-The site is built from releases. A release sets `version` in `package.json`, renames the
-"Unreleased" heading of [CHANGELOG.md](CHANGELOG.md) to that version and its date and pushes the tag
-`v<version>`. Pushes to `main` only run the checks.
 
 When reporting a bug, attach a screen recording and the project `.json`.
 

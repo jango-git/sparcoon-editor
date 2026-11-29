@@ -39,6 +39,7 @@ import { PanelFocus } from "./ui/focus/panelFocus";
 import { PanelFocusTracker } from "./ui/focus/panelFocusTracker";
 import { installHotkeys } from "./ui/hotkeys";
 import { InputMode, InputModeState } from "./ui/inputMode";
+import { PreviewQualityState } from "./ui/previewQuality";
 import { PreviewViewModeState } from "./ui/previewViewMode";
 import { commitEntitySelection } from "./ui/selection";
 import { installPreviewContextMenu } from "./ui/tools/previewContextMenu";
@@ -85,6 +86,8 @@ export async function startEditor(root: HTMLElement): Promise<void> {
   );
 
   const previewSettings = new PreviewSettingsStore();
+  // Sets the runtime's quality level before any preview emitter is built.
+  const previewQuality = new PreviewQualityState();
   // Transient transport state. Loops over the length in `source.timeline`, read live.
   const transport = new TransportStore(
     () => store.getSource().timeline.duration,
@@ -126,6 +129,7 @@ export async function startEditor(root: HTMLElement): Promise<void> {
     selection: timelineSelection,
     inputMode,
     previewSettings,
+    previewQuality,
     gizmoSettings,
     viewMode,
     camera,
@@ -244,6 +248,7 @@ export async function startEditor(root: HTMLElement): Promise<void> {
   store.events.sourceViewChanged.on(() => meshAssets.sync(store.getSource().meshAssets));
   store.events.sourceStructureChanged.on(() => volumes.sync(store.getSource().volumeAssets));
   store.events.sourceStructureChanged.on(() => pipeline.scheduleRecompute());
+  previewQuality.onChange(() => pipeline.scheduleRecompute());
   store.events.sourceStructureChanged.on(() => autosave.schedule());
   store.events.sourceViewChanged.on(() => autosave.schedule());
   // Environment-library edits commit as "view" (they feed no compiled graph); a whole-document
@@ -370,6 +375,7 @@ export async function startEditor(root: HTMLElement): Promise<void> {
     store,
     transport,
     previewSettings,
+    previewQuality,
     gizmoSettings,
     camera,
     coordinator,

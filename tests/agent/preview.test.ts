@@ -12,6 +12,7 @@ import type {
   FrameCaptureOptions,
   SceneCoordinator,
 } from "../../src/render/sceneCoordinator";
+import { PreviewQualityState } from "../../src/ui/previewQuality";
 
 /** A preview API over a fake coordinator that records what each capture was asked to render. */
 function previewWithRecorder() {
@@ -39,6 +40,7 @@ function previewWithRecorder() {
   const steps: number[] = [];
   const counted: { count: string; shot: CaptureShot; parts: readonly Object3D[] }[] = [];
   const views: Parameters<SceneCoordinator["setView"]>[0][] = [];
+  const quality = new PreviewQualityState();
   // 10x10 frames: the first part draws 30 fragments, the second 120.
   const stats = (fragments: number, max: number): OverdrawStats => ({
     width: 10,
@@ -65,8 +67,9 @@ function previewWithRecorder() {
     },
     focusEntity: () => {},
     entityObject: (entity) => (entity.kind === "emitter" ? objects.get(entity.id) : undefined),
+    previewQuality: quality,
   });
-  return { preview, transport, requests, steps, bolt, counted, objects, views };
+  return { preview, transport, requests, steps, bolt, counted, objects, views, quality };
 }
 
 describe("agent preview viewport camera", () => {
@@ -203,6 +206,7 @@ describe("agent preview captures", () => {
       },
       focusEntity: () => {},
       entityObject: () => undefined,
+      previewQuality: new PreviewQualityState(),
     });
     await expect(failing.capture({ time: 0.2 })).rejects.toThrow(/GPU lost/);
     expect(transport.isPlaying()).toBe(false);

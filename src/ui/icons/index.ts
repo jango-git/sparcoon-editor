@@ -9,6 +9,7 @@ export { glyphIcons } from "./glyphs";
 export { graphModeIcons } from "./graphMode";
 export { icon } from "./icon";
 export { linkIcons } from "./link";
+export { qualityFromIcon, qualityLevelIcon } from "./quality";
 export { renderBackendIcons } from "./renderBackend";
 export { themeIcons } from "./theme";
 export { timelineIcons } from "./timeline";

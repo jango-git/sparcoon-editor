@@ -5,7 +5,7 @@
  * copy - the caller may change it freely without reaching the immutable document behind it.
  */
 
-import type { FXKeyEase } from "sparcoon";
+import type { FXKeyEase, FXQualityLevel } from "sparcoon";
 
 import { bindingSinkId } from "../domain/graphEdges";
 import type { AttributeTypeName, GraphComment, GraphPosition } from "../domain/graphModel";
@@ -72,6 +72,8 @@ export interface EmitterView extends AnimatedView {
   readonly id: string;
   readonly name: string;
   readonly hidden: boolean;
+  /** The lowest quality level it is shown at (`scene.setMinQuality`). */
+  readonly minQuality: FXQualityLevel;
   readonly transform: TransformView;
   readonly events: readonly TimelineEvent[];
   /** The events play in the editor only; the export ships none (`timeline.setEventsExcluded`). */
@@ -89,6 +91,8 @@ export interface MeshView extends AnimatedView {
   readonly id: string;
   readonly name: string;
   readonly hidden: boolean;
+  /** See {@link EmitterView.minQuality}. */
+  readonly minQuality: FXQualityLevel;
   readonly transform: TransformView;
 }
 
@@ -264,6 +268,7 @@ export function sceneView(source: SourceState): SceneView {
       id: emitter.id,
       name: emitter.name,
       hidden: emitter.hidden === true,
+      minQuality: emitter.minQuality ?? "low",
       transform: transformView(emitter.transform),
       events: emitter.events,
       eventsExcluded: emitter.liveEvents === true,
@@ -277,6 +282,7 @@ export function sceneView(source: SourceState): SceneView {
       id: mesh.id,
       name: mesh.name,
       hidden: mesh.hidden === true,
+      minQuality: mesh.minQuality ?? "low",
       transform: transformView(mesh.transform),
       ...animatedView(mesh),
     })),

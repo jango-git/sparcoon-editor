@@ -4,6 +4,7 @@
  */
 
 import type { FXRenderArtifact } from "sparcoon";
+import { fxGetQuality, type FXQualityLevel } from "sparcoon";
 import { FXMesh } from "sparcoon/editor";
 import type { BufferGeometry, Object3D, Texture, WebGLRenderer } from "three";
 
@@ -45,6 +46,7 @@ import { applyTransform, type TextureResolver } from "./emitterView";
 import { everyTierShaders } from "./everyTierShaders";
 import { externalSlots } from "./externalSlots";
 import { type ProgramLinkFailures, programLinkFailures } from "./programLinkFailures";
+import { qualityRaisedAbove } from "./qualityCeiling";
 
 function describeError(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -78,6 +80,10 @@ export class MeshView {
   private lastTransform: Transform | undefined = undefined;
   // Reapplied to a rebuilt mesh so a muted mesh stays hidden.
   private lastVisible = true;
+  // Reapplied likewise: the lowest quality level the mesh is drawn at.
+  private lastMinQuality: FXQualityLevel = "low";
+  // The quality level the running mesh was built at (see qualityRaisedAbove).
+  private builtQuality: FXQualityLevel = fxGetQuality();
   private readonly marker: GizmoMarker = createGizmoMarker("vfxMesh");
 
   constructor(
@@ -193,7 +199,8 @@ export class MeshView {
       renderMode !== this.builtRenderMode ||
       castShadow !== this.builtCastShadow ||
       receiveShadow !== this.builtReceiveShadow ||
-      this.shader !== this.builtShader;
+      this.shader !== this.builtShader ||
+      qualityRaisedAbove(this.builtQuality);
 
     if (structural) {
       try {
@@ -208,6 +215,7 @@ export class MeshView {
       this.builtRenderMode = renderMode;
       this.builtCastShadow = castShadow;
       this.builtReceiveShadow = receiveShadow;
+      this.builtQuality = fxGetQuality();
       return withWarnings(RECOMPILED, warnings);
     }
 
@@ -265,6 +273,14 @@ export class MeshView {
     }
   }
 
+  /** The lowest quality level the mesh is drawn at (see `FXMesh.minQuality`). */
+  public setMinQuality(level: FXQualityLevel): void {
+    this.lastMinQuality = level;
+    if (this.mesh !== undefined) {
+      this.mesh.minQuality = level;
+    }
+  }
+
   public programLinkFailures(renderer: WebGLRenderer): ProgramLinkFailures {
     return this.mesh === undefined
       ? {}
@@ -296,6 +312,7 @@ export class MeshView {
       geometries: this.resolveMeshGeometries(),
       castShadow,
       receiveShadow,
+      minQuality: this.lastMinQuality,
     });
     this.disposeMesh();
     this.mesh = next;
