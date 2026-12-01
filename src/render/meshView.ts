@@ -33,6 +33,7 @@ import type { FXRenderNode } from "../engine/render/FXRenderNode";
 import { FXRenderLiveBackend } from "../engine/render/live/FXRenderLiveBackend";
 import { buildMeshTarget } from "../engine/render/target/FXParticleRenderTarget";
 import type { LiveApplyStatus } from "../model/editorState";
+import { type ObjectOperations, surfaceOperations } from "../model/objectOperations";
 import type { Transform } from "../model/transform";
 import {
   invalid,
@@ -113,6 +114,11 @@ export class MeshView {
 
   public get object3D(): Object3D | undefined {
     return this.mesh;
+  }
+
+  /** What the mesh's graph last compiled to computes. */
+  public get operations(): ObjectOperations {
+    return this.shader === undefined ? {} : { render: surfaceOperations(this.shader.operations) };
   }
 
   public get visible(): boolean {

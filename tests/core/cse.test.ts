@@ -60,6 +60,27 @@ describe("commonSubexpressionElimination", () => {
     ]);
   });
 
+  it("reads a local an earlier one computes whole from that local, and computes it once", () => {
+    const output = cse([
+      { name: "a", expr: sqrt(mul(x, y)) },
+      { name: "b", expr: sqrt(mul(x, y)) },
+      { name: "c", expr: add(sqrt(mul(x, y)), lit(1)) },
+    ]);
+    expect(output).toEqual([
+      { name: "a", expr: sqrt(mul(x, y)) },
+      { name: "b", expr: local("a") },
+      { name: "c", expr: add(local("a"), lit(1)) },
+    ]);
+  });
+
+  it("keeps a local that only repeats an impure draw a draw of its own", () => {
+    const output = cse([
+      { name: "a", expr: rand() },
+      { name: "b", expr: rand() },
+    ]);
+    expect(output.map((entry) => entry.expr.kind)).toEqual(["call", "call"]);
+  });
+
   it("never merges impure calls: identical zero-arg rand() draws stay independent", () => {
     const output = cse([
       { name: "a", expr: add(rand(), rand()) },
@@ -72,7 +93,7 @@ describe("commonSubexpressionElimination", () => {
   });
 
   it("never merges raw nodes, so pure parents over distinct raws stay distinct too", () => {
-    const draw = (): FXExpr => raw(FLOAT, "js", "Math.random()");
+    const draw = (): FXExpr => raw(FLOAT, "js", "Math.random()", 1);
     const output = cse([
       { name: "a", expr: mul(draw(), lit(2)) },
       { name: "b", expr: mul(draw(), lit(2)) },
@@ -120,7 +141,7 @@ describe("partitionByInvariance", () => {
         { name: "k", expr: mul(uniform, lit(2)) },
         { name: "v", expr: add(x, local("k")) },
         { name: "w", expr: mul(local("v"), lit(3)) },
-        { name: "r", expr: raw(FLOAT, "js", "Math.random()") },
+        { name: "r", expr: raw(FLOAT, "js", "Math.random()", 1) },
         { name: "k2", expr: add(local("k"), lit(1)) },
       ]),
     ).toEqual({ preLoop: ["k", "k2"], body: ["v", "w", "r"] });

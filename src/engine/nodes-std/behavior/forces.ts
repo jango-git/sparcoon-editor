@@ -1,7 +1,6 @@
 import { FX_FBM_MAX_OCTAVES } from "sparcoon/helpers";
 
 import type { FXExpr } from "../../core/ir/FXExpr";
-import { FX_NOISE_CALL_COST } from "../../core/ir/noise/FXValueNoise.Internal";
 import type { FXExprBuilderApi, FXNodeDefinition } from "../../core/nodes/defineNode";
 import { defineNode } from "../../core/nodes/defineNode";
 import { FX_VALUE_TYPES } from "../../core/socket/FXValueType";
@@ -51,8 +50,6 @@ export const fxGravity = defineNode({
   },
   outputs: { velocity: { type: "vec3" } },
   params: {},
-  // vec3 * float (3 multiplies) + vec3 add (3).
-  cost: 6,
   build: ({ inputs, fn }) => ({
     velocity: fn.add(inputs["velocity"], fn.mul(inputs["acceleration"], inputs["dt"])),
   }),
@@ -71,8 +68,6 @@ export const fxDrag = defineNode({
   },
   outputs: { velocity: { type: "vec3" } },
   params: {},
-  // exp(-damping*dt): mul(1) + negate(1) + exp(4), then vec3 * scalar factor (3).
-  cost: 9,
   build: ({ inputs, local, fn }) => {
     const factor = local(
       "dragFactor",
@@ -103,9 +98,6 @@ export const fxPointForce = defineNode({
       default: "inverse-square",
     },
   },
-  // toCenter/distanceSquared/distance/coefficient/final ~21 flat; "none" skips the extra
-  // falloff divide the linear/inverse-square modes spend.
-  cost: ({ params }) => 21 + (params.falloff === "none" ? 0 : 2),
   reads: ["PARTICLE_POSITION"],
   build: ({ inputs, params, target, local, fn }) => {
     const position = target.read("PARTICLE_POSITION");
@@ -146,10 +138,6 @@ export const fxVortex = defineNode({
   },
   outputs: { velocity: { type: "vec3" } },
   params: {},
-  // Flat: offset subtract(3) + axis normalize (length(7)+guard(2)+divide(6)=15) + radial
-  // projection (dot(5)+sub&mul(6)+length(7)+guard(2)+divide(6)=26) + cross-product tangent (9)
-  // + the swirl blend (9) + final integrate (mul+add=6) = 68.
-  cost: 68,
   reads: ["PARTICLE_POSITION"],
   build: ({ inputs, target, local, fn }) => {
     const dt = inputs["dt"];
@@ -191,10 +179,6 @@ export const fxFirework = defineNode({
   },
   outputs: { velocity: { type: "vec3" } },
   params: {},
-  // Flat: axis normalize (15) + helper select (5) + orthonormal basis (cross(9)+normalize(15)=24,
-  // then a second cross(9)) + azimuth (rand+mul=3, then cos+sin+blend=17) + polar sampling
-  // (mix=9, sqrt chain=5) + final direction blend (9) + strength scale (3) = 99.
-  cost: 99,
   build: ({ inputs, local, fn }) => {
     // Normalize the axis, guarding a zero axis to length 1.
     const axisLength = local("fw_al", fn.call("length", inputs["axis"]));
@@ -250,10 +234,6 @@ export const fxTurbulence = defineNode({
   },
   outputs: { velocity: { type: "vec3" } },
   params: {},
-  // `octaves` is an input pin (possibly wired), so the static bound is the loop's maximum: per
-  // channel and octave one 3D noise sample plus 5 ops of loop bookkeeping. Flat: coordinate build
-  // (6), per-channel offset add and octave clamp (3 * 6), amplitude scale (6), kick and blend (7).
-  cost: 3 * FX_FBM_MAX_OCTAVES * ((FX_NOISE_CALL_COST[3] ?? 0) + 5) + 37,
   reads: ["PARTICLE_POSITION"],
   build: ({ inputs, target, local, fn }) => {
     const age = inputs["time"];

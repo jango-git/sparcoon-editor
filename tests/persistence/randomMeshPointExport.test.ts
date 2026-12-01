@@ -69,7 +69,11 @@ function sourceWith(
   return {
     ...source,
     meshAssets,
-    scene: { ...source.scene, emitters: list, activeEmitterId: list[0]?.id ?? source.scene.activeEmitterId },
+    scene: {
+      ...source.scene,
+      emitters: list,
+      activeEmitterId: list[0]?.id ?? source.scene.activeEmitterId,
+    },
   };
 }
 

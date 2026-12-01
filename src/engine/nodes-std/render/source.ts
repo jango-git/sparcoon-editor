@@ -16,7 +16,6 @@ export const fxTime = defineNode({
   inputs: {},
   outputs: { out: { type: "float" } },
   params: {},
-  cost: 0,
   reads: ["u_time"],
   build: ({ target }) => ({ out: target.read("u_time") }),
 });
@@ -33,7 +32,6 @@ export const fxDeltaTime = defineNode({
   inputs: {},
   outputs: { out: { type: "float" } },
   params: {},
-  cost: 0,
   reads: ["u_deltaTime"],
   build: ({ target }) => ({ out: target.read("u_deltaTime") }),
 });
@@ -51,8 +49,6 @@ export const fxLifeRatio = defineNode({
   inputs: {},
   outputs: { out: { type: "float" } },
   params: {},
-  // A divide (2) + a saturate (1).
-  cost: 3,
   reads: ["PARTICLE_AGE", "PARTICLE_LIFETIME"],
   build: ({ target, fn }) => ({
     out: fn.call("saturate", fn.div(target.read("PARTICLE_AGE"), target.read("PARTICLE_LIFETIME"))),
@@ -69,7 +65,6 @@ export const fxUV = defineNode({
   inputs: {},
   outputs: { uv: { type: "vec2" } },
   params: {},
-  cost: 0,
   reads: ["p_uv"],
   build: ({ target }) => ({ uv: target.read("p_uv") }),
 });
@@ -83,7 +78,6 @@ export const fxCameraDistance = defineNode({
   inputs: {},
   outputs: { out: { type: "float" } },
   params: {},
-  cost: 0,
   reads: ["p_cameraDistance"],
   build: ({ target }) => ({ out: target.read("p_cameraDistance") }),
 });
@@ -101,7 +95,6 @@ export const fxSurfacePosition = defineNode({
   inputs: {},
   outputs: { position: { type: "vec3" } },
   params: {},
-  cost: 0,
   reads: ["worldPosition"],
   build: ({ target }) => ({ position: target.read("worldPosition") }),
 });
@@ -120,10 +113,8 @@ export const fxFrontFacing = defineNode({
   inputs: {},
   outputs: { out: { type: "float" } },
   params: {},
-  // A select on a builtin flag.
-  cost: 1,
   build: ({ fn }) => ({
-    out: fn.raw(FX_VALUE_TYPES.float, "glsl", "(gl_FrontFacing ? 1.0 : 0.0)"),
+    out: fn.raw(FX_VALUE_TYPES.float, "glsl", "(gl_FrontFacing ? 1.0 : 0.0)", 1),
   }),
 });
 

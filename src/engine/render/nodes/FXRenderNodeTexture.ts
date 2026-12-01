@@ -3,6 +3,7 @@ import { fxExternalSampleFunction } from "sparcoon/editor";
 import { FXCompilerErrorException } from "../../core/compiler/FXCompilerError";
 import type { FXExpr } from "../../core/ir/FXExpr";
 import { litVec, raw } from "../../core/ir/FXExprBuilder";
+import { FX_TEXTURE_FETCH_OPERATIONS } from "../../core/ir/FXFunctions.Internal";
 import type { FXNodeMeta } from "../../core/nodes/FXSocketSpec";
 import type { FXSocketDescriptor } from "../../core/socket/FXSocket";
 import { FX_VALUE_TYPES } from "../../core/socket/FXValueType";
@@ -44,16 +45,6 @@ function resolveWrapMode(wrap: unknown): FXTextureWrapMode {
   return wrap as FXTextureWrapMode;
 }
 
-/** ALU ops each wrap mode adds on top of the fetch (see {@link FXRenderNodeTexture.build}):
- *  repeat = fract (2); mirror = mod, -1, abs, 1- (8); border = two vec2 steps, a multiply of
- *  them, the x*y product and the vec4 scale (2+2+2+1+4 = 11). */
-const WRAP_COST: Readonly<Record<FXTextureWrapMode, number>> = {
-  clamp: 0,
-  repeat: 2,
-  mirror: 8,
-  border: 11,
-};
-
 const VEC2 = FX_VALUE_TYPES.vec2;
 const VEC4 = FX_VALUE_TYPES.vec4;
 const SAMPLER2D = FX_VALUE_TYPES.sampler2D;
@@ -88,10 +79,6 @@ export class FXRenderNodeTexture extends FXRenderNode {
     return TEXTURE_META;
   }
 
-  public override estimateCost(): number {
-    return this.parameterName === "" ? 0 : 8 + WRAP_COST[this.wrap];
-  }
-
   public override applyParams(params: Readonly<Record<string, unknown>>): void {
     const name = params["name"];
     if (name !== undefined) {
@@ -124,7 +111,8 @@ export class FXRenderNodeTexture extends FXRenderNode {
       external: true,
     });
     const sampleFunction = fxExternalSampleFunction(this.handle.name);
-    const sample = (at: FXExpr): FXExpr => raw(VEC4, "glsl", `${sampleFunction}($0)`, at);
+    const sample = (at: FXExpr): FXExpr =>
+      raw(VEC4, "glsl", `${sampleFunction}($0)`, FX_TEXTURE_FETCH_OPERATIONS, at);
     switch (this.wrap) {
       case "clamp":
         ctx.setOutput("color", sample(uv));

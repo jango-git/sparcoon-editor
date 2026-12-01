@@ -118,10 +118,10 @@ describe("swizzle, construct, raw", () => {
   });
 
   it("raw substitutes $i deps and rejects the wrong language", () => {
-    expect(glsl(raw(FX_VALUE_TYPES.float, "glsl", "($0 + $1)", lit(1), lit(2)))).toBe(
+    expect(glsl(raw(FX_VALUE_TYPES.float, "glsl", "($0 + $1)", 1, lit(1), lit(2)))).toBe(
       "(1.0 + 2.0)",
     );
-    expect(() => glsl(raw(FX_VALUE_TYPES.float, "js", "x", lit(1)))).toThrow(
+    expect(() => glsl(raw(FX_VALUE_TYPES.float, "js", "x", 1, lit(1)))).toThrow(
       /not printable as GLSL/,
     );
   });

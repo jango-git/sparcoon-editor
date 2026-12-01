@@ -9,9 +9,10 @@ import type { FXScalarLocal } from "./cse.Internal";
 import { commonSubexpressionElimination } from "./cse.Internal";
 import { foldScalarLocals } from "./foldScalars.Internal";
 import { liveLocals } from "./liveness.Internal";
+import { localsOperationCount, operationCount } from "./operations.Internal";
 import { printJSLocals } from "./printJS.Internal";
 import type { FXRate, FXRatedLocal } from "./rates.Internal";
-import { freeEverywhere, operationCount } from "./rates.Internal";
+import { freeEverywhere } from "./rates.Internal";
 import { scalarComponentIndex, scalarComponentName, scalarize } from "./scalarize.Internal";
 
 /**
@@ -27,10 +28,12 @@ export interface FXTypedLocal extends FXRatedLocal {
   readonly type: FXValueType;
 }
 
-/** The body of an artifact's `compute(inputs, uniforms)`, and the JS helpers it calls. */
+/** The body of an artifact's `compute(inputs, uniforms)`, the JS helpers it calls and the scalar
+ *  operations it computes. */
 export interface FXCompiledDrawStage {
   readonly statements: readonly string[];
   readonly helpers: readonly FXJSHelperName[];
+  readonly operations: number;
 }
 
 /** What lifting needs of the compiler: its per-pass inputs, its uniforms, its budget. */
@@ -143,7 +146,10 @@ export function liftDrawStage<L extends FXTypedLocal>(
         pending.push(...(reads.get(name) ?? []));
       }
     }
-    return [...reached].reduce((sum, name) => sum + operationCount(localOf(name).expr), 0);
+    return [...reached].reduce(
+      (sum, name) => sum + operationCount(localOf(name).expr, FX_FUNCTIONS),
+      0,
+    );
   };
 
   /** The least `policy.minimumCost` of the stages the GPU reads `root` in. */
@@ -390,7 +396,11 @@ function printDrawStage(
         : names.map((name, index) => `${uniformValueJS(uniform, index)} = ${name};`)),
     );
   }
-  return { statements, helpers: [...helpers] };
+  return {
+    statements,
+    helpers: [...helpers],
+    operations: localsOperationCount(optimized, FX_FUNCTIONS),
+  };
 }
 
 /**

@@ -67,10 +67,6 @@ export class FXBehaviorNodeCustomAttribute extends FXBehaviorNode {
     return BEHAVIOR_CUSTOM_ATTRIBUTE_META;
   }
 
-  public override estimateCost(): number {
-    return 0;
-  }
-
   /**
    * `name`/`type` are structural - an in-place change is rejected as `bad-param`.
    * `phase` is inferred, so it is only checked for a legal spelling; a malformed value still

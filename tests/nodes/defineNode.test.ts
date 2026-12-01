@@ -42,7 +42,6 @@ const gravityDef = defineNode({
   inputs: { velocity: { type: "vec3", default: litVec(0, 0, 0) } },
   outputs: { velocity: { type: "vec3" } },
   params: { acceleration: { kind: "value", type: "vec3", default: [0, -10, 0] } },
-  cost: 6,
   build: ({ inputs, params, target, fn }) => ({
     velocity: fn.add(inputs["velocity"], fn.mul(params.acceleration, target.read("dt"))),
   }),
@@ -57,7 +56,6 @@ const colorDef = defineNode({
   inputs: {},
   outputs: { color: { type: "vec4" } },
   params: { tint: { kind: "value", type: "vec4", default: [1, 0, 0, 1] } },
-  cost: 0,
   build: ({ params }) => ({ color: params.tint }),
 });
 
@@ -145,7 +143,6 @@ describe("defineNode - structural params & metadata", () => {
       op: { kind: "structural", type: "enum", options: ["neg", "abs"], default: "neg" },
       bias: { kind: "value", type: "float", default: 0 },
     },
-    cost: 1,
     build: ({ inputs, params, fn }) => ({
       out: fn.add(
         params.op === "neg" ? fn.neg(inputs["a"]) : fn.call("abs", inputs["a"]),
@@ -198,7 +195,6 @@ describe("defineNode - descriptor-contract guards", () => {
       inputs: { tint: { type: "vec4", required: true, default: litVec(1, 1, 1, 1) } },
       outputs: { out: { type: "vec4" } },
       params: {},
-      cost: 0,
       build: ({ inputs }) => ({ out: inputs["tint"] }),
     });
     const node = def.createInstance("render") as unknown as FXRenderNode;
@@ -218,7 +214,6 @@ describe("defineNode - descriptor-contract guards", () => {
         inputs: { "bad key": { type: "float" } },
         outputs: { out: { type: "float" } },
         params: {},
-        cost: 0,
         build: () => ({ out: lit(0) }),
       }),
     ).toThrow(/socket key/);
@@ -235,7 +230,6 @@ describe("defineNode - descriptor-contract guards", () => {
         a: { kind: "structural", type: "enum", options: ["x", "y:z=1"], default: "x" },
         b: { kind: "structural", type: "enum", options: ["p", "q"], default: "p" },
       },
-      cost: 0,
       build: () => ({ out: lit(0) }),
     });
     const n1 = def.createInstance("behavior");
@@ -256,7 +250,6 @@ describe("defineNode - descriptor-contract guards", () => {
         inputs: {},
         outputs: { out: { type: "vec3" } },
         params: { v: { kind: "value", type: "vec3", default: [1, 2] } },
-        cost: 0,
         build: ({ params }) => ({ out: params.v }),
       }),
     ).toThrow(/expected 3/);

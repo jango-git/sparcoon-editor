@@ -32,7 +32,6 @@ const JS_ONLY_LUT_SAMPLE = defineNode({
   inputs: {},
   outputs: { out: { type: "float" } },
   params: {},
-  cost: 1,
   build: ({ fn }) => ({ out: fn.call("sampleLut", fn.lit(0), fn.lit(0)) }),
 });
 

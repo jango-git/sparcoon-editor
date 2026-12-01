@@ -18,11 +18,11 @@ import type { FXShadowRoot, FXSlotValue } from "./FXRenderCompileShared.Internal
 import { RENDER_DRAW_INPUTS } from "./FXRenderDrawInputs.Internal";
 
 /**
- * The fewest operations a value must cost to be worth a uniform, by the stage reading it (vertex,
- * fragment). A uniform costs each draw some tens of nanoseconds on the CPU, an operation some
- * picoseconds per invocation on the GPU (measured on an integrated GPU): a fragment stage runs
- * thousands of times a draw, so any value pays off there; a vertex stage - four vertices a
- * particle - only a value of a few operations.
+ * The fewest scalar operations (see `operationCount`) a value must cost to be worth a uniform, by
+ * the stage reading it (vertex, fragment). A uniform costs each draw some tens of nanoseconds on
+ * the CPU, an operation some picoseconds per invocation on the GPU (measured on an integrated GPU):
+ * a fragment stage runs thousands of times a draw, so any value pays off there; a vertex stage -
+ * four vertices a particle - only a value of a few operations, one vec3 operation or more.
  */
 const RENDER_MINIMUM_LIFT_COST: readonly number[] = [3, 0];
 

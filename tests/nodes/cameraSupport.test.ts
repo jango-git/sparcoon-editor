@@ -36,7 +36,6 @@ const orthogonalDef = defineNode({
   },
   outputs: { out: { type: "vec3" } },
   params: {},
-  cost: 0,
   build: ({ inputs, local, fn }) => ({
     out: orthogonalTowardTarget(inputs["fixedAxis"], inputs["targetDirection"], local, fn),
   }),

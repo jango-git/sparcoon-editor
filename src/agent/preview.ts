@@ -470,4 +470,3 @@ export function createPreviewApi(dependencies: PreviewDependencies): PreviewApi 
     },
   };
 }
-

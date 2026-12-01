@@ -1,6 +1,7 @@
 import type { FXSimulationSpace } from "sparcoon";
 import type { FXKernelResourceNames } from "sparcoon";
 
+import type { FXKernelOperations } from "../core/codegen/operations.Internal";
 import type { FXExpr } from "../core/ir/FXExpr";
 import type { FXJSHelperName } from "../core/ir/FXHelpers.Internal";
 import type { FXInheritPlan } from "./FXInheritPlan";
@@ -96,6 +97,8 @@ export interface FXCompiledKernelPhase extends FXKernelResourceFields {
   readonly buffers: readonly FXKernelBufferLayout[];
   /** Buffers this phase actually writes - what tells a read of an attribute nothing writes. */
   readonly writtenBuffers: readonly string[];
+  /** What the phase computes once a pass (the loop preamble) and once a particle. */
+  readonly operations: FXKernelOperations;
 }
 
 /** Compiled behavior graph IR, independent of three. */

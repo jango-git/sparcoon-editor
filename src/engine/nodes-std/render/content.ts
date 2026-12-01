@@ -14,6 +14,9 @@ const FLOAT = FX_VALUE_TYPES.float;
 const VEC2 = FX_VALUE_TYPES.vec2;
 const VEC3 = FX_VALUE_TYPES.vec3;
 
+/** Four trig calls, the mat2*vec2 rotation and the center offset. */
+const ROTATE_UV_OPERATIONS = 14;
+
 /** Rotates UVs about their center (0.5, 0.5) by a live angle (radians). */
 export const fxRotateUV = defineNode({
   type: "rotate-uv",
@@ -26,8 +29,6 @@ export const fxRotateUV = defineNode({
   },
   outputs: { uv: { type: "vec2" } },
   params: {},
-  // 4 trig calls (~16) + the mat2*vec2 rotation (~6) + the center offset (2 vec2 ops, ~4).
-  cost: 26,
   build: ({ inputs, fn }) => ({
     // mat2(cos, sin, -sin, cos) is column-major for [[cos,-sin],[sin,cos]]; the mat2
     // constructor has no IR form, so it stays a raw GLSL expression.
@@ -35,6 +36,7 @@ export const fxRotateUV = defineNode({
       VEC2,
       "glsl",
       "(mat2(cos($0), sin($0), -sin($0), cos($0)) * ($1 - 0.5) + 0.5)",
+      ROTATE_UV_OPERATIONS,
       inputs["angle"],
       inputs["uv"],
     ),
@@ -54,8 +56,6 @@ export const fxTileUV = defineNode({
   },
   outputs: { uv: { type: "vec2" } },
   params: {},
-  // A vec2 multiply + a vec2 add.
-  cost: 4,
   build: ({ inputs, fn }) => ({
     uv: fn.add(fn.mul(inputs["uv"], inputs["tiles"]), inputs["offset"]),
   }),
@@ -87,9 +87,6 @@ export const fxFlowUV = defineNode({
     blend: { type: "float" },
   },
   params: {},
-  // Both phases (mul + fract, add + fract: 4) + two drifted UVs (float mul + vec2 mul + vec2 sub:
-  // 5 each, 10) + the blend weight (mul + sub + abs: 3).
-  cost: 17,
   build: ({ inputs, local, fn }) => {
     const phaseA = local("fl_phase", fn.call("fract", fn.mul(inputs["time"], inputs["speed"])));
     const phaseB = fn.call("fract", fn.add(phaseA, fn.lit(0.5)));
@@ -118,8 +115,6 @@ export const fxPolarUV = defineNode({
   },
   outputs: { uv: { type: "vec2" } },
   params: {},
-  // The offset (2) + atan2 (4) + the angle's div + add (2) + length (5) + the radius' mul (1).
-  cost: 14,
   build: ({ inputs, local, fn }) => {
     const offset = local("pl_d", fn.sub(inputs["uv"], inputs["center"]));
     const angle = fn.call("atan2", fn.swizzle(offset, "y"), fn.swizzle(offset, "x"));
@@ -148,8 +143,26 @@ const FLIPBOOK_LOOP_PARAM = {
 
 /** The sheet's frame count: `frames` when set (above 0), else every cell of the grid. */
 function sheetFrames(fn: FXExprBuilderApi, frames: FXExpr, columns: FXExpr, rows: FXExpr): FXExpr {
-  return fn.pureRaw(FLOAT, "glsl", "($0 > 0.5 ? floor($0 + 0.5) : $1 * $2)", frames, columns, rows);
+  return fn.pureRaw(
+    FLOAT,
+    "glsl",
+    "($0 > 0.5 ? floor($0 + 0.5) : $1 * $2)",
+    4,
+    frames,
+    columns,
+    rows,
+  );
 }
+
+/** The frame info once through: clamp, scale, floor and the next frame. */
+const FRAME_ONCE_OPERATIONS = 8;
+
+/** The frame info looping: fract, scale, floor and the wrap of both frames. */
+const FRAME_LOOP_OPERATIONS = 10;
+
+/** One `fxFlipbookFrameUV` call: the row (add, divide, floor) and column (multiply, subtract) of
+ *  the cell, and the two components of its UV. */
+const FLIPBOOK_FRAME_UV_OPERATIONS = 14;
 
 /** The `frames` input both flipbook nodes share: how many cells the sheet uses, 0 = all of them. */
 const FRAMES_INPUT = { type: "float", value: 0, min: 0, max: 4096, step: 1 } as const;
@@ -178,11 +191,6 @@ export const fxAnimatedTexture = defineNode({
     factor: { type: "float" },
   },
   params: { loop: FLIPBOOK_LOOP_PARAM },
-  // Frame info (once: clamp+mul(2) + floor(1) + sub(1) + two min(2) + add(1) + sub(1) = 8; loop:
-  // fract+mul(2) + floor(1) + mod-based wrap(add+mod=6) + subtract(1) = 10) + the frame count
-  // (compare + select + floor/add or multiply, 3) + two fxFlipbookFrameUV calls (row: add + div +
-  // floor (4), column: mul + sub (2), two div-heavy components (3+5) = 14 each, so 28).
-  cost: ({ params }) => (params.loop === true ? 10 : 8) + 3 + 28,
   build: ({ inputs, params, emitHelper, local, fn }) => {
     const frameFunction = params.loop ? "fxAnimatedFrameLoop" : "fxAnimatedFrameOnce";
     emitHelper(params.loop ? "FX_GLSL_FLIPBOOK_FRAME_LOOP" : "FX_GLSL_FLIPBOOK_FRAME_ONCE");
@@ -193,6 +201,7 @@ export const fxAnimatedTexture = defineNode({
         VEC3,
         "glsl",
         `${frameFunction}($0, $1)`,
+        params.loop ? FRAME_LOOP_OPERATIONS : FRAME_ONCE_OPERATIONS,
         inputs["lifetimeRatio"],
         sheetFrames(fn, inputs["frames"], inputs["columns"], inputs["rows"]),
       ),
@@ -203,6 +212,7 @@ export const fxAnimatedTexture = defineNode({
         VEC2,
         "glsl",
         `fxFlipbookFrameUV($1, $0.${channel}, $2, $3)`,
+        FLIPBOOK_FRAME_UV_OPERATIONS,
         frameInfo,
         inputs["uv"],
         inputs["columns"],
@@ -211,7 +221,7 @@ export const fxAnimatedTexture = defineNode({
     return {
       uvFrame: frameUV("x"),
       uvNext: frameUV("y"),
-      factor: fn.pureRaw(FLOAT, "glsl", "$0.z", frameInfo),
+      factor: fn.pureRaw(FLOAT, "glsl", "$0.z", 0, frameInfo),
     };
   },
 });
@@ -236,9 +246,6 @@ export const fxFlipbookFrame = defineNode({
   },
   outputs: { uv: { type: "vec2" } },
   params: {},
-  // The frame count (3) + floor + the wrap (floor, add, div, floor, mul, sub: 7) + one
-  // fxFlipbookFrameUV call (14).
-  cost: 3 + 8 + 14,
   build: ({ inputs, emitHelper, local, fn }) => {
     emitHelper("FX_GLSL_FLIPBOOK_FRAME_UV");
     const total = local(
@@ -250,6 +257,7 @@ export const fxFlipbookFrame = defineNode({
       FLOAT,
       "glsl",
       "(floor($0) - $1 * floor((floor($0) + 0.5) / $1))",
+      7,
       inputs["frame"],
       total,
     );
@@ -258,6 +266,7 @@ export const fxFlipbookFrame = defineNode({
         VEC2,
         "glsl",
         "fxFlipbookFrameUV($0, $1, $2, $3)",
+        FLIPBOOK_FRAME_UV_OPERATIONS,
         inputs["uv"],
         cell,
         inputs["columns"],
@@ -281,9 +290,6 @@ export const fxFresnel = defineNode({
   },
   outputs: { out: { type: "float" } },
   params: {},
-  // sub(3) + 2 vec3 normalizes (5 per component = 15 each) + dot(5) + saturate(1) + sub(1) +
-  // pow(4) = 44.
-  cost: 44,
   reads: ["cameraPosition", "worldPosition"],
   build: ({ inputs, target, local, fn }) => {
     const viewDirection = local(

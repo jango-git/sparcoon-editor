@@ -48,10 +48,6 @@ export class FXBehaviorNodeStoreAttribute extends FXBehaviorNode {
     return STORE_ATTRIBUTE_META;
   }
 
-  public override estimateCost(): number {
-    return 0;
-  }
-
   /** All params (`name`/`type`/`phase`) are structural: none can be re-applied under a stable
    * id, so an in-place change is rejected as `bad-param`. */
   public override applyParams(params: Readonly<Record<string, unknown>>): void {

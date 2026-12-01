@@ -81,7 +81,6 @@ describe("standard-tier behavior kernel", () => {
       inputs: {},
       outputs: { out: { type: "float" } },
       params: {},
-      cost: 0,
       reads: [FX_PARTICLE_INDEX_INPUT],
       build: ({ fn, target }) => ({ out: fn.toFloat(target.read(FX_PARTICLE_INDEX_INPUT)) }),
     });

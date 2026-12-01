@@ -5,6 +5,7 @@ import type { RenderSinkConfig, SpawnSinkConfig, StripSinkConfigs } from "../dom
 import type { FXGraphSnapshotData } from "../engine/core/live/FXSnapshotData";
 import type { DerivedState, LiveApplyStatus, SceneModel } from "./editorState";
 import { STRIP_NAMES, type StripName } from "./graphSlots";
+import type { ObjectOperations } from "./objectOperations";
 import type { Store } from "./store";
 
 /** Per-graph outcome of one apply: the render and behavior live-apply statuses, and each strip's
@@ -69,6 +70,8 @@ export interface SceneApplyResult {
    * it to restart the timeline only on a real rebuild. Absent means false.
    */
   readonly recompiled?: boolean;
+  /** What every emitter's and mesh's compiled graphs compute, by its id. */
+  readonly operations?: ReadonlyMap<string, ObjectOperations>;
 }
 
 /**
@@ -109,6 +112,7 @@ export class Pipeline {
       behaviorSnapshot: result.behaviorSnapshot,
       renderStatus: result.renderStatus,
       behaviorStatus: result.behaviorStatus,
+      operations: result.operations,
     };
     // Every strip's written, absent ones as undefined: setDerived patches, so an omitted key would
     // keep a stale strip.

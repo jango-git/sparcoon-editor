@@ -2,7 +2,6 @@ import { FXCompilerErrorException } from "../../core/compiler/FXCompilerError";
 import type { FXExpr } from "../../core/ir/FXExpr";
 import { litVec } from "../../core/ir/FXExprBuilder";
 import type { FXGLSLHelperName } from "../../core/ir/FXHelpers.Internal";
-import { FX_NOISE_CALL_COST } from "../../core/ir/noise/FXValueNoise.Internal";
 import type { FXExprBuilderApi, FXNodeDefinition } from "../../core/nodes/defineNode";
 import { defineNode } from "../../core/nodes/defineNode";
 import { FX_VALUE_TYPES } from "../../core/socket/FXValueType";
@@ -20,15 +19,29 @@ const VEC4 = FX_VALUE_TYPES.vec4;
 const BLEND_MODES = ["normal", "add", "multiply", "screen"] as const;
 type FXBlendMode = (typeof BLEND_MODES)[number];
 
-/** Op-count estimate per mode's formula (see the `switch` in `fxBlend.build`). */
-const BLEND_MODE_COST: Readonly<Record<FXBlendMode, number>> = {
-  // alpha composite (sub+mul+add = 3) + rgb lerp (two vec3*scalar terms + a vec3 add = 13) +
-  // a vec3/scalar divide (2 per component = 6) = 23.
-  normal: 23,
-  add: 4, // vec4 add
-  multiply: 4, // vec4 multiply
-  screen: 16, // 3 vec4 subtracts + a vec4 multiply, 4 per component each
-};
+/** `fxBlendNormal`: the alpha composite (3), the rgb blend (13) and the divide by the alpha (6). */
+const BLEND_NORMAL_OPERATIONS = 22;
+
+/** `fxApplySphericalClip`: the distance from the centre (7) and its smoothstep (11). */
+const SPHERICAL_CLIP_OPERATIONS = 18;
+
+/** `fxDepthFade`: one depth fetch, two window-depth decodes (~5 each), the gap, the divide and the
+ *  clamp. */
+const DEPTH_FADE_OPERATIONS = 16;
+
+/** `fxLightnessBlendingMask`: the luminance dot (5), the edge guard (2) and the smoothstep (11). */
+const LIGHTNESS_MASK_OPERATIONS = 18;
+
+/** `fxTangentToWorldNormal`: two normalizes (15 each), a dot (5), a scale and subtract (6), a
+ *  cross (9) and a mat3*vec3 (15). */
+const TANGENT_TO_WORLD_OPERATIONS = 80;
+
+/** `fxComputeSphericalNormal`: the centred UV (4), a dot (3), a subtract and max (2), a sqrt (2) and
+ *  a normalize (15). */
+const SPHERICAL_NORMAL_OPERATIONS = 26;
+
+/** `fxUnpackNormal`: the unpack (6) and the xy scale (2). */
+const UNPACK_NORMAL_OPERATIONS = 8;
 
 /** Composites `blend` over `base` with a chosen (structural) mode. */
 export const fxBlend = defineNode({
@@ -49,7 +62,6 @@ export const fxBlend = defineNode({
       default: "normal",
     },
   },
-  cost: ({ params: parameters }) => BLEND_MODE_COST[parameters.mode as FXBlendMode],
   build: ({ inputs, params: parameters, emitHelper, fn }) => {
     const base = inputs["base"];
     const blend = inputs["blend"];
@@ -58,7 +70,16 @@ export const fxBlend = defineNode({
     switch (mode) {
       case "normal":
         emitHelper("FX_GLSL_BLEND_NORMAL");
-        return { color: fn.pureRaw(VEC4, "glsl", "fxBlendNormal($0, $1)", base, blend) };
+        return {
+          color: fn.pureRaw(
+            VEC4,
+            "glsl",
+            "fxBlendNormal($0, $1)",
+            BLEND_NORMAL_OPERATIONS,
+            base,
+            blend,
+          ),
+        };
       case "add":
         return { color: fn.add(base, blend) };
       case "multiply":
@@ -92,9 +113,6 @@ export const fxSphericalClip = defineNode({
   },
   outputs: { color: { type: "vec4" } },
   params: {},
-  // distance (sub(2)+length(5)=7) + smoothstep (3 flat guard + 8 per component, scalar = 11) +
-  // a vec4 multiply (4) = 22.
-  cost: 22,
   reads: ["p_uv"],
   build: ({ inputs, target, emitHelper, fn }) => {
     emitHelper("FX_GLSL_SPHERICAL_CLIP");
@@ -102,6 +120,7 @@ export const fxSphericalClip = defineNode({
       VEC4,
       "glsl",
       "fxApplySphericalClip($0, $1)",
+      SPHERICAL_CLIP_OPERATIONS,
       target.read("p_uv"),
       inputs["innerRadius"],
     );
@@ -122,9 +141,6 @@ export const fxDissolve = defineNode({
   },
   outputs: { color: { type: "vec4" } },
   params: {},
-  // progress (3) + uv*scale (2) + vec2 noise + remap (2) + edge guard (1) + span add (1) +
-  // smoothstep (11) + alpha multiply (1).
-  cost: 21 + (FX_NOISE_CALL_COST[2] ?? 0),
   reads: ["PARTICLE_AGE", "PARTICLE_LIFETIME", "p_uv"],
   build: ({ inputs, target, local, fn }) => {
     const progress = local(
@@ -166,11 +182,9 @@ export const fxDepthFade = defineNode({
   },
   outputs: { fade: { type: "float" } },
   params: {},
-  // One depth fetch, two window-depth decodes (~5 each), the gap, the divide and the clamp.
-  cost: 16,
   readsSceneDepth: true,
   build: ({ inputs, fn }) => ({
-    fade: fn.raw(FLOAT, "glsl", "fxDepthFade($0)", inputs["distance"]),
+    fade: fn.raw(FLOAT, "glsl", "fxDepthFade($0)", DEPTH_FADE_OPERATIONS, inputs["distance"]),
   }),
 });
 
@@ -187,15 +201,13 @@ export const fxLightnessBlendingMask = defineNode({
   },
   outputs: { color: { type: "vec4" } },
   params: {},
-  // A luminance dot(vec3, 2*3-1=5) + the edge1 guard (add+max=2) + smoothstep (3 flat guard + 8
-  // per component, scalar = 11) + a vec4 multiply(4) = 22.
-  cost: 22,
   build: ({ inputs, emitHelper, fn }) => {
     emitHelper("FX_GLSL_LIGHTNESS_BLENDING_MASK");
     const mask = fn.pureRaw(
       FLOAT,
       "glsl",
       "fxLightnessBlendingMask($0, $1, $2)",
+      LIGHTNESS_MASK_OPERATIONS,
       inputs["color"],
       inputs["edge0"],
       inputs["edge1"],
@@ -216,6 +228,7 @@ function tangentToWorldNormal(
     VEC3,
     "glsl",
     "fxTangentToWorldNormal($0, $1, $2)",
+    TANGENT_TO_WORLD_OPERATIONS,
     tangentNormal,
     target.read("geometryNormal"),
     target.read("geometryTangent"),
@@ -232,7 +245,6 @@ export const fxSurfaceNormal = defineNode({
   inputs: {},
   outputs: { normal: { type: "vec3" } },
   params: {},
-  cost: 0,
   reads: ["geometryNormal"],
   build: ({ target }) => ({ normal: target.read("geometryNormal") }),
 });
@@ -247,11 +259,6 @@ export const fxSphericalNormal = defineNode({
   inputs: {},
   outputs: { normal: { type: "vec3" } },
   params: {},
-  // The UV->tangent-normal reconstruction (centeredUV(4) + dot(vec2,3) + sub+max(2) + sqrt(2) +
-  // normalize(vec3,15) = 26) + rotating it into world through the shared surface frame (two vec3
-  // normalizes(15 each) + a dot(5) + a scale+subtract(6) + a fixed cross product(9) + a mat3*vec3
-  // transform(15) = 80 - see `tangentToWorldNormal`) = 106.
-  cost: 106,
   reads: ["p_uv", "geometryNormal", "geometryTangent"],
   build: ({ target, emitHelper, fn }) => {
     emitHelper("FX_GLSL_SPHERICAL_NORMAL");
@@ -259,6 +266,7 @@ export const fxSphericalNormal = defineNode({
       VEC3,
       "glsl",
       "fxComputeSphericalNormal($0)",
+      SPHERICAL_NORMAL_OPERATIONS,
       target.read("p_uv"),
     );
     return { normal: tangentToWorldNormal(tangentNormal, target, emitHelper, fn) };
@@ -280,10 +288,6 @@ export const fxNormalMap = defineNode({
   },
   outputs: { normal: { type: "vec3" } },
   params: {},
-  // Unpacking the sample (vec3 mul+sub(6) + a partial vec2 .xy scale(2) = 8) + rotating it into
-  // world through the shared surface frame (80 - see `tangentToWorldNormal`, same cost as
-  // `spherical-normal`'s) = 88.
-  cost: 88,
   reads: ["geometryNormal", "geometryTangent"],
   build: ({ inputs, target, emitHelper, fn }) => {
     emitHelper("FX_GLSL_UNPACK_NORMAL");
@@ -291,6 +295,7 @@ export const fxNormalMap = defineNode({
       VEC3,
       "glsl",
       "fxUnpackNormal($0, $1)",
+      UNPACK_NORMAL_OPERATIONS,
       inputs["color"],
       inputs["strength"],
     );

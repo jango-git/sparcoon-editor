@@ -5,7 +5,7 @@
  * than an emitter/mesh) is selected, the canvas gives way to a "no graph" hint instead.
  */
 
-import { computeGraphStats } from "../../domain/graphStats";
+import { computeReachableNodeCount } from "../../domain/graphStats";
 import { renderGraphVariants } from "../../domain/nodePalette";
 import { t, type TKey } from "../../i18n";
 import { setEmitterStrip } from "../../model/commands";
@@ -22,6 +22,7 @@ import {
   type ActiveGraphOwner,
   selectActiveGraphOwner,
   selectGraphStatus,
+  selectObjectCost,
 } from "../../model/selectors";
 import type { Store } from "../../model/store";
 import { attachCountdownConfirm } from "../components/countdownConfirm";
@@ -75,24 +76,31 @@ export function createGraphPanel(context: EditorContext, graphView: GraphViewSta
 
   const stats = createGraphStats();
   graph.append(stats.element);
-  // Nodes and cost summed over every graph the active owner authors. Changes only on a structural
-  // edit.
-  const updateStats = (): void => {
+  /** The nodes of every graph the active owner authors, which change only on a structural edit. */
+  const updateNodeCount = (): void => {
     const owner = selectActiveGraphOwner(store);
-    const totals = authoredGraphs(owner).map(({ name, graph: authored }) =>
-      computeGraphStats(
-        GRAPH_SLOTS[name].kind,
-        authored,
-        renderGraphVariants(authored, renderHostFor(owner.kind, name)),
+    stats.reportNodes(
+      authoredGraphs(owner).reduce(
+        (sum, { name, graph: authored }) =>
+          sum +
+          computeReachableNodeCount(
+            GRAPH_SLOTS[name].kind,
+            authored,
+            renderGraphVariants(authored, renderHostFor(owner.kind, name)),
+          ),
+        0,
       ),
     );
-    stats.report(
-      totals.reduce((sum, total) => sum + total.nodeCount, 0),
-      totals.reduce((sum, total) => sum + total.cost, 0),
-    );
   };
-  updateStats();
-  store.events.sourceStructureChanged.on(updateStats);
+  /** What the active owner's compiled graphs compute, which each compile reports. */
+  const updateCost = (): void => {
+    stats.reportCost(selectObjectCost(store, selectActiveGraphOwner(store).id));
+  };
+  updateNodeCount();
+  updateCost();
+  store.events.sourceStructureChanged.on(updateNodeCount);
+  store.events.sourceStructureChanged.on(updateCost);
+  store.events.derivedChanged.on(updateCost);
 
   const errors = createElement("div", { className: "graph__errors" });
   errors.hidden = true;

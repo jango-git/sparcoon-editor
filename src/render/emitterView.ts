@@ -83,6 +83,11 @@ import { FXRenderLiveBackend } from "../engine/render/live/FXRenderLiveBackend";
 import { buildParticleTarget } from "../engine/render/target/FXParticleRenderTarget";
 import type { LiveApplyStatus } from "../model/editorState";
 import { STRIP_NAMES, type StripName } from "../model/graphSlots";
+import {
+  behaviorOperations,
+  type ObjectOperations,
+  surfaceOperations,
+} from "../model/objectOperations";
 import type {
   GraphApplier,
   GraphApplyResult,
@@ -295,6 +300,32 @@ export class EmitterView implements GraphApplier, FXSpawnTarget, FXParticleEvent
 
   public get inheritDefaults(): ArrayLike<number> {
     return this.emitter?.inheritDefaults ?? NOTHING_INHERITED;
+  }
+
+  /**
+   * What the emitter's graphs last compiled to computes, by graph: the behavior as the GPU kernel
+   * when it compiled, the JS kernel otherwise.
+   */
+  public get operations(): ObjectOperations {
+    const behavior =
+      this.standardProgram !== undefined
+        ? behaviorOperations(
+            this.standardProgram.operations.spawn,
+            this.standardProgram.operations.update,
+          )
+        : this.kernel === undefined
+          ? undefined
+          : behaviorOperations(this.kernel.spawn?.operations, this.kernel.update.operations);
+    return {
+      ...(this.shader === undefined ? {} : { render: surfaceOperations(this.shader.operations) }),
+      ...(behavior === undefined ? {} : { behavior }),
+      ...Object.fromEntries(
+        STRIP_NAMES.flatMap((name) => {
+          const operations = this.liveStrips[name]?.operations;
+          return operations === undefined ? [] : [[name, operations]];
+        }),
+      ),
+    };
   }
 
   public get particleSlot(): FXSlotLayout {

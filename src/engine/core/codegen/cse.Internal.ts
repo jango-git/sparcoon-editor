@@ -131,17 +131,22 @@ export function commonSubexpressionElimination(
     }
   }
 
-  // 4. Emit topologically: an extracted node is materialized just before its first use.
+  // 4. Emit topologically: an extracted node is materialized just before its first use. A node an
+  // earlier root already computes is read from that root's local, a whole root included.
   const output: FXScalarLocal[] = [];
   const emitted = new Set<FXExpr>();
+  const computedByRoot = new Map<FXExpr, string>();
+  const reference = (node: FXExpr, name: string): FXExpr =>
+    ({ kind: "ref", type: node.type, ref: "local", name }) satisfies FXExpr;
   const rebuild = (expression: FXExpr): FXExpr => {
     const children = childrenOf(expression).map((child) => {
       const name = extractedName.get(child);
       if (name !== undefined) {
         ensure(child);
-        return { kind: "ref", type: child.type, ref: "local", name } satisfies FXExpr;
+        return reference(child, name);
       }
-      return rebuild(child);
+      const root = computedByRoot.get(child);
+      return root === undefined ? rebuild(child) : reference(child, root);
     });
     return withChildren(expression, children);
   };
@@ -154,7 +159,14 @@ export function commonSubexpressionElimination(
     output.push({ name: extractedName.get(node) as string, expr });
   }
   for (const root of roots) {
-    output.push({ name: root.name, expr: rebuild(root.node) });
+    const earlier = computedByRoot.get(root.node);
+    output.push({
+      name: root.name,
+      expr: earlier === undefined ? rebuild(root.node) : reference(root.node, earlier),
+    });
+    if (earlier === undefined && isExtractable(root.node, isImpureCall)) {
+      computedByRoot.set(root.node, root.name);
+    }
   }
   return output;
 }

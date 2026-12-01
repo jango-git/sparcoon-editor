@@ -6,13 +6,10 @@ import {
   type FXFixedOctaves,
 } from "../../core/ir/noise/FXFractalNoise.Internal";
 import {
-  FX_SEED_HASH_CALL_COST,
   type FXSeedHashComponents,
   seedHashFunctionName,
 } from "../../core/ir/noise/FXSeedHash.Internal";
-import { FX_NOISE_CALL_COST, FX_NOISED_CALL_COST } from "../../core/ir/noise/FXValueNoise.Internal";
 import {
-  FX_VORONOI_CALL_COST,
   FX_VORONOI_METRICS,
   FX_VORONOI_QUALITIES,
   type FXVoronoiMetric,
@@ -37,17 +34,6 @@ const PLANAR_POSITIONS: readonly FXGLSLTypeName[] = ["vec2", "vec3"];
 
 /** Octave-count menu: each count compiles to its own unrolled helper. */
 const NOISE_OCTAVES: readonly string[] = FX_FIXED_OCTAVE_COUNTS.map(String);
-
-/** Per-octave loop bookkeeping of the fractal helpers. */
-const OCTAVE_OVERHEAD = 5;
-
-function costOf(table: Readonly<Record<number, number>>, components: number, node: string): number {
-  const cost = table[components];
-  if (cost === undefined) {
-    throw new Error(`${node}: no call cost recorded for component count ${components.toString()}`);
-  }
-  return cost;
-}
 
 /** Parses the structural `octaves` enum; anything off the menu falls back to 1. */
 function parseOctaves(raw: unknown): FXFixedOctaves {
@@ -89,11 +75,6 @@ export const fxNoise = defineNode({
   inputs: { p: { type: "T", required: true }, ...FRACTAL_INPUTS },
   outputs: { out: { type: "float" } },
   params: OCTAVES_PARAM,
-  cost: ({ params, resolvedT }) => {
-    const call = costOf(FX_NOISE_CALL_COST, resolvedT.components, "noise");
-    const octaves = parseOctaves(params.octaves);
-    return octaves === 1 ? call : octaves * (call + OCTAVE_OVERHEAD);
-  },
   build: ({ inputs, params, resolvedT, fn }) => {
     const octaves = parseOctaves(params.octaves);
     const coordinate = noiseCoordinate(inputs, resolvedT, fn);
@@ -121,14 +102,6 @@ export const fxCurlNoise = defineNode({
   inputs: { p: { type: "T", required: true }, ...FRACTAL_INPUTS },
   outputs: { out: { type: "T" } },
   params: OCTAVES_PARAM,
-  // 2D: one gradient sample per octave; 3D: one per potential channel (3).
-  cost: ({ params, resolvedT }) => {
-    const components = resolvedT.components;
-    const samples = components === 2 ? 1 : 3;
-    const perOctave =
-      samples * costOf(FX_NOISED_CALL_COST, components, "curl-noise") + 3 * components;
-    return parseOctaves(params.octaves) * (perOctave + OCTAVE_OVERHEAD);
-  },
   build: ({ inputs, params, resolvedT, fn }) => ({
     out: fn.call(
       fixedCurlName(parseOctaves(params.octaves)),
@@ -171,15 +144,6 @@ export const fxVoronoi = defineNode({
   params: {
     quality: { kind: "structural", type: "enum", options: FX_VORONOI_QUALITIES, default: "fast" },
     metric: { kind: "structural", type: "enum", options: FX_VORONOI_METRICS, default: "euclidean" },
-  },
-  // + coordinate (seed add, frequency mul) and the edge subtraction.
-  cost: ({ params, resolvedT }) => {
-    const quality = parseChoice(params.quality, FX_VORONOI_QUALITIES, "fast");
-    return (
-      costOf(FX_VORONOI_CALL_COST[quality], resolvedT.components, "voronoi") +
-      2 * resolvedT.components +
-      1
-    );
   },
   build: ({ inputs, params, resolvedT, fn, local }) => {
     const quality: FXVoronoiQuality = parseChoice(params.quality, FX_VORONOI_QUALITIES, "fast");
@@ -227,9 +191,6 @@ export const fxHash = defineNode({
   },
   outputs: { out: { type: "T" } },
   params: RANDOM_RANGE.params,
-  // + the range mix.
-  cost: ({ resolvedT }) =>
-    FX_SEED_HASH_CALL_COST[resolvedT.components as FXSeedHashComponents] + 3 * resolvedT.components,
   build: ({ inputs, resolvedT, fn }) => {
     const components = resolvedT.components as FXSeedHashComponents;
     // A float id reaches here as is: the target-input default skips the socket's coercion.

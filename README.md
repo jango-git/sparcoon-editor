@@ -124,8 +124,11 @@ If the particle was not born from a reaction, the node returns its default value
 - **Shared:** math, curves, noise (value, fractal, curl, Voronoi), random numbers, the quality
   level, values given in world coordinates.
 
-Every node shows an approximate cost in GPU operations - for comparing graphs, not for estimating
-frame time.
+Every node shows the approximate number of operations it computes itself. A graph's sinks, Object
+cost in the graph panel and Total cost in the viewport count what the graphs compile to. Work the
+nodes share is counted once, so a graph can cost less than its nodes add up to. Until a graph
+compiles, its sinks show a dash. The numbers are for comparing graphs, not for estimating frame
+time.
 
 ## Rendering and simulation
 

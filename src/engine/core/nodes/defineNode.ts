@@ -7,7 +7,7 @@ import type { FXGLSLHelperName } from "../ir/FXHelpers.Internal";
 import type { FXGLSLTypeName, FXValueType } from "../socket/FXValueType";
 import { deepFreeze } from "./deepFreeze.Internal";
 import type { FXDescriptorBuild } from "./defineNode.Internal";
-import { FXDescriptorNode, narrowestGenericType } from "./defineNode.Internal";
+import { FXDescriptorNode } from "./defineNode.Internal";
 import { FX_ASSET_KINDS, type FXAssetKind } from "./FXAssetKind";
 import type { FXCurveData, FXGradientData, FXParamSpec } from "./FXParamSpec";
 import type {
@@ -91,21 +91,6 @@ export type FXNodeParams<P extends Record<string, FXParamSpec>> = {
   readonly [K in keyof P]?: FXParamInput<P[K]>;
 };
 
-/** Arguments a node's {@link FXNodeCost} function receives. */
-export interface FXNodeCostArgs {
-  /** The node's current structural/value param values and picked asset names (`""` for none),
-   *  keyed by name (not input-socket pins). */
-  readonly params: Readonly<Record<string, unknown>>;
-  /** The node's resolved generic type; `float` for a non-generic node. */
-  readonly resolvedT: FXValueType;
-}
-
-/**
- * A node's static complexity estimate (see {@link FXGraphNode.estimateCost}): a flat number, or
- * a function of its current params/resolved type for a cost that varies with a choice.
- */
-export type FXNodeCost = number | ((args: FXNodeCostArgs) => number);
-
 /**
  * Declarative description of a standard node. {@link defineNode} derives the runtime node from it.
  */
@@ -164,12 +149,6 @@ export interface FXNodeDescriptor<
    * a node that does not.
    */
   readonly readsSceneDepth?: boolean;
-  /**
-   * Static complexity estimate (see {@link FXGraphNode.estimateCost}): a flat number, or a
-   * function of current params/resolved type. Roughly "one scalar float ALU op" per unit;
-   * `0` for a compile-time literal or pure reshuffle (`constant`, `split`, `combine`, ...).
-   */
-  readonly cost: FXNodeCost;
   /** Pure code builder: reads inputs/params as IR, returns an output expression per output key. */
   readonly build: (args: {
     inputs: FXResolvedInputs<I>;
@@ -329,26 +308,6 @@ function describeReads(
   return [...superset];
 }
 
-/**
- * The palette-facing baseline for {@link FXNodeMeta.cost}: the descriptor's cost evaluated at
- * its params' declared defaults and the narrowest resolved type in scope (see
- * {@link narrowestGenericType}) - a generic node's baseline reads as its cheapest case; the true
- * per-instance cost only grows from there as `T` resolves wider or params move off their defaults.
- */
-function describeCost(descriptor: FXNodeDescriptor<Record<string, FXParamSpec>>): number {
-  if (typeof descriptor.cost === "number") {
-    return descriptor.cost;
-  }
-  const parameters: Record<string, unknown> = {};
-  for (const [key, specification] of Object.entries(descriptor.params)) {
-    parameters[key] = specification.default;
-  }
-  return descriptor.cost({
-    params: parameters,
-    resolvedT: narrowestGenericType(descriptor.generic?.constraint),
-  });
-}
-
 function hasGenericSocketSpec(descriptor: FXNodeDescriptor<Record<string, FXParamSpec>>): boolean {
   const all = [...Object.values(descriptor.inputs), ...Object.values(descriptor.outputs)];
   return all.some((specification) => specification.type === "T");
@@ -501,7 +460,6 @@ export function defineNode<
     ...(descriptor.readsSceneDepth !== undefined
       ? { readsSceneDepth: descriptor.readsSceneDepth }
       : {}),
-    cost: descriptor.cost,
     build: descriptor.build as unknown as FXDescriptorBuild,
     ...(descriptor.baselineBuild !== undefined
       ? { baselineBuild: descriptor.baselineBuild as unknown as FXDescriptorBuild }
@@ -542,7 +500,6 @@ export function defineNode<
         outputs: toSocketMeta(descriptor.outputs),
         params: parameters,
         reads: describeReads(descriptor as FXNodeDescriptor<Record<string, FXParamSpec>>),
-        cost: describeCost(descriptor as FXNodeDescriptor<Record<string, FXParamSpec>>),
         ...(descriptor.stage !== undefined ? { stage: descriptor.stage } : {}),
         ...(descriptor.phase !== undefined ? { phase: descriptor.phase } : {}),
         ...(descriptor.generic !== undefined ? { generic: descriptor.generic } : {}),

@@ -55,6 +55,7 @@ import {
   stripGraphs,
   type StripName,
 } from "../model/graphSlots";
+import type { ObjectOperations } from "../model/objectOperations";
 import type { SceneApplier, SceneApplyResult, StripApplyInputs } from "../model/pipeline";
 import { sampleTransform, type Transform, type TransformTrack } from "../model/transform";
 import { blocked, invalidFromErrors, withLinkFailure, withWarnings } from "./applyStatus.Internal";
@@ -173,7 +174,11 @@ export class SceneEmitters implements SceneApplier {
     const ownerMeshResult = owner?.kind === "vfxMesh" ? meshResults.get(owner.id) : undefined;
     const ownerResult =
       ownerMeshResult !== undefined ? meshSceneResult(ownerMeshResult) : (active ?? first);
-    return { ...(ownerResult ?? emptyResult()), recompiled };
+    const operations = new Map<string, ObjectOperations>([
+      ...[...this.views].map(([id, view]) => [id, view.operations] as const),
+      ...[...this.meshViews].map(([id, view]) => [id, view.operations] as const),
+    ]);
+    return { ...(ownerResult ?? emptyResult()), recompiled, operations };
   }
 
   public destroy(): void {

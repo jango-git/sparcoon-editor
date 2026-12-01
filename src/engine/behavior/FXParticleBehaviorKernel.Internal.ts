@@ -5,6 +5,7 @@ import {
   partitionByInvariance,
 } from "../core/codegen/cse.Internal";
 import { withoutDeadLocals } from "../core/codegen/liveness.Internal";
+import { type FXKernelOperations, localsOperationCount } from "../core/codegen/operations.Internal";
 import { printJSLocals } from "../core/codegen/printJS.Internal";
 import { scalarComponentName, scalarize } from "../core/codegen/scalarize.Internal";
 import { FXJSNames } from "../core/codegen/uniqueName.Internal";
@@ -87,6 +88,7 @@ class FXKernelState {
   private readonly bindingHandles: FXKernelBindingHandle[] = [];
   private readonly resources = new FXKernelResources();
   private resourceReads: FXResourceReads | undefined;
+  private operations: FXKernelOperations = { pass: 0, particle: 0 };
 
   /** `names` is the kernel's: shared with the other phase, whose bindings merge with this
    *  phase's by name. */
@@ -120,6 +122,10 @@ class FXKernelState {
       (ref) => isInvariantKernelRef(target, ref),
       isImpureCall,
     );
+    this.operations = {
+      pass: localsOperationCount(preLoop, FX_BEHAVIOR_ALL_FUNCTIONS),
+      particle: localsOperationCount(body, FX_BEHAVIOR_ALL_FUNCTIONS),
+    };
     const resolveRef = (candidate: Extract<FXExpr, { kind: "ref" }>): string =>
       resolveKernelRef(target, candidate);
     this.preLoopLines.push(
@@ -188,6 +194,7 @@ class FXKernelState {
       ...this.resourceReads?.fields,
       buffers,
       writtenBuffers: [...written],
+      operations: this.operations,
     };
   }
 }

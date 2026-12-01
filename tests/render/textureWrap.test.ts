@@ -89,15 +89,6 @@ describe("texture wrap", () => {
     expect(node.cacheKey()).toBe(clampKey);
   });
 
-  it("costs the fetch plus the mode's UV math", () => {
-    const costs = ["clamp", "repeat", "mirror", "border"].map((wrap) =>
-      new FXRenderNodeTexture("sheet", wrap).estimateCost(),
-    );
-    expect(costs[0]).toBe(TEXTURE_META.cost);
-    expect(costs[1]).toBeGreaterThan(costs[0] ?? 0);
-    expect(new FXRenderNodeTexture("", "border").estimateCost()).toBe(0);
-  });
-
   it("rejects an unknown mode as bad-enum-value", () => {
     let caught: unknown;
     try {

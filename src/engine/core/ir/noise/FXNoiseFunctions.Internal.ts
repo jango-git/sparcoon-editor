@@ -1,5 +1,7 @@
+import { FX_FBM_MAX_OCTAVES } from "sparcoon/helpers";
+
 import type { FXCallSignature } from "../FXExprBuilder";
-import type { FXFunctionDef } from "../FXFunctions.Internal";
+import type { FXCallShape, FXFunctionDef } from "../FXFunctions.Internal";
 import type { FXJSHelperName } from "../FXHelpers.Internal";
 import { fixedCurlGLSLName, fixedCurlHelper, fixedCurlName } from "./FXCurlNoise.Internal";
 import {
@@ -10,13 +12,16 @@ import {
   type FXFixedOctaves,
 } from "./FXFractalNoise.Internal";
 import {
+  FX_SEED_HASH_CALL_OPERATIONS,
   FX_SEED_HASH_COMPONENTS,
   FX_SEED_HASH_TYPES,
   type FXSeedHashComponents,
   seedHashFunctionName,
   seedHashGLSLName,
 } from "./FXSeedHash.Internal";
+import { FX_NOISE_CALL_OPERATIONS, FX_NOISED_CALL_OPERATIONS } from "./FXValueNoise.Internal";
 import {
+  FX_VORONOI_CALL_OPERATIONS,
   FX_VORONOI_METRICS,
   FX_VORONOI_QUALITIES,
   type FXVoronoiVariant,
@@ -34,6 +39,42 @@ const JS_FRACTAL: readonly FXJSHelperName[] = ["fxFractal1", "fxFractal2", "fxFr
 const FRACTAL_PARAMS = ["float", "float", "float"] as const; // octaves, lacunarity, gain
 const FIXED_FRACTAL_PARAMS = ["float", "float"] as const; // lacunarity, gain
 type Position = "float" | "vec2" | "vec3";
+
+/** Per-octave loop bookkeeping of the fractal helpers. */
+const OCTAVE_OVERHEAD = 5;
+
+/**
+ * The width of a noise call's position: its leading arguments, a vector where GLSL calls it and
+ * one float per component where the JS kernel calls it, before `trailing` scalar arguments. A
+ * `vectorResult` function called for one component in JS takes that component's index last.
+ */
+function positionWidth(call: FXCallShape, trailing: number, vectorResult: boolean): number {
+  const width = call.args.reduce((sum, argument) => sum + argument.components, 0) - trailing;
+  return vectorResult && call.result.components === 1 ? width - 1 : width;
+}
+
+/** The entry of `table` for the width of the call's position (see {@link positionWidth}). */
+function byPositionWidth(
+  table: Readonly<Record<number, number>>,
+  call: FXCallShape,
+  trailing: number,
+  vectorResult: boolean,
+): number {
+  const width = positionWidth(call, trailing, vectorResult);
+  const count = table[width];
+  if (count === undefined) {
+    throw new Error(`sparcoon IR: no noise operation count for width ${width.toString()}`);
+  }
+  return count;
+}
+
+/** One fBm call of `octaves` octaves, each a value-noise sample. The octave count of `fbm` is a
+ *  value the call reads, so it counts the most octaves it may run. */
+function fbmOperations(octaves: number, trailing: number, call: FXCallShape): number {
+  return (
+    octaves * (byPositionWidth(FX_NOISE_CALL_OPERATIONS, call, trailing, false) + OCTAVE_OVERHEAD)
+  );
+}
 
 /** `name<dimensions>(args)`, dimensions recovered from the flattened arity. */
 function jsByArity(name: string, extraArgs: number): (args: readonly string[]) => string {
@@ -67,6 +108,7 @@ function fixedFbmDefinition(octaves: FXFixedOctaves): FXFunctionDef {
   return {
     name: fixedFbmName(octaves),
     signatures: signaturesOver(["float", "vec2", "vec3"], FIXED_FRACTAL_PARAMS, () => "float"),
+    operations: (call) => fbmOperations(octaves, FIXED_FRACTAL_PARAMS.length, call),
     packed: true,
     glslBaseline: fixedFbmGLSLName(octaves),
     glslBaselineHelper: fixedFbmHelper(octaves),
@@ -75,10 +117,23 @@ function fixedFbmDefinition(octaves: FXFixedOctaves): FXFunctionDef {
   };
 }
 
+/** One curl call per octave: one gradient sample in 2D, one per potential channel in 3D, and the
+ *  curl. */
 function fixedCurlDefinition(octaves: FXFixedOctaves): FXFunctionDef {
   return {
     name: fixedCurlName(octaves),
     signatures: signaturesOver(["vec2", "vec3"], FIXED_FRACTAL_PARAMS, (position) => position),
+    operations: (call): number => {
+      const width = positionWidth(call, FIXED_FRACTAL_PARAMS.length, true);
+      const samples = width === 2 ? 1 : 3;
+      const sample = byPositionWidth(
+        FX_NOISED_CALL_OPERATIONS,
+        call,
+        FIXED_FRACTAL_PARAMS.length,
+        true,
+      );
+      return octaves * (samples * sample + 3 * width + OCTAVE_OVERHEAD);
+    },
     packed: true,
     glslBaseline: fixedCurlGLSLName(octaves),
     glslBaselineHelper: fixedCurlHelper(octaves),
@@ -96,6 +151,8 @@ function voronoiDefinition(variant: FXVoronoiVariant): FXFunctionDef {
       { args: ["vec2", "float"], result: "vec3" },
       { args: ["vec3", "float"], result: "vec3" },
     ],
+    operations: (call) =>
+      byPositionWidth(FX_VORONOI_CALL_OPERATIONS[variant.quality], call, 1, true),
     packed: true,
     glslBaseline: voronoiGLSLName(variant),
     glslBaselineHelper: voronoiHelper(variant, "BASELINE"),
@@ -114,6 +171,7 @@ function seedHashDefinition(components: FXSeedHashComponents): FXFunctionDef {
   return {
     name: seedHashFunctionName(components),
     signatures: [{ args: ["vec3", "float"], result: FX_SEED_HASH_TYPES[components] }],
+    operations: () => FX_SEED_HASH_CALL_OPERATIONS[components],
     packed: true,
     glslBaseline: seedHashGLSLName(components),
     glslBaselineHelper: "FX_GLSL_BASELINE_SEED_HASH",
@@ -132,6 +190,7 @@ export function noiseFunctionDefinitions(): FXFunctionDef[] {
         { args: ["vec2"], result: "float" },
         { args: ["vec3"], result: "float" },
       ],
+      operations: (call) => byPositionWidth(FX_NOISE_CALL_OPERATIONS, call, 0, false),
       packed: true,
       glslBaselineHelper: "FX_GLSL_BASELINE_NOISE",
       glslStandardHelper: "FX_GLSL_STANDARD_NOISE",
@@ -141,6 +200,7 @@ export function noiseFunctionDefinitions(): FXFunctionDef[] {
     {
       name: "fbm",
       signatures: signaturesOver(["float", "vec2", "vec3"], FRACTAL_PARAMS, () => "float"),
+      operations: (call) => fbmOperations(FX_FBM_MAX_OCTAVES, FRACTAL_PARAMS.length, call),
       packed: true,
       glslBaseline: "fxFbm",
       glslBaselineHelper: "FX_GLSL_FBM",

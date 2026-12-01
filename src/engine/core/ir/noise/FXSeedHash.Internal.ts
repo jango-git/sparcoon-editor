@@ -22,7 +22,7 @@ export const FX_SEED_HASH_TYPES = { 1: "float", 2: "vec2", 3: "vec3", 4: "vec4" 
  * Approximate op counts of one call by result width (standard tier: the key's three products,
  * xors and two PCG rounds, then a PCG round and a unit per further component).
  */
-export const FX_SEED_HASH_CALL_COST: Readonly<Record<FXSeedHashComponents, number>> = {
+export const FX_SEED_HASH_CALL_OPERATIONS: Readonly<Record<FXSeedHashComponents, number>> = {
   1: 24,
   2: 34,
   3: 44,

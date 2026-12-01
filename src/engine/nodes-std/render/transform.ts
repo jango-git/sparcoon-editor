@@ -82,15 +82,6 @@ export const fxLookAtCamera = defineNode({
   },
   outputs: { out: { type: "mat3" } },
   params: { axis: LOOK_AT_AXIS_PARAM, cameraModel: CAMERA_MODEL_PARAM },
-  // "all": transpose (0) + 3 mat3*vec3 basis transforms (45) + cos/sin (8) + two roll-blend
-  // terms, each a per-component vec3 mul+mul+add (9 each = 18) = 71 (cameraModel has no effect
-  // here, see the doc comment above).
-  // Locked axis: camera direction (parallel: transpose(0) + mat3*vec3(15) = 15; point: sub(3) +
-  // normalize(15) = 18) + cos/sin (8) + orthogonalTowardTarget (67, see align-to-velocity's cost
-  // comment for the breakdown) + 1 cross product (9) + two roll-blend terms (18) = 117 (parallel)
-  // / 120 (point).
-  cost: ({ params }) =>
-    params.axis === "all" ? 71 : 8 + (params.cameraModel === "point" ? 18 : 15) + 67 + 9 + 18,
   reads: (params) =>
     params["axis"] === "all" ? ["viewMatrix"] : cameraModelReads(params["cameraModel"]),
   build: ({ inputs, params, target, local, fn }) => {
@@ -166,10 +157,6 @@ export const fxComposeTransform = defineNode({
   },
   outputs: { out: { type: "mat4" } },
   params: {},
-  // scaleM/rotM/translateM assembly is a data reshuffle (0); T*R*S is 2 mat4*mat4
-  // multiplies (64 multiplies + 48 adds each); the pivot shift is a vec3 scale (3) + a
-  // mat3*vec3 (15) + a subtract (3).
-  cost: 245,
   build: ({ inputs, local, fn }) => {
     const zero = fn.lit(0);
     const one = fn.lit(1);
@@ -233,7 +220,6 @@ export const fxVariantPick = defineNode({
   },
   outputs: { out: { type: "float" } },
   params: { thresholds: { kind: "structural", type: "numbers", default: [] } },
-  cost: ({ params }) => 3 + 2 * (params.thresholds as readonly number[]).length,
   reads: ["PARTICLE_ID"],
   build: ({ inputs, params, target, local, fn }) => {
     const thresholds = params.thresholds as unknown as readonly number[];

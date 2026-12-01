@@ -54,10 +54,6 @@ export class FXRenderNodeCustomAttribute extends FXRenderNode {
     return CUSTOM_ATTRIBUTE_META;
   }
 
-  public override estimateCost(): number {
-    return 0;
-  }
-
   /** `name`/`type` are structural - re-typing an attribute mints a fresh node id, so an in-place
    *  change is rejected. `stage` is inferred (not structural), so a snapshot value is tolerated
    *  and only checked for a legal spelling. */

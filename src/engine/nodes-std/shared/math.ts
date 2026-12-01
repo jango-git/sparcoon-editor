@@ -1,7 +1,7 @@
 import type { FXExpr } from "../../core/ir/FXExpr";
 import type { FXExprBuilderApi, FXNodeDefinition } from "../../core/nodes/defineNode";
 import { defineNode } from "../../core/nodes/defineNode";
-import type { FXGLSLTypeName, FXValueType } from "../../core/socket/FXValueType";
+import type { FXGLSLTypeName } from "../../core/socket/FXValueType";
 import { NUMERIC_VALUE_TYPES } from "../../core/socket/FXValueType";
 import { fxColorRamp, fxCombineColor, fxHslAdjust, fxSplitColor } from "./color";
 import { fxRamp } from "./curveBake";
@@ -90,51 +90,6 @@ const UNARY_OPERATIONS: readonly FXUnaryOperation[] = [
 
 const COMPONENTS = ["x", "y", "z", "w"] as const;
 
-/** Cost weights in scalar float ALU ops (`add` on a vec3 is 3, `cross` is a fixed 9). */
-const BINARY_OPERATION_COST_PER_COMPONENT: Readonly<Record<FXBinaryOperation, number>> = {
-  add: 1,
-  subtract: 1,
-  multiply: 1,
-  min: 1,
-  max: 1,
-  step: 1,
-  divide: 2, // reciprocal + multiply
-  modulo: 5, // x - y*floor(x/y): divide(2) + floor(1) + multiply(1) + subtract(1)
-  power: 4, // transcendental (pow)
-  atan2: 4, // transcendental; float-only, so "per component" is moot here
-  cross: 0, // handled as CROSS_COST below instead - not per-component
-};
-const CROSS_COST = 9;
-
-function binaryOperationCost(operation: string, resolvedT: FXValueType): number {
-  return operation === "cross"
-    ? CROSS_COST
-    : BINARY_OPERATION_COST_PER_COMPONENT[operation as FXBinaryOperation] * resolvedT.components;
-}
-
-/** Cheap (~1 ALU op) vs. transcendental (~4) unary functions; `normalize` folds dot+sqrt+divide. */
-const UNARY_OPERATION_COST_PER_COMPONENT: Readonly<Record<FXUnaryOperation, number>> = {
-  negate: 1,
-  abs: 1,
-  sign: 1,
-  floor: 1,
-  ceil: 1,
-  round: 1,
-  fract: 1,
-  "one-minus": 1,
-  saturate: 1,
-  sqrt: 2,
-  sin: 4,
-  cos: 4,
-  tan: 4,
-  asin: 4,
-  acos: 4,
-  atan: 4,
-  exp: 4,
-  log: 4,
-  normalize: 5,
-};
-
 function binaryExpr(operation: string, a: FXExpr, b: FXExpr, fn: FXExprBuilderApi): FXExpr {
   switch (operation as FXBinaryOperation) {
     case "add":
@@ -214,8 +169,6 @@ export const fxConstant = defineNode({
       default: "float",
     },
   },
-  // A compile-time literal - bakes into the code, spends no ALU op at runtime.
-  cost: 0,
   build: ({ inputs }) => ({ out: inputs["value"] }),
 });
 
@@ -244,7 +197,6 @@ export const fxBinaryOp = defineNode({
       default: "add",
     },
   },
-  cost: ({ params, resolvedT }) => binaryOperationCost(params.op as string, resolvedT),
   build: ({ inputs, params, fn }) => ({ out: binaryExpr(params.op, inputs["a"], inputs["b"], fn) }),
 });
 
@@ -263,8 +215,6 @@ export const fxAddScaledVector = defineNode({
   },
   outputs: { out: { type: "T" } },
   params: {},
-  // 1 multiply + 1 add per component (a fused multiply-add).
-  cost: ({ resolvedT }) => 2 * resolvedT.components,
   build: ({ inputs, fn }) => ({ out: fn.add(inputs["a"], fn.mul(inputs["b"], inputs["scale"])) }),
 });
 
@@ -286,8 +236,6 @@ export const fxUnaryOp = defineNode({
       default: "abs",
     },
   },
-  cost: ({ params, resolvedT }) =>
-    UNARY_OPERATION_COST_PER_COMPONENT[params.op as FXUnaryOperation] * resolvedT.components,
   build: ({ inputs, params, fn }) => ({ out: unaryExpr(params.op, inputs["x"], fn) }),
 });
 
@@ -306,8 +254,6 @@ export const fxClamp = defineNode({
   },
   outputs: { out: { type: "T" } },
   params: {},
-  // A min + a max per component.
-  cost: ({ resolvedT }) => 2 * resolvedT.components,
   build: ({ inputs, fn }) => ({ out: fn.call("clamp", inputs["x"], inputs["lo"], inputs["hi"]) }),
 });
 
@@ -329,8 +275,6 @@ export const fxMix = defineNode({
   },
   outputs: { out: { type: "T" } },
   params: {},
-  // a + t*(b - a): a subtract + a multiply + an add per component.
-  cost: ({ resolvedT }) => 3 * resolvedT.components,
   build: ({ inputs, fn }) => ({ out: fn.call("mix", inputs["a"], inputs["b"], inputs["t"]) }),
 });
 
@@ -362,8 +306,6 @@ export const fxSelect = defineNode({
   params: {
     op: { kind: "structural", type: "enum", options: COMPARISONS, default: "greater" },
   },
-  // One comparison + a select per component.
-  cost: ({ resolvedT }) => 1 + resolvedT.components,
   build: ({ inputs, params, fn }) => {
     const a = inputs["a"];
     const b = inputs["b"];
@@ -404,8 +346,6 @@ export const fxQuality = defineNode({
   },
   outputs: { out: { type: "T" } },
   params: {},
-  // Two comparisons + a select per comparison and component.
-  cost: ({ resolvedT }) => 2 + 2 * resolvedT.components,
   reads: ["u_quality"],
   build: ({ inputs, fn, target }) => {
     const level = target.read("u_quality");
@@ -434,9 +374,6 @@ export const fxSmoothstep = defineNode({
   },
   outputs: { out: { type: "T" } },
   params: {},
-  // ~3 flat for the edge guard/degenerate check, plus the Hermite polynomial (clamp(2) + a
-  // few multiplies/subtracts, ~8) per component.
-  cost: ({ resolvedT }) => 3 + 8 * resolvedT.components,
   build: ({ inputs, fn }) => {
     // Guard degenerate edges (edge0 == edge1): smoothstep is undefined/NaN there. Nudge edge1
     // by an epsilon so the span is non-zero (a hard step).
@@ -464,9 +401,6 @@ export const fxRemap = defineNode({
   },
   outputs: { out: { type: "T" } },
   params: {},
-  // 4 flat: span subtract(1) + guard eq(1) + select(1) + (outMax-outMin) subtract(1). Then per
-  // component: subtract(1) + divide(2) + multiply(1) + add(1) = 5.
-  cost: ({ resolvedT }) => 4 + 5 * resolvedT.components,
   build: ({ inputs, fn }) => {
     // Guard the denominator so a degenerate input range (inMax == inMin) can't divide by zero;
     // the epsilon makes the output a ~1e6-scaled ramp instead, but it stays finite.
@@ -493,8 +427,6 @@ export const fxSplit = defineNode({
     w: { type: "float" },
   },
   params: {},
-  // A swizzle is a re-index, not arithmetic.
-  cost: 0,
   build: ({ inputs, resolvedT, fn }) => {
     const output: Record<string, FXExpr> = {};
     for (const component of COMPONENTS.slice(0, resolvedT.components)) {
@@ -527,7 +459,6 @@ export const fxCombine = defineNode({
       default: "vec3",
     },
   },
-  cost: 0,
   build: ({ inputs, resolvedT, fn }) => {
     const parts: FXExpr[] = [];
     for (const component of COMPONENTS.slice(0, resolvedT.components)) {
@@ -554,8 +485,6 @@ export const fxDot = defineNode({
   },
   outputs: { out: { type: "float" } },
   params: {},
-  // N multiplies + (N - 1) adds.
-  cost: ({ resolvedT }) => 2 * resolvedT.components - 1,
   build: ({ inputs, fn }) => ({ out: fn.call("dot", inputs["a"], inputs["b"]) }),
 });
 
@@ -570,8 +499,6 @@ export const fxLength = defineNode({
   inputs: { v: { type: "T", required: true } },
   outputs: { out: { type: "float" } },
   params: {},
-  // dot(v, v) - see `fxDot` - plus a sqrt.
-  cost: ({ resolvedT }) => 2 * resolvedT.components + 1,
   build: ({ inputs, fn }) => ({ out: fn.call("length", inputs["v"]) }),
 });
 
@@ -589,8 +516,6 @@ export const fxDistance = defineNode({
   },
   outputs: { out: { type: "float" } },
   params: {},
-  // N subtracts + `fxLength`.
-  cost: ({ resolvedT }) => 3 * resolvedT.components + 1,
   build: ({ inputs, fn }) => ({
     out: fn.call("length", fn.sub(inputs["a"], inputs["b"])),
   }),
@@ -610,8 +535,6 @@ export const fxReflect = defineNode({
   },
   outputs: { out: { type: "T" } },
   params: {},
-  // dot (2N - 1) + one scalar multiply + N multiplies + N subtracts.
-  cost: ({ resolvedT }) => 4 * resolvedT.components,
   build: ({ inputs, fn }) => {
     const incident = inputs["incident"];
     const normal = inputs["normal"];

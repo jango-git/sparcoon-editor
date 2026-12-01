@@ -91,7 +91,10 @@ describe("projectComponents", () => {
   });
 
   it("reads raw code whole and takes its component after", () => {
-    const sample = local("sample", raw(VEC4, "glsl", "fxSample_u_tex($0)", uniform("u_uv", VEC2)));
+    const sample = local(
+      "sample",
+      raw(VEC4, "glsl", "fxSample_u_tex($0)", 1, uniform("u_uv", VEC2)),
+    );
     const projection = project([sample], "sample", [3]);
     expect(projection.locals).toHaveLength(1);
     expect(rootExpr(projection)).toEqual(swizzle(sample.expr, "w"));

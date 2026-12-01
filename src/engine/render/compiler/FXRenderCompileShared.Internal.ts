@@ -1,10 +1,11 @@
 import { fxExternalSampleFunction } from "sparcoon/editor";
 
 import type { FXTypedLocal } from "../../core/codegen/drawStage.Internal";
+import { localsOperationCount } from "../../core/codegen/operations.Internal";
 import { componentIndices } from "../../core/codegen/projectComponents.Internal";
 import type { FXRenderCapabilities } from "../../core/compiler/collectRenderCapabilities";
 import { FXCompilerErrorException } from "../../core/compiler/FXCompilerError";
-import { isImpureFunction } from "../../core/ir/FXFunctions.Internal";
+import { FX_FUNCTIONS, isImpureFunction } from "../../core/ir/FXFunctions.Internal";
 import { glslHelperSource } from "../../core/ir/FXHelpers.Internal";
 import type { FXValueType } from "../../core/socket/FXValueType";
 import { FXShaderStage } from "../FXShaderStage";
@@ -180,6 +181,11 @@ export function finalizeRenderPrograms<L extends FXTypedLocal>(
     ...(shadow === undefined ? {} : { shadow }),
     capabilities,
     ...(placement.draw === undefined ? {} : { draw: placement.draw }),
+    operations: {
+      draw: placement.draw?.operations ?? 0,
+      vertex: localsOperationCount(placement.color.vertex, FX_FUNCTIONS),
+      fragment: localsOperationCount(placement.color.fragment, FX_FUNCTIONS),
+    },
     hash,
     simulationSpace: target.simulationSpace,
   };

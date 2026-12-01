@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { hoistToEarlyStage } from "../../src/engine/core/codegen/hoist.Internal";
 import type { FXRatedLocal, FXRatePolicy } from "../../src/engine/core/codegen/rates.Internal";
-import { classifyRates, operationCount } from "../../src/engine/core/codegen/rates.Internal";
+import { classifyRates } from "../../src/engine/core/codegen/rates.Internal";
 import type { FXExpr } from "../../src/engine/core/ir/FXExpr";
 import { add, lit, mul, pureRaw, raw, ref, swizzle } from "../../src/engine/core/ir/FXExprBuilder";
 import { FX_VALUE_TYPES } from "../../src/engine/core/socket/FXValueType";
@@ -46,19 +46,14 @@ describe("classifyRates", () => {
   it("pins a raw not marked pure, an impure call and an unknown local; follows a pure raw", () => {
     const rates = classifyRates(
       [
-        define("pinnedRaw", raw(FLOAT, "glsl", "f($0)", input("age"))),
-        define("pureRaw", pureRaw(FLOAT, "glsl", "f($0)", input("age"))),
+        define("pinnedRaw", raw(FLOAT, "glsl", "f($0)", 1, input("age"))),
+        define("pureRaw", pureRaw(FLOAT, "glsl", "f($0)", 1, input("age"))),
         define("impure", { kind: "call", type: FLOAT, fn: "rand", args: [] }),
         define("unknown", local("elsewhere")),
       ],
       POLICY,
     );
     expect(Object.fromEntries(rates)).toEqual({ pinnedRaw: 4, pureRaw: 2, impure: 4, unknown: 4 });
-  });
-
-  it("counts arithmetic, not data movement", () => {
-    expect(operationCount(swizzle(input("uv", VEC2), "x"))).toBe(0);
-    expect(operationCount(add(mul(lit(1), input("age")), lit(2)))).toBe(2);
   });
 });
 

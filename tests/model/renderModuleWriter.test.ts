@@ -33,6 +33,7 @@ function shader(vertex: readonly string[], fragment: readonly string[]): FXCompi
       outputs: { alpha: "1.0" },
     },
     capabilities: { lightingIntrinsics: [], sceneDepth: false },
+    operations: { draw: 0, vertex: 0, fragment: 0 },
     hash: "h",
   };
 }

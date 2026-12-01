@@ -68,6 +68,8 @@ export type FXExpr =
       readonly code: string;
       readonly deps: readonly FXExpr[];
       readonly pure?: true;
+      /** The scalar operations the code costs, its deps aside (see `operationCount`). */
+      readonly operations: number;
     };
 
 /** Binary operators. Arithmetic returns `T`; comparisons return `float` (0/1). */

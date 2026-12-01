@@ -36,7 +36,6 @@ export const fxReadState = defineNode({
       default: "PARTICLE_AGE",
     },
   },
-  cost: 0,
   reads: (params) => [params["builtin"] as string],
   build: ({ params, target }) => ({ out: target.read(params.builtin) }),
 });
@@ -53,7 +52,6 @@ export const fxDeltaTime = defineNode({
   inputs: {},
   outputs: { out: { type: "float" } },
   params: {},
-  cost: 0,
   reads: ["dt"],
   build: ({ target }) => ({ out: target.read("dt") }),
 });

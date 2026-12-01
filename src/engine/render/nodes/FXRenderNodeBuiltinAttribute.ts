@@ -27,10 +27,6 @@ export class FXRenderNodeBuiltinAttribute extends FXRenderNode {
     return BUILTIN_ATTRIBUTE_META;
   }
 
-  public override estimateCost(): number {
-    return 0;
-  }
-
   public build(ctx: FXRenderContext): void {
     for (const [name, builtin] of Object.entries(FX_READABLE_CORE_BUILTINS)) {
       ctx.setOutput(name, ctx.readTargetInput(builtin.targetInput));

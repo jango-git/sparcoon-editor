@@ -1,5 +1,7 @@
 import type { FXExpr } from "../ir/FXExpr";
+import { FX_FUNCTIONS } from "../ir/FXFunctions.Internal";
 import { childrenOf } from "../ir/visit.Internal";
+import { operationCount } from "./operations.Internal";
 
 /**
  * How often a value changes, as a rank a backend defines (render: constant < frame < view <
@@ -69,33 +71,6 @@ export function classifyRates(
 }
 
 /**
- * A rough ALU count of one expression - what moving it saves: every arithmetic, select and raw
- * node counts one, a call one per component of its result (an `inverse` of a mat4 is no single
- * operation); refs, literals and the pure data movement of swizzles, constructors and column reads
- * count nothing.
- */
-export function operationCount(expression: FXExpr): number {
-  const own = ((): number => {
-    switch (expression.kind) {
-      case "call":
-        return expression.type.components;
-      case "bin":
-      case "un":
-      case "select":
-      case "raw":
-        return 1;
-      case "lit":
-      case "ref":
-      case "swizzle":
-      case "column":
-      case "construct":
-        return 0;
-    }
-  })();
-  return childrenOf(expression).reduce((sum, child) => sum + operationCount(child), own);
-}
-
-/**
  * The locals that cost nothing to define wherever they are read, so a placement defines them there
  * instead of carrying or lifting them: each constant (rate 0), and each free alias (no operation)
  * of at most `maxRate` that reads only such locals. `reads` are each local's local reads.
@@ -113,7 +88,7 @@ export function freeEverywhere(
     if (
       rate === 0 ||
       (rate <= maxRate &&
-        operationCount(local.expr) === 0 &&
+        operationCount(local.expr, FX_FUNCTIONS) === 0 &&
         [...(reads.get(local.name) ?? [])].every((name) => free.has(name)))
     ) {
       free.add(local.name);

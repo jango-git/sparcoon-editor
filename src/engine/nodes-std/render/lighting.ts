@@ -51,6 +51,7 @@ interface FXShadingParts<I extends FXShadedInputs> {
  */
 function shading<I extends FXShadedInputs>(
   intrinsic: FXLightingIntrinsicName,
+  operations: number,
   settings: (inputs: FXResolvedInputs<I>) => readonly FXExpr[] = () => [],
 ): FXShadingParts<I> {
   return {
@@ -63,6 +64,7 @@ function shading<I extends FXShadedInputs>(
         VEC4,
         "glsl",
         `${intrinsic}(${placeholders.join(", ")})`,
+        operations,
         inputs.color,
         inputs.normal ?? target.read("geometryNormal"),
         ...extra,
@@ -80,6 +82,16 @@ function shading<I extends FXShadedInputs>(
   };
 }
 
+/** Lambert's intrinsic: direct lights, shadows and an indirect probe. It loops over the scene's
+ *  lights, so the count is an order of magnitude. */
+const LAMBERT_OPERATIONS = 60;
+
+/** Lambert's light loop with a wrapped term and a scatter pow per light, and the input clamps. */
+const HALF_LIT_OPERATIONS = 68;
+
+/** Indirect light only, no light loop or shadow sampling: a probe and hemisphere evaluation. */
+const AMBIENT_OPERATIONS = 30;
+
 /** Diffuse Lambert shading (direct + indirect + shadows) applied to the input color. */
 export const fxLambertShading = defineNode({
   type: "lambert-shading",
@@ -89,11 +101,7 @@ export const fxLambertShading = defineNode({
   inputs: { ...SHADED_INPUTS, ...EMISSION_INPUT },
   outputs: { color: { type: "vec4" } },
   params: {},
-  // The runtime intrinsic evaluates direct lights + shadows + an indirect probe - a genuinely
-  // heavy black box (a real per-scene-light loop, not statically countable); ~60 is a rough
-  // order-of-magnitude, plus the emission vec4 add (4).
-  cost: 64,
-  ...shading(FX_LIGHTING_INTRINSIC.lambert),
+  ...shading(FX_LIGHTING_INTRINSIC.lambert, LAMBERT_OPERATIONS),
 });
 
 const HALF_LIT_INPUTS = {
@@ -118,13 +126,11 @@ export const fxHalfLitShading = defineNode({
   inputs: HALF_LIT_INPUTS,
   outputs: { color: { type: "vec4" } },
   params: {},
-  // Lambert's light loop with a wrapped term and a scatter pow per light, plus the input clamps.
-  cost: 72,
-  ...shading<typeof HALF_LIT_INPUTS>(FX_LIGHTING_INTRINSIC.halfLit, (inputs) => [
-    inputs.wrap,
-    inputs.scatter,
-    inputs.focus,
-  ]),
+  ...shading<typeof HALF_LIT_INPUTS>(
+    FX_LIGHTING_INTRINSIC.halfLit,
+    HALF_LIT_OPERATIONS,
+    (inputs) => [inputs.wrap, inputs.scatter, inputs.focus],
+  ),
 });
 
 /** Indirect-only diffuse shading (ambient + light probe / SH + hemisphere; no direct lights/shadows). */
@@ -136,10 +142,7 @@ export const fxAmbientShading = defineNode({
   inputs: { ...SHADED_INPUTS, ...EMISSION_INPUT },
   outputs: { color: { type: "vec4" } },
   params: {},
-  // Indirect-only (no direct-light loop or shadow sampling), so cheaper than Lambert's ~60;
-  // still a probe/hemisphere evaluation, plus the emission vec4 add (4).
-  cost: 34,
-  ...shading(FX_LIGHTING_INTRINSIC.ambient),
+  ...shading(FX_LIGHTING_INTRINSIC.ambient, AMBIENT_OPERATIONS),
 });
 
 /** All standard lighting node definitions. */

@@ -121,12 +121,6 @@ export interface FXNodeMeta {
    * name, an opaque texture, a gradient, an asset of the content library).
    */
   readonly customParams?: readonly FXCustomParamMeta[];
-  /**
-   * Complexity estimate (see {@link FXGraphNode.estimateCost}) at default param values and
-   * (for a generic node) a `float` resolved type - a baseline only; the true per-instance
-   * cost can differ once params move or `T` resolves wider.
-   */
-  readonly cost?: number;
 }
 
 /**

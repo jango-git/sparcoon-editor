@@ -58,12 +58,11 @@ export function mountApplicationShell(root: HTMLElement, context: EditorContext)
   );
   transformPanel.collapseOnInteraction(preview.element);
   viewPanel.collapseOnInteraction(preview.element);
-  // Effect cost is whole-scene and structural, unlike fps/particles (pushed every frame by the
-  // render loop via reportStats) - recompute only on a source edit. A mute toggle commits as a
-  // view edit (sourceViewChanged), not structural, so both are listened for.
+  /** What the scene's compile computes, unlike fps and particles, which the render loop pushes
+   *  every frame. A mute toggle is a view edit that hides an object without a compile. */
   const updateCost = (): void => stats.reportCost(selectSceneCost(store));
   updateCost();
-  store.events.sourceStructureChanged.on(updateCost);
+  store.events.derivedChanged.on(updateCost);
   store.events.sourceViewChanged.on(updateCost);
 
   const graphPanel = createGraphPanel(context, graphView);

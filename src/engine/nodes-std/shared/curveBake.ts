@@ -164,11 +164,7 @@ function curveAnchors(curve: FXCurveData): FXCurveAnchor[] {
     .sort((a, b) => a.position - b.position);
 }
 
-/**
- * The knots an editable scalar curve bakes to, adaptively placed (see {@link adaptiveCurveKnots})
- * - shared by {@link evalCurve} and {@link fxRamp}'s cost, so the cost estimate reflects the
- * exact segment count `build` will emit, not a stand-in.
- */
+/** The knots an editable scalar curve bakes to, adaptively placed (see {@link adaptiveCurveKnots}). */
 function bakedCurveKnots(curve: FXCurveData): FXCurveKnot[] {
   const anchors = curveAnchors(curve);
   if (anchors.length === 0) {
@@ -227,13 +223,6 @@ export const fxRamp = defineNode({
   outputs: { out: { type: "float" } },
   params: {
     curve: { kind: "structural", type: "curve", default: DEFAULT_CURVE },
-  },
-  // Each baked segment is a localT clamp (sub+mul+clamp(2) = 4) + a scalar mix (sub+mul+add = 3),
-  // so 7 per segment. Runs the same adaptive placement `build` does, so the segment count is
-  // exact, not a stand-in.
-  cost: ({ params }) => {
-    const knotCount = bakedCurveKnots(params.curve as FXCurveData).length;
-    return Math.max(1, knotCount - 1) * 7;
   },
   build: ({ inputs, params, fn, local }) => ({
     out: local("curveValue", evalCurve(params.curve, inputs["t"], fn)),

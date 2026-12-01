@@ -23,11 +23,6 @@ const VEC2 = FX_VALUE_TYPES.vec2;
  * `1 - friction`. Applies only while the particle (a sphere of `radius`) overlaps the surface
  * (`signedDistance < radius`) *and* closes on it (moving against `unitNormal`), so a separating
  * particle doesn't jitter. `prefix` names the locals, one per node type.
- *
- * Cost: restitution/friction saturate (2) + normalVelocity dot (5) + the normal/tangent
- * split-and-reflect response (velocityNormal(3) + velocityTangent(3) + response(10) = 16) +
- * penetrating/approaching compares (2) + the nested vec3 select gating (6) + the contact mask's
- * nested scalar selects (2) = 33.
  */
 function bounce(
   prefix: string,
@@ -59,9 +54,6 @@ function bounce(
   };
 }
 
-/** Bounce cost (see {@link bounce}) a collider's own contact cost is added to. */
-const BOUNCE_COST = 33;
-
 /** The outputs every collider shares (see {@link bounce}). */
 const COLLIDER_OUTPUTS = { velocity: { type: "vec3" }, contact: { type: "float" } } as const;
 
@@ -88,9 +80,6 @@ export const fxPlaneCollision = defineNode({
   },
   outputs: COLLIDER_OUTPUTS,
   params: {},
-  // Flat: normal normalize (length(7)+guard(2)+divide(6)=15) + signed distance (sub+dot=8) = 23,
-  // plus the bounce.
-  cost: 23 + BOUNCE_COST,
   reads: ["PARTICLE_POSITION"],
   build: ({ inputs, local, fn }) => {
     // A zero-length normal stays zero, so the signed-distance and projection math below stays
@@ -127,8 +116,6 @@ export const fxFieldCollision = defineNode({
   },
   outputs: COLLIDER_OUTPUTS,
   params: {},
-  // Normal normalize (length(7)+guard(2)+divide(6)=15), plus the bounce.
-  cost: 15 + BOUNCE_COST,
   build: ({ inputs, local, fn }) => {
     const unitNormal = unitOrZero(inputs["normal"], "fc_n", local, fn);
     return bounce("fc", inputs, { unitNormal, signedDistance: inputs["distance"] }, local, fn);
@@ -159,9 +146,6 @@ export const fxSphereCollision = defineNode({
   },
   outputs: COLLIDER_OUTPUTS,
   params: {},
-  // Flat: offset sub (3) + distance length (7) + zero-distance guard/select (2) + normal divide
-  // (6) + fallback-normal select (6) + signed distance sub (1) = 25, plus the bounce.
-  cost: 25 + BOUNCE_COST,
   reads: ["PARTICLE_POSITION"],
   build: ({ inputs, local, fn }) => {
     // Offset from the sphere center to the particle, and its length; guard a particle sitting
@@ -208,10 +192,6 @@ export const fxBoxCollision = defineNode({
   },
   outputs: COLLIDER_OUTPUTS,
   params: {},
-  // Flat: local offset sub (3) + per-axis clamp to the box (3) + surface offset sub (3) + distance
-  // length (7) + zero-distance guard/select (2) + normal divide (6) + fallback-normal select (6) =
-  // 30, plus the bounce.
-  cost: 30 + BOUNCE_COST,
   reads: ["PARTICLE_POSITION"],
   build: ({ inputs, local, fn }) => {
     // Closest point on the box surface to `position` (the center-relative offset clamped into
@@ -274,14 +254,6 @@ export const fxConeCollision = defineNode({
   },
   outputs: COLLIDER_OUTPUTS,
   params: {},
-  // Flat: the cone's frame - dimension clamps (3) + axis normalize with a +Y fallback (15+6=21)
-  // + axial split (offset(3)+dot(5)+radial sub/mul(6)+length(7)+guard(2)+divide(6)=29) + the
-  // on-axis radial fallback (abs+compare(2)+select(5)+dot(5)+sub/mul(6)+normalize(15)+select(6)=
-  // 39) = 92; the 2D contact - caps (clamp+sub+length = 8 each, 16) + side (edge/lengthSq/guard
-  // (6)+projection(7)+point(4)+distance(7)=24) + closest of three (8) + inside test (cross(3)+
-  // compares(3)+products(2)=8) + sign and signed distance (2) + normal with fallback (9) + back
-  // to 3D (9) = 76; 92 + 76 = 168, plus the bounce.
-  cost: 168 + BOUNCE_COST,
   reads: ["PARTICLE_POSITION"],
   build: ({ inputs, local, fn }) => {
     // A wired-in negative dimension would turn the trapezoid inside out; clamp them all to 0.

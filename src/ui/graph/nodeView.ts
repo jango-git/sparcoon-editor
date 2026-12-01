@@ -77,6 +77,10 @@ const ATTRIBUTE_NODE_HIDDEN_PARAMS: ReadonlySet<string> = new Set([
 /** Shared empty set for the default (no connected inputs) case, to avoid per-view allocation. */
 const NO_CONNECTED_INPUTS: ReadonlySet<string> = new Set();
 
+/** The header cost badge while it has no number: a graph that has not compiled, a node that does
+ *  not build on its own. */
+const NO_COST = "-";
+
 /** The header cost badge's display text - whole numbers, matching the Stats panel's formatting. */
 function formatCost(cost: number): string {
   return Math.round(cost).toLocaleString("en-US");
@@ -110,15 +114,10 @@ export interface NodeViewOptions {
   readonly onSetAttributeType?: ((name: string, type: AttributeTypeName) => void) | undefined;
   readonly onRenameAttribute?: ((oldName: string, newName: string) => boolean) | undefined;
   /**
-   * Live cost at construction time (see `update`'s `cost` parameter for how it stays current).
-   * `undefined` when the node has no engine-computed cost (a sink) - the badge is then omitted.
+   * The header cost badge: a node's own operations (`"node"`), what its graph compiled to under a
+   * sink (`"sink"`), or none. Its number comes with {@link NodeView.setCost}.
    */
-  readonly cost?: number | undefined;
-  /**
-   * Total cost of the sink's own graph, shown in the same badge in place of `cost`. `undefined` for
-   * non-sink nodes.
-   */
-  readonly sinkCost?: number | undefined;
+  readonly costBadge?: "node" | "sink" | undefined;
   /** Forwarded to every color-flagged field's picker/ramp (see NodeWidgets' matching param). */
   readonly paletteAccess?: PaletteAccess | undefined;
   /**
@@ -136,8 +135,7 @@ export class NodeView {
   private readonly socketDots = new Map<string, HTMLElement>();
   /** Builds, syncs and disposes the card's value controls (params + editable input sockets). */
   private readonly widgets: NodeWidgets;
-  /** The header cost badge's value box, present when the node has a real engine cost or (for a
-   *  sink) its own graph's reachable-cost total. */
+  /** The header cost badge's value box, present when the node has a {@link NodeViewOptions.costBadge}. */
   private readonly costValue: HTMLElement | undefined;
   /** The node's stable type - the i18n lookup key for its label/description/socket/param text
    *  (see `i18n/nodeText.ts`), never displayed itself. */
@@ -155,8 +153,7 @@ export class NodeView {
       onRemoveAttribute,
       onSetAttributeType,
       onRenameAttribute,
-      cost,
-      sinkCost,
+      costBadge,
       paletteAccess,
       scale,
       assetOptions = {},
@@ -195,23 +192,13 @@ export class NodeView {
     const titleChildren: HTMLElement[] = [
       createElement("span", { className: "node__title-text", textContent: label }),
     ];
-    // The node's live complexity/cost (domain/graphStats.ts), a small value box left of the help
-    // icon - mirrors the Stats panel's value boxes. Omitted (not a "0") when the node has no
-    // engine-computed cost at all (a sink), which `metadata.cost` being absent signals - a sink
-    // gets the same badge instead from `sinkCost`, its own graph's reachable-cost total.
-    if (metadata?.cost !== undefined) {
-      this.costValue = createElement("span", {
-        className: "node__cost",
-        textContent: formatCost(cost ?? metadata.cost),
-      });
-      attachTooltip(this.costValue, t("stats.cost"), t("stats.costTip"));
-      titleChildren.push(this.costValue);
-    } else if (sinkCost !== undefined) {
-      this.costValue = createElement("span", {
-        className: "node__cost",
-        textContent: formatCost(sinkCost),
-      });
-      attachTooltip(this.costValue, t("stats.graphCost"), t("stats.graphCostTip"));
+    if (costBadge !== undefined) {
+      this.costValue = createElement("span", { className: "node__cost", textContent: NO_COST });
+      if (costBadge === "node") {
+        attachTooltip(this.costValue, t("stats.cost"), t("stats.costTip"));
+      } else {
+        attachTooltip(this.costValue, t("stats.graphCost"), t("stats.graphCostTip"));
+      }
       titleChildren.push(this.costValue);
     }
     // tooltip. Skipped when the node has no description.
@@ -377,19 +364,18 @@ export class NodeView {
   }
 
   /**
-   * Re-syncs the card from the model. `cost` and `sinkCost` are `undefined` when the node has no
-   * badge.
+   * Re-syncs the card from the model.
    */
-  public update(node: GraphNode, selected: boolean, cost?: number, sinkCost?: number): void {
+  public update(node: GraphNode, selected: boolean): void {
     this.setPosition(node.position.x, node.position.y);
     this.element.classList.toggle("node--selected", selected);
     this.widgets.sync(node);
+  }
+
+  /** Shows `cost` in the header badge, or a dash while there is none to show. */
+  public setCost(cost: number | undefined): void {
     if (this.costValue !== undefined) {
-      if (cost !== undefined) {
-        this.costValue.textContent = formatCost(cost);
-      } else if (sinkCost !== undefined) {
-        this.costValue.textContent = formatCost(sinkCost);
-      }
+      this.costValue.textContent = cost === undefined ? NO_COST : formatCost(cost);
     }
   }
 

@@ -81,13 +81,21 @@ const MIN_QUALITY_STEPS: Readonly<
     { readonly title: TKey; readonly description: TKey; readonly next: FXQualityLevel }
   >
 > = {
-  low: { title: "timeline.minQualityAll", description: "timeline.minQualityAllTip", next: "medium" },
+  low: {
+    title: "timeline.minQualityAll",
+    description: "timeline.minQualityAllTip",
+    next: "medium",
+  },
   medium: {
     title: "timeline.minQualityMedium",
     description: "timeline.minQualityMediumTip",
     next: "high",
   },
-  high: { title: "timeline.minQualityHigh", description: "timeline.minQualityHighTip", next: "low" },
+  high: {
+    title: "timeline.minQualityHigh",
+    description: "timeline.minQualityHighTip",
+    next: "low",
+  },
 };
 
 /**

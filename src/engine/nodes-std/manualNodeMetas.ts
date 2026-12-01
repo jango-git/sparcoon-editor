@@ -38,7 +38,6 @@ export const BUILTIN_ATTRIBUTE_META: FXNodeMeta = {
   outputs: BUILTIN_ATTRIBUTE_OUTPUTS,
   params: {},
   reads: BUILTIN_ATTRIBUTE_READS,
-  cost: 0,
 };
 
 /** Behavior half of `builtin-attribute` (behavior/CPU side). */
@@ -51,7 +50,6 @@ export const BEHAVIOR_BUILTIN_ATTRIBUTE_META: FXNodeMeta = {
   outputs: BUILTIN_ATTRIBUTE_OUTPUTS,
   params: {},
   reads: BUILTIN_ATTRIBUTE_READS,
-  cost: 0,
 };
 
 /** Reader half of the user-attribute channel (render/GPU side); its read set is name-dependent. */
@@ -75,7 +73,6 @@ export const CUSTOM_ATTRIBUTE_META: FXNodeMeta = {
   reads: "dynamic",
   generic: { constraint: ATTRIBUTE_TYPES },
   customParams: [{ key: "name", kind: "attribute-name", required: true }],
-  cost: 0,
 };
 
 /** Reader half of the user-attribute channel (behavior/CPU side); its read set is name-dependent. */
@@ -100,7 +97,6 @@ export const BEHAVIOR_CUSTOM_ATTRIBUTE_META: FXNodeMeta = {
   reads: "dynamic",
   generic: { constraint: ATTRIBUTE_TYPES },
   customParams: [{ key: "name", kind: "attribute-name", required: true }],
-  cost: 0,
 };
 
 /**
@@ -138,7 +134,6 @@ export const CUSTOM_ATTRIBUTE_SPLIT_META: FXNodeMeta = {
   // outputs.
   generic: { constraint: ATTRIBUTE_TYPES },
   customParams: [{ key: "name", kind: "attribute-name", required: true }],
-  cost: 0,
 };
 
 /** Behavior half of `custom-attribute-split` (behavior/CPU side); its read set is
@@ -171,7 +166,6 @@ export const BEHAVIOR_CUSTOM_ATTRIBUTE_SPLIT_META: FXNodeMeta = {
   // `resolveNodeMeta` into the family-lookup branch that reshapes the outputs for display.
   generic: { constraint: ATTRIBUTE_TYPES },
   customParams: [{ key: "name", kind: "attribute-name", required: true }],
-  cost: 0,
 };
 
 /** Writer half of the user-attribute channel; writes its input, reads nothing. */
@@ -199,7 +193,6 @@ export const STORE_ATTRIBUTE_META: FXNodeMeta = {
   reads: [],
   generic: { constraint: ATTRIBUTE_TYPES },
   customParams: [{ key: "name", kind: "attribute-name", required: true }],
-  cost: 0,
 };
 
 /**
@@ -234,7 +227,6 @@ export const INHERITED_ATTRIBUTE_META: FXNodeMeta = {
   reads: "dynamic",
   generic: { constraint: ATTRIBUTE_TYPES },
   customParams: [{ key: "name", kind: "inherit-source", required: true }],
-  cost: 0,
 };
 
 /**
@@ -269,7 +261,6 @@ export const TIMELINE_VALUE_RENDER_META: FXNodeMeta = {
   reads: [],
   generic: { constraint: NUMERIC_VALUE_TYPES },
   customParams: [{ key: "name", kind: "param-name", required: true }],
-  cost: 0,
 };
 
 /** Behavior half of Timeline Value: the same named parameter as a live kernel binding. */
@@ -292,7 +283,6 @@ export const TIMELINE_VALUE_BEHAVIOR_META: FXNodeMeta = {
   reads: [],
   generic: { constraint: NUMERIC_VALUE_TYPES },
   customParams: [{ key: "name", kind: "param-name", required: true }],
-  cost: 0,
 };
 
 /** How a `texture` node treats UVs outside [0, 1] (see `FXRenderNodeTexture`). */
@@ -319,9 +309,6 @@ export const TEXTURE_META: FXNodeMeta = {
   reads: ["p_uv"],
   // Optional: with no texture picked the node samples nothing (transparent), so it stays valid.
   customParams: [{ key: "name", kind: "param-name", required: false }],
-  // A hardware texture fetch (pricier than a plain ALU op) - the baseline assumes a texture is
-  // actually picked; a specific instance with none set is cheaper (see the node's `estimateCost`).
-  cost: 8,
 };
 
 /**

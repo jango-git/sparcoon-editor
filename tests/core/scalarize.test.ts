@@ -152,11 +152,11 @@ describe("select, mod, raw", () => {
   });
 
   it("scalar raw(js) substitutes deps", () => {
-    expect(jsComponents(raw(FX_VALUE_TYPES.float, "js", "$0 * 2", f("a")))).toEqual(["a * 2"]);
+    expect(jsComponents(raw(FX_VALUE_TYPES.float, "js", "$0 * 2", 1, f("a")))).toEqual(["a * 2"]);
   });
 
   it("vector raw cannot be scalarized", () => {
-    expect(() => scalarize(raw(FX_VALUE_TYPES.vec3, "js", "x"))).toThrow(/cannot be scalarized/);
+    expect(() => scalarize(raw(FX_VALUE_TYPES.vec3, "js", "x", 1))).toThrow(/cannot be scalarized/);
   });
 });
 
@@ -171,7 +171,7 @@ describe("printJS guards", () => {
   });
 
   it("rejects raw glsl", () => {
-    expect(() => printJS(raw(FX_VALUE_TYPES.float, "glsl", "x"), FX_FUNCTIONS)).toThrow(
+    expect(() => printJS(raw(FX_VALUE_TYPES.float, "glsl", "x", 1), FX_FUNCTIONS)).toThrow(
       /not printable as JS/,
     );
   });

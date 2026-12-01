@@ -2,7 +2,7 @@ import type { FXCompilerContext } from "./compiler/FXCompilerContext";
 import type { FXAssetRead } from "./nodes/FXAssetKind";
 import type { FXAttributeRequest } from "./socket/FXAttribute";
 import type { FXSocketDescriptor } from "./socket/FXSocket";
-import type { FXGLSLTypeName, FXValueType } from "./socket/FXValueType";
+import type { FXGLSLTypeName } from "./socket/FXValueType";
 
 /**
  * Backend-agnostic base node: typed sockets + {@link build}, called in topo order. Knows
@@ -93,12 +93,6 @@ export abstract class FXGraphNode<TContext extends FXCompilerContext = FXCompile
    * node, e.g. `constant`). `undefined` if `T` is always inferable from an input instead.
    */
   public resolveGenericHint?(): FXGLSLTypeName | undefined;
-
-  /**
-   * Complexity estimate in "one scalar float ALU op" units (`split`/`combine` cost 0); scales
-   * with `resolvedT` component width (a `vecN` op costs N times a `float` one). `undefined` = 0.
-   */
-  public estimateCost?(resolvedT?: FXValueType): number;
 
   /** Optional one-time setup before the first compile. */
   public prepare?(): void;

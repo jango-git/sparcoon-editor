@@ -1,6 +1,7 @@
 import type { FXSimulationSpace } from "sparcoon";
 
 import type { FXCompiledDrawStage } from "../../core/codegen/drawStage.Internal";
+import type { FXRenderOperations } from "../../core/codegen/operations.Internal";
 import type { FXRenderCapabilities } from "../../core/compiler/collectRenderCapabilities";
 import type { FXGLSLHelperName } from "../../core/ir/FXHelpers.Internal";
 import type { FXValueType } from "../../core/socket/FXValueType";
@@ -77,6 +78,8 @@ export interface FXCompiledShader {
   readonly capabilities: FXRenderCapabilities;
   /** What the graph computes once per tick on the CPU (its artifact's `compute`), when anything. */
   readonly draw?: FXCompiledDrawStage;
+  /** What the color program computes on the CPU, per vertex and per fragment. */
+  readonly operations: FXRenderOperations;
   /** Deterministic structural hash, suitable as a program cache key. */
   readonly hash: string;
   /** The space every value of the graph is in (the target's). */

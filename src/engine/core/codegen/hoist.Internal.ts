@@ -1,7 +1,9 @@
+import { FX_FUNCTIONS } from "../ir/FXFunctions.Internal";
 import { refNames } from "../ir/visit.Internal";
 import { liveLocals } from "./liveness.Internal";
+import { operationCount } from "./operations.Internal";
 import type { FXRate, FXRatedLocal } from "./rates.Internal";
-import { freeEverywhere, operationCount } from "./rates.Internal";
+import { freeEverywhere } from "./rates.Internal";
 
 /**
  * A two-stage SSA plan: `early` locals run first (once per vertex), `late` ones after (once per
@@ -137,7 +139,10 @@ export function hoistToEarlyStage<L extends FXRatedLocal>(
   while (moved.size > 0 && !fitsNow()) {
     const cheapest = tops().reduce<L | undefined>(
       (best, local) =>
-        best === undefined || operationCount(local.expr) < operationCount(best.expr) ? local : best,
+        best === undefined ||
+        operationCount(local.expr, FX_FUNCTIONS) < operationCount(best.expr, FX_FUNCTIONS)
+          ? local
+          : best,
       undefined,
     );
     if (cheapest === undefined) {
@@ -200,5 +205,5 @@ function withEverywhere(
 }
 
 function isFree(local: FXRatedLocal): boolean {
-  return operationCount(local.expr) === 0;
+  return operationCount(local.expr, FX_FUNCTIONS) === 0;
 }

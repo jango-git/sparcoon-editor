@@ -2,13 +2,11 @@
 
 import type { LibraryAssetNames } from "../domain/assetChecks";
 import type { EditorGraph } from "../domain/graphModel";
-import { computeGraphStats } from "../domain/graphStats";
-import { GraphKind, metaFor } from "../domain/nodePalette";
+import { metaFor } from "../domain/nodePalette";
 import {
   artifactMeshNames,
   coerceGeometrySource,
   RENDER_SINK_TYPE,
-  renderGraphVariants,
   toArtifactGeometrySource,
 } from "../domain/sinkMeta";
 import { assetParamsOf, type FXAssetKind, mapAssetKinds } from "../engine/core/nodes/FXAssetKind";
@@ -37,6 +35,7 @@ import {
   type StripSlot,
   stripSlot,
 } from "./graphSlots";
+import { objectOperationsTotal, type SinkOperations } from "./objectOperations";
 import type { Store } from "./store";
 
 export function selectVfx(store: Store): VfxDoc {
@@ -165,33 +164,28 @@ export function selectEmitters(store: Store): readonly EmitterDoc[] {
   return store.getSource().scene.emitters;
 }
 
-/** Total complexity cost across every graph of every visible entity in the scene - the whole
- * effect as it actually renders. A muted (hidden) emitter/mesh contributes nothing, mirroring
- * `applySceneTransforms`'s `hidden !== true` visibility check. */
+/** The scalar operations every visible emitter and mesh compiled to, summed: the whole effect as
+ *  it renders. A muted one counts nothing, as `applySceneTransforms`'s `hidden !== true` shows it. */
 export function selectSceneCost(store: Store): number {
   const scene = store.getSource().scene;
-  let total = 0;
-  for (const emitter of scene.emitters) {
-    if (emitter.hidden === true) {
-      continue;
-    }
-    total += computeGraphStats(
-      GraphKind.Render,
-      emitter.renderGraph,
-      renderGraphVariants(emitter.renderGraph),
-    ).cost;
-    total += computeGraphStats(GraphKind.Behavior, emitter.behaviorGraph).cost;
-    for (const { graph } of stripGraphs(emitter)) {
-      total += computeGraphStats(GraphKind.Render, graph).cost;
-    }
-  }
-  for (const mesh of scene.meshes) {
-    if (mesh.hidden === true) {
-      continue;
-    }
-    total += computeGraphStats(GraphKind.Render, mesh.renderGraph).cost;
-  }
-  return total;
+  const operations = store.getState().derived.operations;
+  return [...scene.emitters, ...scene.meshes]
+    .filter((entity) => entity.hidden !== true)
+    .reduce((sum, entity) => sum + objectOperationsTotal(operations?.get(entity.id)), 0);
+}
+
+/** The scalar operations the object with `id` compiled to, summed over its graphs. */
+export function selectObjectCost(store: Store, id: string): number {
+  return objectOperationsTotal(store.getState().derived.operations?.get(id));
+}
+
+/** What graph `name` of the object with `id` compiled to, by its sinks. */
+export function selectSinkOperations(
+  store: Store,
+  id: string,
+  name: GraphName,
+): SinkOperations | undefined {
+  return store.getState().derived.operations?.get(id)?.[name];
 }
 
 /**

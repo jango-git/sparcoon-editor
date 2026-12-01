@@ -23,10 +23,6 @@ export class FXDescriptorAssets {
     }
   }
 
-  public names(): Record<string, string> {
-    return Object.fromEntries(this.picks);
-  }
-
   /** The picks as cache-key parts, tagged apart from params and inputs. */
   public cacheKeyParts(): (readonly [string, string, unknown])[] {
     return [...this.picks].map(([key, name]) => ["a", key, name] as const);

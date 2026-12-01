@@ -15,6 +15,7 @@ import {
 } from "sparcoon";
 import { floatGLSLType } from "sparcoon/editor";
 
+import type { FXKernelOperations } from "../core/codegen/operations.Internal";
 import { type FXGLSLHelperName, glslHelperSource } from "../core/ir/FXHelpers.Internal";
 import type { FXValueType } from "../core/socket/FXValueType";
 import type {
@@ -87,6 +88,8 @@ export interface FXFusedProgramStandard extends FXKernelResourceFields {
   readonly draw?: FXCompiledKernelDrawStage;
   /** Whether a phase reads the scene depth; absent when neither does. */
   readonly sceneDepth?: true;
+  /** What each phase computes once a pass and once a particle. */
+  readonly operations: { readonly spawn: FXKernelOperations; readonly update: FXKernelOperations };
 }
 
 export type FXKernelSourceLine = string | { readonly helper: FXGLSLHelperName };
@@ -299,6 +302,7 @@ ${[...update.body.map((line) => `    ${line}`), ...updateAssignments].join("\n")
     ...kernelResourceFields(compiled),
     ...(draw === undefined ? {} : { draw }),
     ...(spawn.sceneDepth === true || update.sceneDepth === true ? { sceneDepth: true } : {}),
+    operations: { spawn: spawn.operations, update: update.operations },
   };
 }
 
@@ -321,6 +325,7 @@ function fuseDrawStages(
         "}",
       ]),
       helpers: [...new Set(present.flatMap(({ stage }) => stage.helpers))],
+      operations: present.reduce((sum, { stage }) => sum + stage.operations, 0),
     },
     uniforms: Object.assign({}, ...present.map(({ uniforms }) => uniforms)) as Record<
       string,

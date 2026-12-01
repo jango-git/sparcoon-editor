@@ -13,6 +13,7 @@ import {
 import type { FXCompiledDrawStage, FXTypedLocal } from "../core/codegen/drawStage.Internal";
 import { liftDrawStage } from "../core/codegen/drawStage.Internal";
 import { withoutDeadLocals } from "../core/codegen/liveness.Internal";
+import { type FXKernelOperations, localsOperationCount } from "../core/codegen/operations.Internal";
 import { printGLSLStandard } from "../core/codegen/printGLSLStandard.Internal";
 import { classifyRates } from "../core/codegen/rates.Internal";
 import { FXGLSLNames } from "../core/codegen/uniqueName.Internal";
@@ -153,6 +154,8 @@ export interface FXCompiledPhaseStandard extends FXKernelResourceFields {
   readonly draw?: FXCompiledKernelDrawStage;
   /** Whether it reads the scene depth (a node {@link FXGraphNode.readsSceneDepth}); absent when not. */
   readonly sceneDepth?: true;
+  /** What the phase computes once a pass (its draw stage) and once a particle. */
+  readonly operations: FXKernelOperations;
 }
 
 /** A phase's draw stage: `compute`'s body, and the draw uniforms it fills, by type. */
@@ -332,6 +335,10 @@ class FXKernelStateStandard {
         ? {}
         : { draw: { stage: lifted.stage, uniforms: drawUniforms } }),
       ...(this.readsSceneDepth ? { sceneDepth: true } : {}),
+      operations: {
+        pass: lifted.stage?.operations ?? 0,
+        particle: localsOperationCount(locals, FX_FUNCTIONS),
+      },
     };
   }
 

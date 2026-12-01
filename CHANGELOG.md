@@ -53,6 +53,17 @@ an exported effect needs from the game are in the
   Point keep their values. An exported effect changes once re-exported.
 - The timeline's name column widens to the longest name with its row's buttons, from 200 to 480
   pixels. A width dragged by hand holds until the divider is double-clicked.
+- A graph's sinks, Object cost and Total cost count what the graphs compile to, so work the nodes
+  share is counted once, and a sink shows a dash until its graph compiles. A node's own number
+  counts the operations of its code, a vector operation per component and a transcendental function
+  as four adds.
+- A value that is the same for a whole frame and is computed from vectors or with a transcendental
+  function is computed once on the CPU instead of for every particle or vertex. In the bundled
+  presets these are the aim of Shield's bolts and the crack's heading in Lightning Crack, which
+  follows the object's velocity. An exported effect changes once re-exported.
+- A value that several nodes compute alike, such as two Gravity nodes with the same settings, is
+  computed once in a CPU simulation and in what an effect computes on the CPU each frame. An
+  exported effect changes once re-exported.
 
 ### Fixed
 

@@ -21,8 +21,6 @@ export const fxIntegrateMotion = defineNode({
   },
   outputs: { position: { type: "vec3" } },
   params: {},
-  // vec3 * float (3 multiplies) + vec3 add (3).
-  cost: 6,
   reads: ["PARTICLE_POSITION"],
   build: ({ inputs, target, fn }) => ({
     position: fn.add(target.read("PARTICLE_POSITION"), fn.mul(inputs["velocity"], inputs["dt"])),
@@ -44,8 +42,6 @@ export const fxIntegrate = defineNode({
   },
   outputs: { value: { type: "float" } },
   params: {},
-  // A multiply + an add.
-  cost: 2,
   build: ({ inputs, fn }) => ({
     value: fn.add(inputs["value"], fn.mul(inputs["rate"], inputs["dt"])),
   }),

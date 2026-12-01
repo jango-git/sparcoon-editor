@@ -70,10 +70,6 @@ export class FXBehaviorNodeInheritedAttribute extends FXBehaviorNode {
     return this.valueType.id;
   }
 
-  public override estimateCost(): number {
-    return 0;
-  }
-
   /** `source`/`name`/`type` are structural; `value` (the default) applies in place. */
   public override applyParams(params: Readonly<Record<string, unknown>>): void {
     checkStructuralParam(params, "source", this.source.kind, ["attribute", "builtin"]);

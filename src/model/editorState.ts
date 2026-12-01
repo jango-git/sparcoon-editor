@@ -26,6 +26,7 @@ import { ensureSinks } from "../domain/sinks";
 import type { FXCompilerError } from "../engine/core/compiler/FXCompilerError";
 import type { FXGraphSnapshotData } from "../engine/core/live/FXSnapshotData";
 import { authoredGraphs } from "./graphSlots";
+import type { ObjectOperations } from "./objectOperations";
 import {
   IDENTITY_TRANSFORM,
   type Transform,
@@ -539,6 +540,9 @@ export interface DerivedState {
   /** The active emitter's ribbon graph, as {@link trailSnapshot} for its trail. */
   ribbonSnapshot?: FXGraphSnapshotData | undefined;
   ribbonStatus?: LiveApplyStatus | undefined;
+  /** What every emitter's and mesh's compiled graphs compute, by its id: each graph's last
+   *  successful compile, so an invalid edit keeps the numbers it had. */
+  operations?: ReadonlyMap<string, ObjectOperations> | undefined;
 }
 
 /** The whole editor state. */

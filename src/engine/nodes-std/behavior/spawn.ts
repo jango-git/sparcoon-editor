@@ -74,8 +74,6 @@ export const fxLifetime = defineNode({
   },
   outputs: { value: { type: "float" } },
   params: {},
-  // A random draw (~2) + a scalar mix (~3).
-  cost: 5,
   build: ({ inputs, fn }) => ({
     value: fn.call("mix", inputs["min"], inputs["max"], rand(fn)),
   }),
@@ -94,11 +92,6 @@ export const fxSpawnBox = defineNode({
   },
   outputs: { position: { type: "vec3" } },
   params: { surfaceOnly: SURFACE_PARAM },
-  // Volume: 3 independent per-axis draws (~5 each). Surface: face-area weighting (areaX+areaY+
-  // total=6) + branchless face selectors (faceSelector(2)+selectX(3)+selectZ(5)+selectY(2)=12) +
-  // signHalf/offsetA/offsetB draws (11) + the x/y/z component blends (16) + the final center
-  // add (3) = 48.
-  cost: ({ params }) => (params.surfaceOnly === true ? 48 : 15),
   build: ({ inputs, params, local, fn }) => {
     const size = inputs["size"];
     const center = inputs["center"];
@@ -165,9 +158,6 @@ export const fxSpawnSphere = defineNode({
   },
   outputs: { position: { type: "vec3" } },
   params: { surfaceOnly: SURFACE_PARAM },
-  // theta(3)+height(4)+ringRadius(5)=12, plus the final vec3 assembly (cos/sin transcendentals
-  // included: 7+7+2=16) = 28. Volume mode adds an independent rand+cbrt+scale draw (5).
-  cost: ({ params }) => 28 + (params.surfaceOnly === true ? 0 : 5),
   build: ({ inputs, params, local, fn }) => {
     // Uniform direction on the sphere: azimuth theta, height, ring radius ringRadius.
     const theta = local("theta", fn.mul(rand(fn), fn.lit(TWO_PI)));
@@ -212,10 +202,6 @@ export const fxSpawnCylinder = defineNode({
   },
   outputs: { position: { type: "vec3" } },
   params: { axis: AXIS_PARAM, surfaceOnly: SURFACE_PARAM },
-  // theta(3) + inPlaneA/inPlaneB (cos/sin transcendentals, 5 each = 10) + axisOffset(4) + orient
-  // (0, a data reshuffle) + the final center add(3) = 20. Volume mode adds an independent
-  // rand+sqrt+scale draw for sampledRadius (5).
-  cost: ({ params }) => 20 + (params.surfaceOnly === true ? 0 : 5),
   build: ({ inputs, params, local, fn }) => {
     const theta = local("cyl_theta", fn.mul(rand(fn), fn.lit(TWO_PI)));
     // Volume: sampledRadius = radius*sqrt(random) keeps the disc uniform. Surface: sampledRadius
@@ -250,10 +236,6 @@ export const fxSpawnCone = defineNode({
   },
   outputs: { position: { type: "vec3" } },
   params: { axis: AXIS_PARAM, surfaceOnly: SURFACE_PARAM },
-  // theta(3) + oneMinusRandom(3) + heightFraction(3) + edgeRadius(2) + inPlaneA/inPlaneB (cos/sin
-  // transcendentals, 5 each = 10) + axisOffset(1) + the final center add(3) = 25. Volume mode
-  // adds an independent rand+sqrt+scale draw for sampledRadius (5).
-  cost: ({ params }) => 25 + (params.surfaceOnly === true ? 0 : 5),
   build: ({ inputs, params, local, fn }) => {
     const theta = local("cone_theta", fn.mul(rand(fn), fn.lit(TWO_PI)));
     // heightFraction in [0, 1] from base to apex, CDF-inverted for uniform density: lateral
@@ -296,10 +278,6 @@ export const fxSpawnTorus = defineNode({
   },
   outputs: { position: { type: "vec3" } },
   params: { axis: AXIS_PARAM, surfaceOnly: SURFACE_PARAM },
-  // theta(3)+phi(3) + ringRadius(cos+add+mul=6) + inPlaneA/inPlaneB/axisOffset (cos/sin
-  // transcendentals, 5 each = 15) + the final center add(3) = 30. Volume mode adds an
-  // independent rand+sqrt+scale draw for the tube radius (5).
-  cost: ({ params }) => 30 + (params.surfaceOnly === true ? 0 : 5),
   build: ({ inputs, params, local, fn }) => {
     const theta = local("tor_theta", fn.mul(rand(fn), fn.lit(TWO_PI))); // around the main ring
     const phi = local("tor_phi", fn.mul(rand(fn), fn.lit(TWO_PI))); // around the tube
@@ -338,9 +316,6 @@ export const fxSpawnDisc = defineNode({
   },
   outputs: { position: { type: "vec3" } },
   params: { axis: AXIS_PARAM },
-  // theta(3) + inner^2/outer^2 (2) + the mix+sqrt radius draw (7) + inPlaneA/inPlaneB (cos/sin
-  // transcendentals, 5 each = 10) + the final center add(3) = 25.
-  cost: 25,
   build: ({ inputs, params, local, fn }) => {
     const theta = local("disc_theta", fn.mul(rand(fn), fn.lit(TWO_PI)));
     // Uniform area over the annulus: sampledRadius = sqrt(mix(inner^2, outer^2, random)).
@@ -371,8 +346,6 @@ export const fxInitialVelocity = defineNode({
   },
   outputs: { velocity: { type: "vec3" } },
   params: {},
-  // A random draw (~2) + a scalar mix (~3) + vec3 * scalar (3).
-  cost: 8,
   build: ({ inputs, local, fn }) => {
     const speed = local("speed", sampleRange(inputs["speed"], rand(fn), fn));
     return { velocity: fn.mul(inputs["direction"], speed) };
@@ -393,8 +366,6 @@ export const fxRandom = defineNode({
   inputs: RANDOM_RANGE.inputs,
   outputs: { out: { type: "T" } },
   params: RANDOM_RANGE.params,
-  // Per component: a random draw (~2) + a mix (~3).
-  cost: ({ resolvedT }) => 5 * resolvedT.components,
   build: ({ inputs, resolvedT, fn }) => {
     const unit =
       resolvedT.components === 1

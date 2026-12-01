@@ -30,6 +30,7 @@ import type { FXRenderNode } from "../engine/render/FXRenderNode";
 import { FXRenderLiveBackend } from "../engine/render/live/FXRenderLiveBackend";
 import { buildStripTarget } from "../engine/render/target/FXParticleRenderTarget";
 import type { StripName } from "../model/graphSlots";
+import { type SinkOperations, surfaceOperations } from "../model/objectOperations";
 import { everyTierShaders } from "./everyTierShaders";
 
 /** A strip assembled for one apply: the runtime options and the sink config they came from. */
@@ -84,6 +85,11 @@ export class EmitterStrip<K extends StripName = StripName> {
 
   public get compiled(): boolean {
     return this.shader !== undefined;
+  }
+
+  /** What the strip's graph last compiled to computes, under its surface sink. */
+  public get operations(): SinkOperations | undefined {
+    return this.shader === undefined ? undefined : surfaceOperations(this.shader.operations);
   }
 
   public apply(snapshot: FXGraphSnapshotData): FXLiveResult<FXRenderNode> {

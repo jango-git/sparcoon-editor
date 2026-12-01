@@ -40,7 +40,7 @@ export function voronoiGLSLName(variant: FXVoronoiVariant): string {
 }
 
 /** Approximate op counts of one call, by quality and coordinate width (standard tier). */
-export const FX_VORONOI_CALL_COST: Readonly<
+export const FX_VORONOI_CALL_OPERATIONS: Readonly<
   Record<FXVoronoiQuality, Readonly<Record<number, number>>>
 > = {
   fast: { 2: 132, 3: 314 },

@@ -67,10 +67,6 @@ export class FXRenderNodeCustomAttributeSplit extends FXRenderNode {
     return CUSTOM_ATTRIBUTE_SPLIT_META;
   }
 
-  public override estimateCost(): number {
-    return 0;
-  }
-
   public override applyParams(params: Readonly<Record<string, unknown>>): void {
     checkAttributeStructuralParams(params, this.sourceName, this.valueType);
     const stage = params["stage"];

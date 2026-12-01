@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import type { FXBehaviorNode } from "../../src/engine/behavior/FXBehaviorNode";
 import { FXBehaviorPhase } from "../../src/engine/behavior/FXBehaviorPhase";
 import {
   compileBehavior,
@@ -9,6 +10,7 @@ import {
   FX_SEED_INPUT,
   particleBehaviorTargetsFor,
 } from "../../src/engine/behavior/FXParticleBehaviorTarget";
+import type { FXGraph } from "../../src/engine/core/FXGraph";
 import { FX_VALUE_TYPES } from "../../src/engine/core/socket/FXValueType";
 import { attributeSlot, storeAttr } from "../helpers/attr";
 import { bind, edge, graphOf, runKernel } from "../helpers/graphBuild";
@@ -18,8 +20,8 @@ const FLOAT = FX_VALUE_TYPES.float;
 const reg = behaviorRegistry();
 
 /** A random stored in attribute `value` in `phase`. */
-function randomIn(phase: FXBehaviorPhase): ReturnType<typeof graphOf> {
-  return graphOf(
+function randomIn(phase: FXBehaviorPhase): FXGraph<FXBehaviorNode> {
+  return graphOf<FXBehaviorNode>(
     { rng: reg.create("random"), store: storeAttr("value", FLOAT, phase) },
     [edge("rng", "out", "store", "value")],
     [bind(attributeSlot("value"), "store", "value")],

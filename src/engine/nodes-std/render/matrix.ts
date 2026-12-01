@@ -2,8 +2,8 @@ import type { FXExpr } from "../../core/ir/FXExpr";
 import type { FXExprBuilderApi, FXNodeDefinition } from "../../core/nodes/defineNode";
 import { defineNode } from "../../core/nodes/defineNode";
 import type { FXParamSpec } from "../../core/nodes/FXParamSpec";
-import type { FXGLSLTypeName, FXValueType } from "../../core/socket/FXValueType";
-import { FX_VALUE_TYPES, matrixDimension } from "../../core/socket/FXValueType";
+import type { FXGLSLTypeName } from "../../core/socket/FXValueType";
+import { FX_VALUE_TYPES } from "../../core/socket/FXValueType";
 import {
   SPACE_READS,
   VELOCITY_SPACE_READS,
@@ -33,58 +33,6 @@ const MAT4 = FX_VALUE_TYPES.mat4;
 /** mat2 / mat3 / mat4 - the polymorphic constraint the pure matrix ops resolve `T` over. */
 const MATRICES: readonly FXGLSLTypeName[] = ["mat2", "mat3", "mat4"];
 
-/** `matN * matN`: N^3 multiplies + N^2*(N-1) adds (composition). */
-function matrixMultiplyCost(resolvedT: FXValueType): number {
-  const dimension = matrixDimension(resolvedT.components);
-  return dimension ** 3 + dimension * dimension * (dimension - 1);
-}
-
-/** The only dimensions {@link MATRICES} resolves to (mat2/mat3/mat4), so per-dimension cost tables cover exactly these keys. */
-type MatrixDimension = 2 | 3 | 4;
-
-/**
- * Reads a per-dimension cost table at a dimension computed via {@link matrixDimension}. The three
- * literal-key branches let TypeScript prove each lookup non-null; `matrixDimension` is a general
- * sqrt-based helper with a wider `number` return type, so a dimension outside 2/3/4 here means the
- * caller's resolved type escaped the {@link MATRICES} constraint - an invariant violation, not a
- * normal code path.
- */
-function costForMatrixDimension(
-  costs: Readonly<Record<MatrixDimension, number>>,
-  dimension: number,
-): number {
-  switch (dimension) {
-    case 2:
-      return costs[2];
-    case 3:
-      return costs[3];
-    case 4:
-      return costs[4];
-    default:
-      throw new Error("matrix dimension must be 2, 3, or 4");
-  }
-}
-
-/** Hand-estimated cofactor-expansion op counts for the baseline-safe matrix inverse, by dimension. */
-const MATRIX_INVERSE_COST = {
-  2: 10,
-  3: 45,
-  4: 160,
-} as const satisfies Record<MatrixDimension, number>;
-function matrixInverseCost(resolvedT: FXValueType): number {
-  return costForMatrixDimension(MATRIX_INVERSE_COST, matrixDimension(resolvedT.components));
-}
-
-/** Hand-estimated cofactor-expansion op counts for a matrix determinant, by dimension. */
-const MATRIX_DETERMINANT_COST = {
-  2: 3,
-  3: 14,
-  4: 50,
-} as const satisfies Record<MatrixDimension, number>;
-function matrixDeterminantCost(resolvedT: FXValueType): number {
-  return costForMatrixDimension(MATRIX_DETERMINANT_COST, matrixDimension(resolvedT.components));
-}
-
 /**
  * Rotation matrix (mat3) about an arbitrary axis by `angle` (radians), via Rodrigues' formula.
  * The axis is normalized (a zero axis guards to length 1, yielding identity at angle 0).
@@ -101,10 +49,6 @@ export const fxRotationMatrix = defineNode({
   },
   outputs: { out: { type: "mat3" } },
   params: {},
-  // Flat: axis normalize (length(7) + zero-guard(2) + per-component divide(6) = 15) + cos/sin (8)
-  // + the six shared double-multiply products (2 each = 12) + three single multiplies (3) + the
-  // nine-entry column assembly (9) = 48.
-  cost: 48,
   build: ({ inputs, local, fn }) => {
     const axisLength = local("rm_al", fn.call("length", inputs["axis"]));
     const safeAxisLength = fn.select(fn.eq(axisLength, fn.lit(0)), fn.lit(1), axisLength);
@@ -160,8 +104,6 @@ export const fxEulerToRotation = defineNode({
   inputs: { angles: { type: "vec3", value: [0, 0, 0], step: 0.05 } },
   outputs: { out: { type: "mat3" } },
   params: {},
-  // 6 trig calls (~24) + the nine-entry assembly (~20).
-  cost: 44,
   build: ({ inputs, local, fn }) => {
     const cosineX = local("e2r_a", fn.call("cos", fn.swizzle(inputs["angles"], "x")));
     const sineX = local("e2r_b", fn.call("sin", fn.swizzle(inputs["angles"], "x")));
@@ -314,10 +256,6 @@ export const fxAlignToVelocity = defineNode({
     cameraAxis: ALIGN_CAMERA_AXIS_PARAM,
     cameraModel: CAMERA_MODEL_PARAM,
   },
-  // Op count: velocity normalize 15, flip 3, camera direction 15 or 18, orthogonalTowardTarget 67,
-  // derived cross 9.
-  cost: ({ params }) =>
-    15 + (params.flip === true ? 3 : 0) + (params.cameraModel === "point" ? 18 : 15) + 67 + 9,
   reads: (params) => cameraModelReads(params["cameraModel"]),
   build: ({ inputs, params, target, local, fn }) => {
     const flippedVelocity = params.flip
@@ -368,7 +306,6 @@ export const fxScaleMatrix = defineNode({
   inputs: { scale: { type: "vec3", value: [1, 1, 1] } },
   outputs: { out: { type: "mat3" } },
   params: {},
-  cost: 0,
   build: ({ inputs, fn }) => {
     const scaleX = fn.swizzle(inputs["scale"], "x");
     const scaleY = fn.swizzle(inputs["scale"], "y");
@@ -402,7 +339,6 @@ export const fxCombineMat2 = defineNode({
   },
   outputs: { out: { type: "mat2" } },
   params: {},
-  cost: 0,
   build: ({ inputs, fn }) => ({ out: fn.construct(MAT2, inputs["x"], inputs["y"]) }),
 });
 
@@ -420,7 +356,6 @@ export const fxCombineMat3 = defineNode({
   },
   outputs: { out: { type: "mat3" } },
   params: {},
-  cost: 0,
   build: ({ inputs, fn }) => ({
     out: fn.construct(MAT3, inputs["x"], inputs["y"], inputs["z"]),
   }),
@@ -441,7 +376,6 @@ export const fxCombineMat4 = defineNode({
   },
   outputs: { out: { type: "mat4" } },
   params: {},
-  cost: 0,
   build: ({ inputs, fn }) => ({
     out: fn.construct(MAT4, inputs["x"], inputs["y"], inputs["z"], inputs["w"]),
   }),
@@ -463,8 +397,6 @@ export const fxSplitMat2 = defineNode({
     y: { type: "vec2" },
   },
   params: {},
-  // `column` extracts a column - a re-index, not arithmetic.
-  cost: 0,
   build: ({ inputs, fn }) => ({
     x: fn.column(inputs["v"], 0),
     y: fn.column(inputs["v"], 1),
@@ -485,8 +417,6 @@ export const fxSplitMat3 = defineNode({
     z: { type: "vec3" },
   },
   params: {},
-  // `column` extracts a column - a re-index, not arithmetic.
-  cost: 0,
   build: ({ inputs, fn }) => ({
     x: fn.column(inputs["v"], 0),
     y: fn.column(inputs["v"], 1),
@@ -509,8 +439,6 @@ export const fxSplitMat4 = defineNode({
     w: { type: "vec4" },
   },
   params: {},
-  // `column` extracts a column - a re-index, not arithmetic.
-  cost: 0,
   build: ({ inputs, fn }) => ({
     x: fn.column(inputs["v"], 0),
     y: fn.column(inputs["v"], 1),
@@ -529,7 +457,6 @@ export const fxTranslationMatrix = defineNode({
   inputs: { offset: { type: "vec3", value: [0, 0, 0] } },
   outputs: { out: { type: "mat4" } },
   params: {},
-  cost: 0,
   build: ({ inputs, fn }) => ({
     // Column-major: the translation lives in the fourth column (with w = 1).
     out: fn.construct(
@@ -556,7 +483,6 @@ export const fxMatrixMultiply = defineNode({
   },
   outputs: { out: { type: "T" } },
   params: {},
-  cost: ({ resolvedT }) => matrixMultiplyCost(resolvedT),
   build: ({ inputs, fn }) => ({ out: fn.mul(inputs["a"], inputs["b"]) }),
 });
 
@@ -571,8 +497,6 @@ export const fxTranspose = defineNode({
   inputs: { m: { type: "T", required: true } },
   outputs: { out: { type: "T" } },
   params: {},
-  // A reindex, not arithmetic.
-  cost: 0,
   build: ({ inputs, fn }) => ({ out: fn.call("transpose", inputs["m"]) }),
 });
 
@@ -587,7 +511,6 @@ export const fxInverse = defineNode({
   inputs: { m: { type: "T", required: true } },
   outputs: { out: { type: "T" } },
   params: {},
-  cost: ({ resolvedT }) => matrixInverseCost(resolvedT),
   build: ({ inputs, fn }) => ({ out: fn.call("inverse", inputs["m"]) }),
 });
 
@@ -602,7 +525,6 @@ export const fxDeterminant = defineNode({
   inputs: { m: { type: "T", required: true } },
   outputs: { out: { type: "float" } },
   params: {},
-  cost: ({ resolvedT }) => matrixDeterminantCost(resolvedT),
   build: ({ inputs, fn }) => ({ out: fn.call("determinant", inputs["m"]) }),
 });
 
@@ -619,8 +541,6 @@ export const fxTransformPoint = defineNode({
   },
   outputs: { out: { type: "vec3" } },
   params: {},
-  // mat4 * vec4: 16 multiplies + 12 adds.
-  cost: 28,
   build: ({ inputs, local, fn }) => {
     const homogeneous = local(
       "tp_h",
@@ -643,8 +563,6 @@ export const fxTransformDirection = defineNode({
   },
   outputs: { out: { type: "vec3" } },
   params: {},
-  // mat3 * vec3: 9 multiplies + 6 adds.
-  cost: 15,
   build: ({ inputs, fn }) => ({ out: fn.mul(inputs["m"], inputs["v"]) }),
 });
 
@@ -661,8 +579,6 @@ export const fxNormalMatrix = defineNode({
   inputs: { model: { type: "mat4", required: true } },
   outputs: { out: { type: "mat3" } },
   params: {},
-  // mat3(model) extraction + transpose are both reindexes (0); the mat3 inverse dominates.
-  cost: MATRIX_INVERSE_COST[3],
   build: ({ inputs, local, fn }) => {
     const upper = local("nm_upper", fn.construct(MAT3, inputs["model"]));
     return { out: fn.call("transpose", fn.call("inverse", upper)) };
@@ -683,8 +599,6 @@ export const fxMatrixToMat3 = defineNode({
   inputs: { m: { type: "mat4", required: true } },
   outputs: { out: { type: "mat3" } },
   params: {},
-  // A resize (upper-left block copy) - a reindex, not arithmetic.
-  cost: 0,
   build: ({ inputs, fn }) => ({ out: fn.construct(MAT3, inputs["m"]) }),
 });
 
@@ -709,7 +623,6 @@ export const fxFromWorld = defineNode({
       default: "direction",
     },
   },
-  cost: 12,
   reads: SPACE_READS,
   build: ({ inputs, params, target, local, fn }) => ({
     out: worldToSimulation(inputs["value"], params.kind === "point" ? "point" : "direction", {
@@ -738,7 +651,6 @@ export const fxVelocityFromWorld = defineNode({
   },
   outputs: { out: { type: "vec3" } },
   params: {},
-  cost: 30,
   reads: VELOCITY_SPACE_READS,
   build: ({ inputs, target, local, fn }) => ({
     out: worldVelocityToSimulation(inputs["velocity"], inputs["position"], { target, local, fn }),
@@ -760,7 +672,6 @@ export const fxWorldMatrix = defineNode({
   inputs: {},
   outputs: { out: { type: "mat4" } },
   params: {},
-  cost: 0,
   reads: ["modelMatrix"],
   build: ({ target }) => ({ out: target.read("modelMatrix") }),
 });
@@ -780,7 +691,6 @@ export const fxInverseWorldMatrix = defineNode({
   inputs: {},
   outputs: { out: { type: "mat4" } },
   params: {},
-  cost: MATRIX_INVERSE_COST[4],
   reads: ["modelMatrix"],
   build: ({ target, fn }) => ({ out: fn.call("inverse", target.read("modelMatrix")) }),
 });
@@ -800,7 +710,6 @@ export const fxObjectVelocity = defineNode({
   inputs: {},
   outputs: { out: { type: "vec3" } },
   params: {},
-  cost: 0,
   reads: ["objectVelocity"],
   build: ({ target }) => ({ out: target.read("objectVelocity") }),
 });
@@ -818,7 +727,6 @@ export const fxObjectAngularVelocity = defineNode({
   inputs: {},
   outputs: { out: { type: "vec3" } },
   params: {},
-  cost: 0,
   reads: ["objectAngularVelocity"],
   build: ({ target }) => ({ out: target.read("objectAngularVelocity") }),
 });
@@ -841,8 +749,6 @@ export const fxObjectPointVelocity = defineNode({
   },
   outputs: { out: { type: "vec3" } },
   params: {},
-  // cross (9: 6 multiplies + 3 subtracts) + vec3 add (3).
-  cost: 12,
   build: ({ inputs, fn }) => ({
     out: fn.add(inputs["velocity"], fn.call("cross", inputs["torque"], inputs["offset"])),
   }),
@@ -861,7 +767,6 @@ export const fxViewMatrix = defineNode({
   inputs: {},
   outputs: { out: { type: "mat4" } },
   params: {},
-  cost: 0,
   reads: ["viewMatrix"],
   build: ({ target }) => ({ out: target.read("viewMatrix") }),
 });
@@ -875,7 +780,6 @@ export const fxInverseViewMatrix = defineNode({
   inputs: {},
   outputs: { out: { type: "mat4" } },
   params: {},
-  cost: MATRIX_INVERSE_COST[4],
   reads: ["viewMatrix"],
   build: ({ target, fn }) => ({ out: fn.call("inverse", target.read("viewMatrix")) }),
 });

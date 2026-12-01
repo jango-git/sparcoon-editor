@@ -1,11 +1,18 @@
 import { FX_SURFACE_TEXEL_FLOATS, fxObjectInputNames } from "sparcoon";
 import { FX_NO_SURFACE_DISTANCE } from "sparcoon/helpers";
 
-import type { FXGLSLTypeName } from "../socket/FXValueType";
-import { NUMERIC_VALUE_TYPES } from "../socket/FXValueType";
+import type { FXGLSLTypeName, FXValueType } from "../socket/FXValueType";
+import { isMatrixType, matrixDimension, NUMERIC_VALUE_TYPES } from "../socket/FXValueType";
 import type { FXCallSignature } from "./FXExprBuilder";
 import type { FXGLSLHelperName, FXJSHelperName } from "./FXHelpers.Internal";
 import { noiseFunctionDefinitions } from "./noise/FXNoiseFunctions.Internal";
+import { FX_SEED_HASH_CALL_OPERATIONS } from "./noise/FXSeedHash.Internal";
+
+/** The argument and result types of one call, which its {@link FXFunctionDef.operations} reads. */
+export interface FXCallShape {
+  readonly args: readonly FXValueType[];
+  readonly result: FXValueType;
+}
 
 /**
  * The backend-neutral function registry: each entry names a function, its signatures, and how
@@ -57,7 +64,72 @@ export interface FXFunctionDef {
    * {@link packed}; `scalarize` expands each of these by its own formula.
    */
   readonly crossComponent?: true;
+  /** The scalar operations one call costs (see `operationCount`). */
+  readonly operations: (call: FXCallShape) => number;
 }
+
+/** The operations of one texture fetch, a texel of a data texture or a filtered sample. */
+export const FX_TEXTURE_FETCH_OPERATIONS = 8;
+
+/** `weight` operations per component of the result: 1 for a builtin that runs as one instruction a
+ *  lane, more for a transcendental one. */
+export function perComponent(weight: number): (call: FXCallShape) => number {
+  return ({ result }) => weight * result.components;
+}
+
+/** The weight of a transcendental builtin (`sin`, `exp`, `pow`, ...) on the special-function unit. */
+const TRANSCENDENTAL = 4;
+
+/** A square root or its inverse. */
+const SQRT_WEIGHT = 2;
+
+/** `clamp`: a min and a max. */
+const CLAMP_WEIGHT = 2;
+
+/** `mix`: `a + t * (b - a)`, a subtract, a multiply and an add. */
+const MIX_WEIGHT = 3;
+
+/** `smoothstep`: the scaled and clamped position and the Hermite polynomial. */
+const SMOOTHSTEP_WEIGHT = 8;
+
+/** A fixed count, whatever the call's types. */
+export function fixedOperations(count: number): () => number {
+  return () => count;
+}
+
+/** The side of the matrix `type`, which every matrix function takes. */
+function matrixSideOf(type: FXValueType | undefined): 2 | 3 | 4 {
+  const side = type !== undefined && isMatrixType(type) ? matrixDimension(type.components) : 0;
+  if (side !== 2 && side !== 3 && side !== 4) {
+    throw new Error("sparcoon IR: a matrix function takes a mat2, mat3 or mat4");
+  }
+  return side;
+}
+
+/** The components of the first argument of a call, a vector reduction's width. */
+function firstArgumentComponents({ args }: FXCallShape): number {
+  return args[0]?.components ?? 1;
+}
+
+/** A dot product of N components: N multiplies and N - 1 adds. */
+function dotOperations(call: FXCallShape): number {
+  return 2 * firstArgumentComponents(call) - 1;
+}
+
+/** Cofactor-expansion counts of the baseline-safe matrix helpers, by side. */
+const DETERMINANT_OPERATIONS = { 2: 3, 3: 14, 4: 50 } as const;
+const INVERSE_OPERATIONS = { 2: 10, 3: 45, 4: 160 } as const;
+
+/** A fresh draw: the lattice key of the slot, seed and counter, a PCG round and the unit scale, as a
+ *  one-component seed hash. */
+const RAND_OPERATIONS = FX_SEED_HASH_CALL_OPERATIONS[1];
+
+/** A read of a uniform array by its index. */
+const UNIFORM_ARRAY_READ_OPERATIONS = 1;
+
+/** The scene depth contact: five depth fetches, the projection and five unprojections (~120), the
+ *  normal's differences, cross and normalize (~45), and the checks and the distance (~20). */
+const SCENE_DEPTH_CONTACT_OPERATIONS = 185;
 
 const NUMERIC = NUMERIC_VALUE_TYPES;
 const VECTORS: readonly FXGLSLTypeName[] = ["vec2", "vec3", "vec4"];
@@ -103,6 +175,19 @@ const UNARY_MATH: readonly string[] = [
   "sign",
 ];
 
+/** The weight of each of {@link UNARY_MATH} that is no single instruction. */
+const UNARY_MATH_WEIGHTS: Readonly<Record<string, number>> = {
+  sin: TRANSCENDENTAL,
+  cos: TRANSCENDENTAL,
+  tan: TRANSCENDENTAL,
+  asin: TRANSCENDENTAL,
+  acos: TRANSCENDENTAL,
+  atan: TRANSCENDENTAL,
+  exp: TRANSCENDENTAL,
+  log: TRANSCENDENTAL,
+  sqrt: SQRT_WEIGHT,
+};
+
 /** mat2 / mat3 / mat4 - the square matrix types the matrix functions overload over. */
 const MATRICES: readonly FXGLSLTypeName[] = ["mat2", "mat3", "mat4"];
 
@@ -113,6 +198,7 @@ function buildFunctions(): Map<string, FXFunctionDef> {
     definitions.push({
       name,
       signatures: elementwiseUnary(),
+      operations: perComponent(UNARY_MATH_WEIGHTS[name] ?? 1),
       js: (args) => `Math.${name}(${args[0]})`,
     });
   }
@@ -120,6 +206,7 @@ function buildFunctions(): Map<string, FXFunctionDef> {
   definitions.push({
     name: "fract",
     signatures: elementwiseUnary(),
+    operations: perComponent(1),
     js: (args) => `fxFract(${args[0]})`,
     jsHelper: ["fxFract"],
   });
@@ -129,6 +216,7 @@ function buildFunctions(): Map<string, FXFunctionDef> {
   definitions.push({
     name: "round",
     signatures: elementwiseUnary(),
+    operations: perComponent(2),
     glslBaseline: (args) => `floor(${args[0]} + 0.5)`,
     js: (args) => `Math.round(${args[0]})`,
   });
@@ -137,26 +225,31 @@ function buildFunctions(): Map<string, FXFunctionDef> {
   definitions.push({
     name: "min",
     signatures: [...elementwiseBinary(), ...rightScalar()],
+    operations: perComponent(1),
     js: (args) => `Math.min(${args[0]}, ${args[1]})`,
   });
   definitions.push({
     name: "max",
     signatures: [...elementwiseBinary(), ...rightScalar()],
+    operations: perComponent(1),
     js: (args) => `Math.max(${args[0]}, ${args[1]})`,
   });
   definitions.push({
     name: "pow",
     signatures: elementwiseBinary(),
+    operations: perComponent(TRANSCENDENTAL),
     js: (args) => `Math.pow(${args[0]}, ${args[1]})`,
   });
   definitions.push({
     name: "mod",
     signatures: [...elementwiseBinary(), ...rightScalar()],
+    operations: perComponent(5),
     js: (args) => `fxMod(${args[0]}, ${args[1]})`,
     jsHelper: ["fxMod"],
   });
   definitions.push({
     name: "step",
+    operations: perComponent(1),
     // step(edge, x): a left-hand scalar edge splats against a vector x.
     signatures: [
       ...elementwiseBinary(),
@@ -168,12 +261,14 @@ function buildFunctions(): Map<string, FXFunctionDef> {
   definitions.push({
     name: "atan2",
     signatures: [{ args: ["float", "float"], result: "float" }],
+    operations: perComponent(TRANSCENDENTAL),
     glslBaseline: "atan",
     js: (args) => `Math.atan2(${args[0]}, ${args[1]})`,
   });
 
   definitions.push({
     name: "clamp",
+    operations: perComponent(CLAMP_WEIGHT),
     signatures: [
       ...NUMERIC.map((type) => ({ args: [type, type, type] as const, result: type })),
       ...VECTORS.map((type) => ({ args: [type, "float", "float"] as const, result: type })),
@@ -182,6 +277,7 @@ function buildFunctions(): Map<string, FXFunctionDef> {
   });
   definitions.push({
     name: "mix",
+    operations: perComponent(MIX_WEIGHT),
     signatures: [
       ...NUMERIC.map((type) => ({ args: [type, type, type] as const, result: type })),
       ...VECTORS.map((type) => ({ args: [type, type, "float"] as const, result: type })),
@@ -191,6 +287,7 @@ function buildFunctions(): Map<string, FXFunctionDef> {
   });
   definitions.push({
     name: "smoothstep",
+    operations: perComponent(SMOOTHSTEP_WEIGHT),
     signatures: [
       ...NUMERIC.map((type) => ({ args: [type, type, type] as const, result: type })),
       ...VECTORS.map((type) => ({ args: ["float", "float", type] as const, result: type })),
@@ -202,12 +299,14 @@ function buildFunctions(): Map<string, FXFunctionDef> {
   definitions.push({
     name: "saturate",
     signatures: elementwiseUnary(),
+    operations: perComponent(1),
     glslBaseline: (args) => `clamp(${args[0]}, 0.0, 1.0)`,
     js: (args) => `Math.min(Math.max(${args[0]}, 0.0), 1.0)`,
   });
   definitions.push({
     name: "oneMinus",
     signatures: elementwiseUnary(),
+    operations: perComponent(1),
     glslBaseline: (args) => `(1.0 - ${args[0]})`,
     js: (args) => `(1.0 - ${args[0]})`,
   });
@@ -221,6 +320,7 @@ function buildFunctions(): Map<string, FXFunctionDef> {
   definitions.push({
     name: "rand",
     signatures: [{ args: [], result: "float" }],
+    operations: fixedOperations(RAND_OPERATIONS),
     standardOnly: true,
     impure: true,
     glslStandardHelper: "FX_GLSL_RAND",
@@ -236,6 +336,7 @@ function buildFunctions(): Map<string, FXFunctionDef> {
   definitions.push({
     name: "cbrt",
     signatures: [{ args: ["float"], result: "float" }],
+    operations: perComponent(TRANSCENDENTAL),
     glslBaseline: (args) => `pow(${args[0]}, 1.0 / 3.0)`,
     js: (args) => `Math.cbrt(${args[0]})`,
   });
@@ -244,18 +345,21 @@ function buildFunctions(): Map<string, FXFunctionDef> {
   definitions.push({
     name: "length",
     signatures: VECTORS.map((type) => ({ args: [type], result: "float" as const })),
+    operations: (call) => dotOperations(call) + SQRT_WEIGHT,
     js: noScalarJS("length"),
     crossComponent: true,
   });
   definitions.push({
     name: "dot",
     signatures: VECTORS.map((type) => ({ args: [type, type], result: "float" as const })),
+    operations: dotOperations,
     js: noScalarJS("dot"),
     crossComponent: true,
   });
   definitions.push({
     name: "normalize",
     signatures: VECTORS.map((type) => ({ args: [type], result: type })),
+    operations: (call) => dotOperations(call) + SQRT_WEIGHT + firstArgumentComponents(call),
     js: noScalarJS("normalize"),
     crossComponent: true,
   });
@@ -263,6 +367,7 @@ function buildFunctions(): Map<string, FXFunctionDef> {
   definitions.push({
     name: "cross",
     signatures: [{ args: ["vec3", "vec3"] as const, result: "vec3" as const }],
+    operations: fixedOperations(6),
     js: noScalarJS("cross"),
     crossComponent: true,
   });
@@ -272,6 +377,7 @@ function buildFunctions(): Map<string, FXFunctionDef> {
   definitions.push({
     name: "transpose",
     signatures: MATRICES.map((type) => ({ args: [type], result: type })),
+    operations: fixedOperations(0),
     glslBaseline: "fxTranspose",
     glslBaselineHelper: "FX_GLSL_TRANSPOSE",
     js: noScalarJS("transpose"),
@@ -280,6 +386,7 @@ function buildFunctions(): Map<string, FXFunctionDef> {
   definitions.push({
     name: "determinant",
     signatures: MATRICES.map((type) => ({ args: [type], result: "float" as const })),
+    operations: ({ args }) => DETERMINANT_OPERATIONS[matrixSideOf(args[0])],
     glslBaseline: "fxDeterminant",
     glslBaselineHelper: "FX_GLSL_DETERMINANT",
     js: noScalarJS("determinant"),
@@ -288,6 +395,7 @@ function buildFunctions(): Map<string, FXFunctionDef> {
   definitions.push({
     name: "inverse",
     signatures: MATRICES.map((type) => ({ args: [type], result: type })),
+    operations: ({ args }) => INVERSE_OPERATIONS[matrixSideOf(args[0])],
     glslBaseline: "fxInverse",
     glslBaselineHelper: "FX_GLSL_INVERSE",
     js: noScalarJS("inverse"),
@@ -299,6 +407,7 @@ function buildFunctions(): Map<string, FXFunctionDef> {
   definitions.push({
     name: "intXor",
     signatures: [{ args: ["int", "int"], result: "int" }],
+    operations: perComponent(1),
     standardOnly: true,
     glslStandard: (args) => `(${args[0]} ^ ${args[1]})`,
     js: noScalarJS("intXor"),
@@ -306,6 +415,7 @@ function buildFunctions(): Map<string, FXFunctionDef> {
   definitions.push({
     name: "intAnd",
     signatures: [{ args: ["int", "int"], result: "int" }],
+    operations: perComponent(1),
     standardOnly: true,
     glslStandard: (args) => `(${args[0]} & ${args[1]})`,
     js: noScalarJS("intAnd"),
@@ -313,6 +423,7 @@ function buildFunctions(): Map<string, FXFunctionDef> {
   definitions.push({
     name: "intShiftLeft",
     signatures: [{ args: ["int", "int"], result: "int" }],
+    operations: perComponent(1),
     standardOnly: true,
     glslStandard: (args) => `(${args[0]} << ${args[1]})`,
     js: noScalarJS("intShiftLeft"),
@@ -324,6 +435,7 @@ function buildFunctions(): Map<string, FXFunctionDef> {
   definitions.push({
     name: "meshFetch",
     signatures: [{ args: ["sampler2D", "float"], result: "vec4" }],
+    operations: fixedOperations(FX_TEXTURE_FETCH_OPERATIONS),
     standardOnly: true,
     packed: true,
     glslStandard: (args) => `fxMeshFetch(${args[0]}, ${args[1]})`,
@@ -344,6 +456,7 @@ function buildFunctions(): Map<string, FXFunctionDef> {
     definitions.push({
       name,
       signatures: [{ args: ["sampler2D", "float"], result: "vec4" }],
+      operations: fixedOperations(FX_TEXTURE_FETCH_OPERATIONS),
       standardOnly: true,
       packed: true,
       glslStandard: ([table = "", texel]) =>
@@ -357,6 +470,7 @@ function buildFunctions(): Map<string, FXFunctionDef> {
     definitions.push({
       name,
       signatures: [{ args: ["sampler2D", "float"], result: "vec4" }],
+      operations: fixedOperations(UNIFORM_ARRAY_READ_OPERATIONS),
       standardOnly: true,
       packed: true,
       glslStandard: ([table = "", entry]) => `${fxObjectInputNames(table).entries}[int(${entry})]`,
@@ -371,6 +485,7 @@ function buildFunctions(): Map<string, FXFunctionDef> {
   definitions.push({
     name: "volumeFetch",
     signatures: [{ args: ["sampler3D", "vec3"], result: "float" }],
+    operations: fixedOperations(FX_TEXTURE_FETCH_OPERATIONS),
     standardOnly: true,
     packed: true,
     glslStandard: (args) => `texture(${args[0]}, ${args[1]}).r`,
@@ -381,6 +496,7 @@ function buildFunctions(): Map<string, FXFunctionDef> {
   definitions.push({
     name: "volumeSize",
     signatures: [{ args: ["sampler3D"], result: "vec3" }],
+    operations: fixedOperations(1),
     standardOnly: true,
     packed: true,
     glslStandard: (args) => `vec3(textureSize(${args[0]}, 0))`,
@@ -394,6 +510,7 @@ function buildFunctions(): Map<string, FXFunctionDef> {
   definitions.push({
     name: "sceneDepthContact",
     signatures: [{ args: ["vec3", "float"], result: "vec4" }],
+    operations: fixedOperations(SCENE_DEPTH_CONTACT_OPERATIONS),
     standardOnly: true,
     packed: true,
     glslStandard: (args) => `fxSceneDepthContact(${args[0]}, ${args[1]})`,

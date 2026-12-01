@@ -14,12 +14,11 @@ import type {
   GraphPosition,
 } from "../../domain/graphModel";
 import { createEmptyGraph, isKeyframeValue } from "../../domain/graphModel";
-import { computeNodeCosts, computeSinkCost } from "../../domain/graphStats";
+import { computeNodeOperations, isCountedNodeType } from "../../domain/graphStats";
 import type { CommentMembers } from "../../domain/layout/commentGather";
-import type { FXNodeMeta, FXSocketMeta, RenderHost } from "../../domain/nodePalette";
+import type { FXNodeMeta, FXSocketMeta, GraphKind, RenderHost } from "../../domain/nodePalette";
 import {
   coerceGeometrySource,
-  GraphKind,
   isFakeNodeType,
   isMeshExcludedRenderNode,
   isStripExcludedRenderNode,
@@ -27,14 +26,11 @@ import {
   isTimelineValueType,
   metaForNode,
   paletteForKind,
-  RENDER_SINK_ID,
+  readSpawnSinkConfig,
   RENDER_SINK_TYPE,
-  renderGraphVariants,
   ROUTE_TYPE,
   searchTagsFor,
-  SPAWN_SINK_ID,
   SPAWN_SINK_TYPE,
-  UPDATE_SINK_ID,
   UPDATE_SINK_TYPE,
 } from "../../domain/nodePalette";
 import { type InheritCandidate, inheritCandidates } from "../../domain/reactionLinking";
@@ -81,6 +77,7 @@ import {
   selectBehaviorGraph,
   selectGraphStatus,
   selectMeshAssets,
+  selectSinkOperations,
   selectTextureAssets,
 } from "../../model/selectors";
 import type { Store } from "../../model/store";
@@ -175,6 +172,8 @@ export class GraphCanvas {
   private readonly viewport: GraphViewport;
   private readonly menu = new AddNodeMenu();
   private readonly nodeViews = new Map<string, NodeView>();
+  /** Each node's own operations in the active graph, as of its last render. */
+  private nodeCosts: ReadonlyMap<string, number> = new Map();
   /** Route (reroute knot) views, keyed by their node id (routes live in `graph.nodes`). */
   private readonly routeViews = new Map<string, RouteView>();
   /** Comment-box views, keyed by comment id; rendered on {@link commentLayer} behind the nodes. */
@@ -312,7 +311,10 @@ export class GraphCanvas {
     this.store.events.sourceViewChanged.on(() => this.render());
     // A recompute may flip nodes in/out of the compiler's error set without any structural
     // change (e.g. the *other* graph was fixed), so repaint the highlights on every derive.
-    this.store.events.derivedChanged.on(() => this.applyErrorHighlights());
+    this.store.events.derivedChanged.on(() => {
+      this.applyErrorHighlights();
+      this.showCosts();
+    });
     this.graphView.onChange(() => {
       this.selected.clear();
       this.selectedComments.clear();
@@ -444,6 +446,19 @@ export class GraphCanvas {
     return selectActiveGraphOwner(this.store)[GRAPH_SLOTS[mode].slot] ?? createEmptyGraph();
   }
 
+  /** Each badge: a node's own operations, and under a sink what the active graph compiled to. */
+  private showCosts(): void {
+    const owner = selectActiveGraphOwner(this.store);
+    const compiled = selectSinkOperations(this.store, owner.id, this.graphView.mode);
+    const graph = this.activeGraph();
+    for (const [id, view] of this.nodeViews) {
+      const node = graph.nodes[id];
+      if (node !== undefined) {
+        view.setCost(isSink(node) ? compiled?.[id] : this.nodeCosts.get(id));
+      }
+    }
+  }
+
   private render(): void {
     const owner = selectActiveGraphOwner(this.store);
     // A VFX mesh has no behavior graph: force the Render view. setMode fires onChange -> render()
@@ -479,29 +494,13 @@ export class GraphCanvas {
     // One palette bridge for every node built this pass - it only closes over `this.store`, so
     // there is nothing per-node to vary.
     const paletteAccess = createPaletteAccess(this.store);
-    // Live per-node cost for the header badge - computed once for the whole graph (it mints a
-    // throwaway set of real engine nodes internally), not per view.
-    const costs = computeNodeCosts(this.activeKind(), graph);
-    // A sink has no per-node engine cost of its own (see `costs` above); its header instead shows
-    // its own graph's reachable-cost total - each behavior phase separately, since spawn and
-    // update share one FXGraph but are otherwise unrelated kernels.
-    const sinkCosts: ReadonlyMap<string, number> =
-      this.activeKind() === GraphKind.Render
-        ? new Map([
-            [
-              RENDER_SINK_ID,
-              computeSinkCost(
-                GraphKind.Render,
-                graph,
-                undefined,
-                renderGraphVariants(graph, this.activeRenderHost()),
-              ),
-            ],
-          ])
-        : new Map([
-            [SPAWN_SINK_ID, computeSinkCost(GraphKind.Behavior, graph, "spawn")],
-            [UPDATE_SINK_ID, computeSinkCost(GraphKind.Behavior, graph, "update")],
-          ]);
+    this.nodeCosts = computeNodeOperations(this.activeKind(), graph, {
+      host: this.activeRenderHost(),
+      simulationSpace:
+        owner.behaviorGraph === undefined
+          ? "world"
+          : readSpawnSinkConfig(owner.behaviorGraph).simulationSpace,
+    });
 
     for (const [id, view] of this.nodeViews) {
       const node = graph.nodes[id];
@@ -572,8 +571,11 @@ export class GraphCanvas {
             ? (oldName: string, newName: string): boolean =>
                 renameAttribute(this.store, "behaviorGraph", oldName, newName)
             : undefined,
-          cost: costs.get(nodeId),
-          sinkCost: sinkCosts.get(nodeId),
+          costBadge: isSink(node)
+            ? "sink"
+            : isCountedNodeType(this.activeKind(), node.type)
+              ? "node"
+              : undefined,
           paletteAccess,
           scale: (): number => this.viewport.scale,
           assetOptions: this.assetOptions(metadata),
@@ -592,8 +594,9 @@ export class GraphCanvas {
         this.nodeViews.set(node.id, view);
         this.shapeKeys.set(node.id, this.shapeKeyFor(node, graph));
       }
-      view.update(node, this.selected.has(node.id), costs.get(node.id), sinkCosts.get(node.id));
+      view.update(node, this.selected.has(node.id));
     }
+    this.showCosts();
 
     for (const [id, view] of this.nodeViews) {
       view.applySocketFills(fills.get(id) ?? noFills);

@@ -10,7 +10,7 @@ import type { FXGLSLHelperName } from "../ir/FXHelpers.Internal";
 import type { FXSocketDescriptor } from "../socket/FXSocket";
 import type { FXGLSLTypeName, FXValueType } from "../socket/FXValueType";
 import { FX_VALUE_TYPES, literalGenericType, resolveValueType } from "../socket/FXValueType";
-import type { FXBehaviorPhaseName, FXNodeCost, FXRenderStageName } from "./defineNode";
+import type { FXBehaviorPhaseName, FXRenderStageName } from "./defineNode";
 import { FXDescriptorAssets } from "./descriptorAssets.Internal";
 import type { FXAssetKind, FXAssetRead } from "./FXAssetKind";
 import type { FXCurveData, FXGradientData, FXParamSpec } from "./FXParamSpec";
@@ -28,24 +28,6 @@ type FXEditableSocketSpec = FXSocketSpec & { readonly value: number | readonly n
 
 export type { FXExprBuilderApi } from "../ir/FXExprBuilder";
 export type { FXBehaviorPhaseName, FXNodeBackend, FXRenderStageName } from "./defineNode";
-
-/**
- * The narrowest type a node's generic `T` may resolve to - `float` if its constraint allows
- * it, else the constraint's first entry. Used to evaluate a cost function at its cheapest
- * representative case when no real graph resolution is available.
- */
-export function narrowestGenericType(
-  constraint: readonly FXGLSLTypeName[] | undefined,
-): FXValueType {
-  if (constraint === undefined || constraint.includes("float")) {
-    return FX_VALUE_TYPES.float;
-  }
-  const first = constraint[0];
-  if (first === undefined) {
-    throw new Error("narrowestGenericType: generic constraint must list at least one type");
-  }
-  return FX_VALUE_TYPES[first];
-}
 
 export interface FXDescriptorBuildArgs {
   readonly inputs: Record<string, FXExpr>;
@@ -85,8 +67,6 @@ export interface FXDescriptorCore {
   readonly lightingIntrinsic?: string;
   /** Whether this node reads the scene depth, surfaced through {@link FXGraphNode.readsSceneDepth}. */
   readonly readsSceneDepth?: boolean;
-  /** Complexity estimate, surfaced through {@link FXGraphNode.estimateCost}. */
-  readonly cost: FXNodeCost;
   readonly build: FXDescriptorBuild;
   /** Render-only baseline (WebGL1) fallback; see {@link FXNodeDescriptor.baselineBuild}. */
   readonly baselineBuild?: FXDescriptorBuild;
@@ -212,25 +192,6 @@ export class FXDescriptorNode extends FXGraphNode {
 
   public override get assetReads(): readonly FXAssetRead[] {
     return this.assets.reads();
-  }
-
-  /**
-   * The descriptor's cost function at the current param values (not pin values, which do not
-   * change the code) and the resolved `T`, or {@link narrowestGenericType} when the width is
-   * unknown.
-   */
-  public override estimateCost(resolvedT?: FXValueType): number {
-    if (typeof this.core.cost === "number") {
-      return this.core.cost;
-    }
-    const parameters: Record<string, unknown> = this.assets.names();
-    for (const name of Object.keys(this.core.params)) {
-      parameters[name] = this.values.get(name);
-    }
-    const type =
-      resolvedT ??
-      (this.isGeneric ? narrowestGenericType(this.core.constraint) : FX_VALUE_TYPES.float);
-    return this.core.cost({ params: parameters, resolvedT: type });
   }
 
   public override resolveGenericHint(): FXGLSLTypeName | undefined {

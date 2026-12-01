@@ -53,10 +53,6 @@ export class FXBehaviorNodeTimelineValue extends FXBehaviorNode {
     return this.parameter.valueType.id;
   }
 
-  public override estimateCost(): number {
-    return 0;
-  }
-
   public override applyParams(params: Readonly<Record<string, unknown>>): void {
     this.parameter.applyParams(params);
   }

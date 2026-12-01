@@ -16,10 +16,7 @@ import {
 import { FX_NO_SURFACE_DISTANCE } from "sparcoon/helpers";
 
 import type { FXExpr } from "../../core/ir/FXExpr";
-import {
-  FX_SEED_HASH_CALL_COST,
-  seedHashFunctionName,
-} from "../../core/ir/noise/FXSeedHash.Internal";
+import { seedHashFunctionName } from "../../core/ir/noise/FXSeedHash.Internal";
 import type { FXExprBuilderApi, FXNodeDefinition } from "../../core/nodes/defineNode";
 import { defineNode } from "../../core/nodes/defineNode";
 import { FX_RANDOM_SEED_INPUT } from "../../core/socket/FXReadableBuiltins";
@@ -43,35 +40,6 @@ const VEC3 = FX_VALUE_TYPES.vec3;
 const VEC4 = FX_VALUE_TYPES.vec4;
 const MAT3 = FX_VALUE_TYPES.mat3;
 const MAT4 = FX_VALUE_TYPES.mat4;
-
-/** With a mesh picked - 8 texel fetches at 8 (the texture node's figure for one), one 4-wide seed
- *  hash, the column, alias coin and fold (~12), and two 3-corner vec3 blends with a normalize
- *  (~30). */
-const RANDOM_MESH_POINT_COST = 106 + FX_SEED_HASH_CALL_COST[4];
-
-/** The object entries every point of a scene's mesh reads - its frame (4), the normal matrix
- *  (3) and the state (1) - and those its velocity reads - the previous frame (4) and the state. */
-const OBJECT_ENTRIES_COST = 9;
-
-/** With a mesh of the scene picked - Random Mesh Point's, the entries, the point and the normal
- *  through the frame and its normal matrix (~25), and for the velocity the point through the
- *  previous frame and the difference (~22). An unwired velocity compiles away, but the estimate
- *  counts it. */
-const RANDOM_SCENE_MESH_POINT_COST = RANDOM_MESH_POINT_COST + OBJECT_ENTRIES_COST + 25 + 22;
-
-/** With a skinned mesh picked - Random Mesh Point's, the entries, plus at each corner 2 texel
- *  fetches for its bones and 16 for their matrices at 8, the weighted matrix (~32) and the position
- *  and normal through two matrices each (~32); for the velocity, the previous pose's 16 matrices at
- *  8, their weighted matrix (~32) and the position through two matrices (~16); and the unposed
- *  point and normal (~25), the pose blend and the velocity's blend (~30). An unwired velocity
- *  compiles away, but the estimate counts it. */
-const RANDOM_SKINNED_MESH_POINT_COST =
-  RANDOM_MESH_POINT_COST +
-  OBJECT_ENTRIES_COST +
-  3 * (18 * 8 + 32 + 32) +
-  3 * (16 * 8 + 32 + 16) +
-  25 +
-  30;
 
 /** The node inputs every random-mesh-point node takes. */
 const SURFACE_POINT_INPUTS = {
@@ -173,7 +141,6 @@ export const fxRandomMeshPoint = defineNode({
   outputs: { position: { type: "vec3" }, normal: { type: "vec3" } },
   params: {},
   assets: { mesh: "mesh" },
-  cost: ({ params }) => (params["mesh"] === "" ? 0 : RANDOM_MESH_POINT_COST),
   build: ({ inputs, assets, local, fn }) => {
     const table = assets["mesh"];
     if (table === undefined) {
@@ -281,7 +248,6 @@ export const fxRandomSceneMeshPoint = defineNode({
   params: {},
   assets: { mesh: "sceneMesh" },
   reads: VELOCITY_SPACE_READS,
-  cost: ({ params }) => (params["mesh"] === "" ? 0 : RANDOM_SCENE_MESH_POINT_COST),
   build: ({ inputs, assets, target, local, fn }) => {
     const table = assets["mesh"];
     if (table === undefined) {
@@ -327,7 +293,6 @@ export const fxRandomSkinnedMeshPoint = defineNode({
   params: {},
   assets: { mesh: "skinnedMesh" },
   reads: VELOCITY_SPACE_READS,
-  cost: ({ params }) => (params["mesh"] === "" ? 0 : RANDOM_SKINNED_MESH_POINT_COST),
   build: ({ inputs, assets, target, local, fn }) => {
     const table = assets["mesh"];
     if (table === undefined) {
@@ -419,10 +384,6 @@ const TETRAHEDRON = [
   [1, 1, 1],
 ] as const;
 
-/** With a volume picked - 4 texture fetches at 8, the box mapping, clamp and texel offsets (~33),
- *  the value and gradient (~27), the normalize (~15) and the distance outside the box (~13). */
-const SDF_SAMPLE_COST = 120;
-
 /**
  * The signed distance from `position` to the surface a volume asset (an SDF, an R8 3D texture)
  * holds, and the outward normal there. The volume fills the box from `boxMin` to `boxMax`, in the
@@ -449,7 +410,6 @@ export const fxSdfSample = defineNode({
   outputs: { distance: { type: "float" }, normal: { type: "vec3" } },
   params: {},
   assets: { volume: "volume" },
-  cost: ({ params }) => (params["volume"] === "" ? 0 : SDF_SAMPLE_COST),
   build: ({ inputs, assets, local, fn }) => {
     const volume = assets["volume"];
     if (volume === undefined) {
@@ -496,10 +456,6 @@ export const fxSdfSample = defineNode({
   },
 });
 
-/** Five depth fetches, the projection and five unprojections (~120), the normal's differences,
- *  cross and normalize (~45), and the checks and the distance (~20). */
-const SCENE_DEPTH_SAMPLE_COST = 185;
-
 /**
  * The signed distance from `position` to the opaque scene the emitter's camera sees, and the
  * normal there, both in world space - read from the camera's depth (see `fxSetCameraDepth`), the
@@ -522,7 +478,6 @@ export const fxSceneDepthSample = defineNode({
   params: {},
   readsSceneDepth: true,
   reads: SPACE_READS,
-  cost: SCENE_DEPTH_SAMPLE_COST,
   build: ({ inputs, target, local, fn }) => {
     const space = { target, local, fn };
     const contact = local(

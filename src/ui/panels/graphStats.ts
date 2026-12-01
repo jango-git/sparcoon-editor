@@ -1,6 +1,6 @@
 /**
- * Node count and the active owner's cost, labelled "Object cost". The caller pushes numbers via
- * {@link GraphStats.report}.
+ * Node count and the active owner's cost, labelled "Object cost". The caller pushes each number
+ * when it changes.
  */
 
 import { t } from "../../i18n";
@@ -10,8 +10,10 @@ import { field } from "../primitives/field";
 export interface GraphStats {
   /** The overlay element, mounted over the graph canvas. */
   readonly element: HTMLElement;
-  /** Updates the displayed reachable node count and active owner's cost. */
-  report(nodeCount: number, cost: number): void;
+  /** Shows the reachable node count. */
+  reportNodes(nodeCount: number): void;
+  /** Shows what the active owner's compiled graphs compute. */
+  reportCost(cost: number): void;
 }
 
 export function createGraphStats(): GraphStats {
@@ -25,8 +27,10 @@ export function createGraphStats(): GraphStats {
 
   return {
     element,
-    report(nodeCount: number, cost: number): void {
+    reportNodes(nodeCount: number): void {
       nodesValue.textContent = nodeCount.toLocaleString("en-US");
+    },
+    reportCost(cost: number): void {
       costValue.textContent = Math.round(cost).toLocaleString("en-US");
     },
   };

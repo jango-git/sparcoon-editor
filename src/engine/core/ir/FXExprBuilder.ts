@@ -482,7 +482,7 @@ export function toInt(expr: FXExpr): FXExpr {
       typeId: expr.type.id,
     });
   }
-  return pureRaw(FX_VALUE_TYPES.int, "glsl", "int($0)", expr);
+  return pureRaw(FX_VALUE_TYPES.int, "glsl", "int($0)", 1, expr);
 }
 
 /** Explicit `int -> float` cast (GLSL `float(x)`) - the inverse of {@link toInt}. */
@@ -492,7 +492,7 @@ export function toFloat(expr: FXExpr): FXExpr {
       typeId: expr.type.id,
     });
   }
-  return pureRaw(FX_VALUE_TYPES.float, "glsl", "float($0)", expr);
+  return pureRaw(FX_VALUE_TYPES.float, "glsl", "float($0)", 1, expr);
 }
 
 /** Branchless select: `cond ? a : b`. `cond` is float; `a`/`b` share a type. */
@@ -516,15 +516,17 @@ export function select(condition: FXExpr, a: FXExpr, b: FXExpr): FXExpr {
 
 /**
  * Escape hatch for code the IR can't express; `deps` substitute into `code` as `$0`, `$1`, ...
- * The author declares `type`/`language` and owns correctness.
+ * The author declares `type`/`language` and the scalar `operations` the code costs, and owns
+ * correctness.
  */
 export function raw(
   type: FXValueType,
   language: "glsl" | "js",
   code: string,
+  operations: number,
   ...dependencies: FXExpr[]
 ): FXExpr {
-  return { kind: "raw", type, language, code, deps: dependencies.slice() };
+  return { kind: "raw", type, language, code, operations, deps: dependencies.slice() };
 }
 
 /**
@@ -536,9 +538,10 @@ export function pureRaw(
   type: FXValueType,
   language: "glsl" | "js",
   code: string,
+  operations: number,
   ...dependencies: FXExpr[]
 ): FXExpr {
-  return { kind: "raw", type, language, code, deps: dependencies.slice(), pure: true };
+  return { kind: "raw", type, language, code, operations, deps: dependencies.slice(), pure: true };
 }
 
 /** One overload of a registry function: exact argument types -> result type. */

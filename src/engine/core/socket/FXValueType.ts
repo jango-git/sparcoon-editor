@@ -103,6 +103,24 @@ export function isMatrixType(type: FXValueType): boolean {
   return id === "mat2" || id === "mat3" || id === "mat4";
 }
 
+/**
+ * The narrowest type a generic `T` of `constraint` may resolve to - `float` if the constraint
+ * allows it, else its first entry: the type a node is counted at (see `nodeOperations`) while its
+ * graph does not resolve one.
+ */
+export function narrowestGenericType(
+  constraint: readonly FXGLSLTypeName[] | undefined,
+): FXValueType {
+  if (constraint === undefined || constraint.includes("float")) {
+    return FX_VALUE_TYPES.float;
+  }
+  const first = constraint[0];
+  if (first === undefined) {
+    throw new Error("narrowestGenericType: generic constraint must list at least one type");
+  }
+  return FX_VALUE_TYPES[first];
+}
+
 /** Square-matrix dimension from its flat component count (`4->2`, `9->3`, `16->4`). */
 export function matrixDimension(components: number): number {
   return Math.round(Math.sqrt(components));

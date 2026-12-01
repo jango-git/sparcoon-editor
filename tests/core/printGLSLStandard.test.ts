@@ -73,11 +73,11 @@ describe("operators and structure", () => {
   });
 
   it("substitutes raw GLSL deps and rejects JS or an out-of-range dep", () => {
-    expect(glsl(raw(FX_VALUE_TYPES.float, "glsl", "max($1, $0)", lit(1), lit(2)))).toBe(
+    expect(glsl(raw(FX_VALUE_TYPES.float, "glsl", "max($1, $0)", 1, lit(1), lit(2)))).toBe(
       "max(2.0, 1.0)",
     );
-    expect(() => glsl(raw(FX_VALUE_TYPES.float, "js", "x"))).toThrow(/not printable as GLSL/);
-    expect(() => glsl(raw(FX_VALUE_TYPES.float, "glsl", "$1", lit(1)))).toThrow(
+    expect(() => glsl(raw(FX_VALUE_TYPES.float, "js", "x", 1))).toThrow(/not printable as GLSL/);
+    expect(() => glsl(raw(FX_VALUE_TYPES.float, "glsl", "$1", 1, lit(1)))).toThrow(
       /references \$1 but has 1 deps/,
     );
   });
@@ -98,6 +98,7 @@ describe("calls", () => {
           glslStandard: (args) => `fStandard(${args.join(", ")})`,
           glslStandardHelper: "FX_GLSL_MESH_FETCH",
           js: () => "0",
+          operations: () => 1,
         },
       ],
     ]);
@@ -117,6 +118,7 @@ describe("calls", () => {
           signatures: [{ args: ["float"], result: "float" }],
           glslBaselineHelper: "FX_GLSL_INVERSE",
           js: () => "0",
+          operations: () => 1,
         },
       ],
     ]);

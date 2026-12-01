@@ -58,10 +58,6 @@ export const fxColorRamp = defineNode({
       default: DEFAULT_GRADIENT,
     },
   },
-  // Each of the (stops - 1) segments bakes a localT clamp (sub+mul+clamp(2) = 4) + a vec4 mix
-  // (3 per channel, matching fxMix's sub+mul+add weight, times 4 channels = 12), so 16 per
-  // segment. Scales with the gradient's stop count, not a flat weight - a bigger gradient costs more.
-  cost: ({ params }) => Math.max(1, (params.gradient as FXGradientData).stops.length - 1) * 16,
   build: ({ inputs, params, fn, local }) => ({
     color: local("rampColor", evalGradient(params.gradient, inputs["t"], fn)),
   }),
@@ -83,7 +79,6 @@ export const fxCombineColor = defineNode({
   },
   outputs: { color: { type: "vec4" } },
   params: {},
-  cost: 0,
   build: ({ inputs, fn }) => ({
     color: fn.construct(FX_VALUE_TYPES.vec4, inputs["rgb"], inputs["alpha"]),
   }),
@@ -102,8 +97,6 @@ export const fxSplitColor = defineNode({
   inputs: { color: { type: "vec4", value: [1, 1, 1, 1], color: true } },
   outputs: { rgb: { type: "vec3" }, alpha: { type: "float" } },
   params: {},
-  // A swizzle is a re-index, not arithmetic.
-  cost: 0,
   build: ({ inputs, fn }) => ({
     rgb: fn.swizzle(inputs["color"], "xyz"),
     alpha: fn.swizzle(inputs["color"], "w"),
@@ -184,10 +177,6 @@ export const fxHslAdjust = defineNode({
   },
   outputs: { color: { type: "vec4" } },
   params: {},
-  // Flat: rgbToHsl (44: 2 max/min pairs, the l/delta/selector bookkeeping, 3 sextant slopes
-  // each a divide+modulo, and the final hue/saturation divides) + hslToRgb (48: the wrap +
-  // Hermite-less triangle wave is per-channel over vec3) + the hue-wrap/clamp adjustments (8).
-  cost: 100,
   build: ({ inputs, local, fn }) => {
     const { h, s, l } = rgbToHsl(inputs["color"], fn, local);
     const h2 = fn.call("fract", fn.add(h, inputs["hueShift"]));
