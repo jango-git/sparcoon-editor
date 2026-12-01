@@ -45,6 +45,7 @@ function computed(
       deltaTime: 0,
       modelMatrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
       simulationMatrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+      simulationMotion: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
       objectVelocity: [0, 0, 0],
       objectAngularVelocity: [0, 0, 0],
       seed: 0,
@@ -93,6 +94,30 @@ describe("the draw stage, compiled", () => {
       }),
     ).find((value) => Array.isArray(value) && value.length === 16) as number[];
     [-2.5, 0, 0].forEach((value, i) => expect(inverse[12 + i]).toBeCloseTo(value));
+  });
+
+  it("computes a world velocity against an emitter-space emitter once per tick", () => {
+    const graph = graphOf(
+      {
+        wind: reg.create("velocity-from-world", { velocity: [2, 4, 6], position: [1, 0, 0] }),
+        compose: reg.create("compose-transform"),
+        col: reg.create("constant", { type: "color", value: [1, 1, 1, 1] }),
+      },
+      [edge("wind", "out", "compose", "position")],
+      [bind("particleTransform", "compose", "out"), bind("albedo", "col", "out")],
+    );
+    const moving = {
+      simulationMatrix: [2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 5, 0, 0, 1],
+      simulationMotion: [0, 0.25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.5, 0, 0, 0],
+    };
+    const placed = (shader: FXCompiledShader): number[] => {
+      const transform = shader.color.outputs["particleTransform"] ?? "";
+      return (computed(shader, moving)[transform] as number[]).slice(12, 15);
+    };
+    const inEmitter = placed(compiler.compile(graph, buildParticleTarget([], false, "emitter")));
+    [0.5, 1.75, 3].forEach((value, i) => expect(inEmitter[i]).toBeCloseTo(value));
+    /* The velocity as it is in a world-space emitter: nothing left to compute per tick. */
+    expect(compiler.compile(graph, FX_PARTICLE_TARGET).draw).toBeUndefined();
   });
 
   it("computes a Quality node once per tick from the level it draws at", () => {

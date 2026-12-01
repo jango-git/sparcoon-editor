@@ -13,7 +13,10 @@ import { canonicalAttributeSuffix } from "../../core/socket/FXAttribute";
 import { FX_RANDOM_SEED_INPUT } from "../../core/socket/FXReadableBuiltins";
 import type { FXValueType } from "../../core/socket/FXValueType";
 import { FX_VALUE_TYPES } from "../../core/socket/FXValueType";
-import { FX_SIMULATION_MATRIX_INPUT } from "../../core/space/simulationSpace";
+import {
+  FX_SIMULATION_MATRIX_INPUT,
+  FX_SIMULATION_MOTION_INPUT,
+} from "../../core/space/simulationSpace";
 import { FXShaderStage } from "../FXShaderStage";
 import type {
   FXInputRate,
@@ -62,6 +65,8 @@ const PARTICLE_BUILTINS: readonly FXTargetInput[] = [
   { name: "modelMatrix", type: MAT4, stages: BOTH_STAGES, rate: "frame" },
   /** The simulation space into the world (the identity but in an emitter-space emitter). */
   { name: FX_SIMULATION_MATRIX_INPUT, type: MAT4, stages: BOTH_STAGES, rate: "frame" },
+  /** How the simulation space moves through the world (zero but in an emitter-space emitter). */
+  { name: FX_SIMULATION_MOTION_INPUT, type: MAT4, stages: BOTH_STAGES, rate: "frame" },
   // Three declares and updates `viewMatrix` in both prefixes (BOTH_STAGES also keeps a
   // stage-flexible reader like `look-at-camera` from failing the nominal-stage read check).
   { name: "viewMatrix", type: MAT4, stages: BOTH_STAGES, rate: "view" },

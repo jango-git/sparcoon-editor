@@ -29,13 +29,20 @@ function pose(x: number, scale = 1): number[] {
   return [scale, 0, 0, 0, 0, scale, 0, 0, 0, 0, scale, 0, x, 0, 0, 1];
 }
 
-/** An emitter-space emitter's transform: the identity pose, `simulationMatrix` its world matrix. */
-function emitterSpace(simulationMatrix: readonly number[]): FXEmitterTransform {
+const NO_MOTION: readonly number[] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+
+/** An emitter-space emitter's transform: the identity pose, `simulationMatrix` its world matrix,
+ *  moving through the world by `simulationMotion`. */
+function emitterSpace(
+  simulationMatrix: readonly number[],
+  simulationMotion: readonly number[] = NO_MOTION,
+): FXEmitterTransform {
   return {
     worldMatrix: pose(0),
     velocity: [0, 0, 0],
     angularVelocity: [0, 0, 0],
     simulationMatrix,
+    simulationMotion,
   };
 }
 
@@ -48,12 +55,16 @@ function fromWorld(kind: "point" | "direction"): FXGraph<FXBehaviorNode> {
   );
 }
 
-function spawned(graph: FXGraph<FXBehaviorNode>, space: "world" | "emitter"): number[] {
+function spawned(
+  graph: FXGraph<FXBehaviorNode>,
+  space: "world" | "emitter",
+  simulationMotion?: readonly number[],
+): number[] {
   return [
     ...runKernel(graph, {
       phase: "spawn",
       targets: particleBehaviorTargetsFor(graph, false, undefined, space),
-      emitter: emitterSpace(pose(10, 2)),
+      emitter: emitterSpace(pose(10, 2), simulationMotion),
     }).position,
   ];
 }
@@ -108,6 +119,21 @@ describe("simulation space", () => {
     [-4.5, 1, 1.5].forEach((value, i) => expect(point[i]).toBeCloseTo(value, 5));
     const direction = spawned(fromWorld("direction"), "emitter");
     [0.5, 1, 1.5].forEach((value, i) => expect(direction[i]).toBeCloseTo(value, 5));
+  });
+
+  it("measures a Velocity From World against an emitter-space emitter where the velocity is taken", () => {
+    const graph = graphOf(
+      {
+        wind: behavior.create("velocity-from-world", { velocity: [2, 4, 6], position: [1, 0, 0] }),
+      },
+      [],
+      [bind("position", "wind", "out", "spawn")],
+    );
+    /* The emitter moves at 0.5 along x in its own axes and turns, a quarter along y per unit of x. */
+    const motion = [0, 0.25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.5, 0, 0, 0];
+    expect(spawned(graph, "world", motion)).toEqual([2, 4, 6]);
+    const against = spawned(graph, "emitter", motion);
+    [0.5, 1.75, 3].forEach((value, i) => expect(against[i]).toBeCloseTo(value, 5));
   });
 
   it("declares the simulation matrix in a GPU kernel only when an emitter-space graph reads it", () => {

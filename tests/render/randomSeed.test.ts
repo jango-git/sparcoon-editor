@@ -104,6 +104,7 @@ describe("Hash's default seed", () => {
           deltaTime: 0,
           modelMatrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
           simulationMatrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+          simulationMotion: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
           objectVelocity: [0, 0, 0],
           objectAngularVelocity: [0, 0, 0],
           seed,

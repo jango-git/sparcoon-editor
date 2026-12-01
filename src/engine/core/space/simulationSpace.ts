@@ -14,7 +14,9 @@ import { FX_VALUE_TYPES } from "../socket/FXValueType";
  */
 
 /** What an artifact says of `space`: nothing for the world, which the runtime assumes. */
-export function artifactSpaceField(space: FXSimulationSpace): { simulationSpace?: FXSimulationSpace } {
+export function artifactSpaceField(space: FXSimulationSpace): {
+  simulationSpace?: FXSimulationSpace;
+} {
   return space === "world" ? {} : { simulationSpace: space };
 }
 
@@ -26,11 +28,24 @@ export function artifactSpaceLines(space: FXSimulationSpace, indent: string): st
 /** The simulation space into the world: the target input both domains read it by. */
 export const FX_SIMULATION_MATRIX_INPUT = "fxSimulationMatrix";
 
+/**
+ * How the simulation space moves through the world, in its own axes: the target input, in both
+ * domains, whose product with a point of the space (`w` 1) is the velocity of that point. Zero in
+ * a world-space emitter.
+ */
+export const FX_SIMULATION_MOTION_INPUT = "fxSimulationMotion";
+
 const VEC4 = FX_VALUE_TYPES.vec4;
 const MAT3 = FX_VALUE_TYPES.mat3;
 
 /** The reads a node converting by these needs. */
 export const SPACE_READS: readonly string[] = [FX_SIMULATION_MATRIX_INPUT];
+
+/** The reads a node converting a velocity needs. */
+export const VELOCITY_SPACE_READS: readonly string[] = [
+  FX_SIMULATION_MATRIX_INPUT,
+  FX_SIMULATION_MOTION_INPUT,
+];
 
 interface FXSpaceContext {
   readonly target: { read: (name: string) => FXExpr; simulationSpace: FXSimulationSpace };
@@ -105,4 +120,25 @@ export function simulationToWorld(
     () => worldToSimulationMatrix(context),
     context,
   );
+}
+
+/**
+ * The world-space `velocity` of something at the simulation-space point `at`, in the simulation
+ * space: turned and scaled as a direction, less the velocity of the space itself at that point.
+ * What moves with an emitter-space emitter has no velocity in its space.
+ */
+export function worldVelocityToSimulation(
+  velocity: FXExpr,
+  at: FXExpr,
+  context: FXSpaceContext,
+): FXExpr {
+  if (context.target.simulationSpace === "world") {
+    return velocity;
+  }
+  const { fn, target } = context;
+  const carried = fn.swizzle(
+    fn.mul(target.read(FX_SIMULATION_MOTION_INPUT), fn.construct(VEC4, at, fn.lit(1))),
+    "xyz",
+  );
+  return fn.sub(worldToSimulation(velocity, "direction", context), carried);
 }

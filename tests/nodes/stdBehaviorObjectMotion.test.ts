@@ -23,6 +23,7 @@ function fixture(
     velocity,
     angularVelocity,
     simulationMatrix: IDENTITY_MATRIX,
+    simulationMotion: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
   };
 }
 

@@ -159,6 +159,16 @@ or the lights convert what they read. A value meant in world coordinates enters 
 through **From World**, for example gravity pointing down in the world: in an Emitter graph the
 Gravity node's acceleration turns with the emitter.
 
+A velocity in an Emitter graph is measured against the emitter. Object Velocity, Object Angular
+Velocity and Point Velocity are zero there, except in a particle born from a reaction, which reads
+how its source moved against the emitter. The Velocity of a point on a mesh of the game's scene is
+how the point moves against the emitter, so a mesh that moves with the emitter adds none.
+
+**Velocity From World** brings a world-space velocity, a wind for example, into an Emitter graph.
+With nothing wired it gives how the world moves past the emitter, which makes particles lag
+behind a moving emitter or stretch against its motion. Its Position is the point of the emitter's
+frame the velocity is taken at, which matters once the emitter turns.
+
 ## Quality levels
 
 The game plays every effect at one of three quality levels, **Low**, **Medium** or **High**,

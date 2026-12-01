@@ -1251,7 +1251,7 @@
     }
   },
   "object-angular-velocity": {
-    "description": "The object's torque (axis * radians/second) in the simulation space, as a vec3.",
+    "description": "The object's torque (axis * radians/second) in the simulation space, as a vec3. Zero in an Emitter emitter, which does not turn against itself.",
     "label": "Object Torque",
     "outputs": {
       "out": {
@@ -1260,7 +1260,7 @@
     }
   },
   "object-velocity": {
-    "description": "The object's linear velocity (units/second) in the simulation space, as a vec3.",
+    "description": "The object's linear velocity (units/second) in the simulation space, as a vec3. Zero in an Emitter emitter, which does not move against itself.",
     "label": "Object Velocity",
     "outputs": {
       "out": {
@@ -1481,7 +1481,7 @@
     "searchTags": ["random", "point", "sample", "surface", "geometry", "model", "shape", "emit"]
   },
   "random-scene-mesh-point": {
-    "description": "Random Mesh Point on a mesh of the scene, where the app draws the mesh, in the simulation space: the point taken through the mesh's world matrix, the normal through its normal matrix. In the update, with the particle's seed, a particle stays on its point of the moving mesh. The app supplies the Mesh under the asset's name. Velocity is how fast that point moves, from the previous pose of the mesh to this one: zero while the mesh holds still or has only one pose yet. Wired into the spawn, it sends a particle off with the mesh's motion.",
+    "description": "Random Mesh Point on a mesh of the scene, where the app draws the mesh, in the simulation space: the point taken through the mesh's world matrix, the normal through its normal matrix. In the update, with the particle's seed, a particle stays on its point of the moving mesh. The app supplies the Mesh under the asset's name. Velocity is how fast that point moves, from the previous pose of the mesh to this one: zero while the mesh holds still or has only one pose yet. In an Emitter emitter it is the point's velocity against the emitter. Wired into the spawn, it sends a particle off with the mesh's motion.",
     "label": "Random Scene Mesh Point",
     "outputs": {
       "normal": {
@@ -1497,7 +1497,7 @@
     "searchTags": ["random", "point", "sample", "surface", "scene", "object", "world", "emit"]
   },
   "random-skinned-mesh-point": {
-    "description": "Random Mesh Point on a skinned mesh of the scene, posed as the app last rendered the mesh, where the app draws it, in the simulation space: each corner of the triangle skinned by its bones, position and normal alike. Until the mesh is first rendered the surface keeps its unposed shape. Points are drawn by the areas of the unposed triangles, so a stretched part of the pose gets fewer points per area. In the update, with the particle's seed, a particle stays on its point of the moving surface. The app supplies the SkinnedMesh under the asset's name. Velocity is how fast that point of the surface moves, from the previous pose to this one, the whole mesh's move included: zero while the mesh holds still or has only one pose yet. Wired into the spawn, it sends a particle off with the surface's motion.",
+    "description": "Random Mesh Point on a skinned mesh of the scene, posed as its skeleton was last updated, where the app draws it, in the simulation space: each corner of the triangle skinned by its bones, position and normal alike. Until the skeleton is first updated the surface keeps its unposed shape. Points are drawn by the areas of the unposed triangles, so a stretched part of the pose gets fewer points per area. In the update, with the particle's seed, a particle stays on its point of the moving surface. The app supplies the SkinnedMesh under the asset's name. Velocity is how fast that point of the surface moves, from the previous pose to this one, the whole mesh's move included: zero while the mesh holds still or has only one pose yet. In an Emitter emitter it is the point's velocity against the emitter. Wired into the spawn, it sends a particle off with the surface's motion.",
     "label": "Random Skinned Mesh Point",
     "outputs": {
       "normal": {
@@ -2551,5 +2551,23 @@
       }
     },
     "searchTags": ["world", "space", "convert", "gravity", "local"]
+  },
+  "velocity-from-world": {
+    "description": "A world-space Velocity in the simulation space. In a World emitter it stays as it is. In an Emitter one it is turned and scaled like a direction, less the emitter's own velocity at Position, a point of the simulation space. With no Velocity wired it is how the world moves past the emitter, for particles that lag behind it or stretch against its motion.",
+    "inputs": {
+      "position": {
+        "label": "Position"
+      },
+      "velocity": {
+        "label": "Velocity"
+      }
+    },
+    "label": "Velocity From World",
+    "outputs": {
+      "out": {
+        "label": "Velocity"
+      }
+    },
+    "searchTags": ["world", "space", "convert", "wind", "motion", "lag", "inertia"]
   }
 }

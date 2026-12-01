@@ -88,6 +88,7 @@ const IDENTITY_EMITTER: FXEmitterTransform = {
   velocity: [0, 0, 0],
   angularVelocity: [0, 0, 0],
   simulationMatrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+  simulationMotion: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
 };
 
 type Bindings = Readonly<Record<string, FXKernelBindingHandle>>;

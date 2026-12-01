@@ -11,7 +11,9 @@ an exported effect needs from the game are in the
 
 - Simulation Space on the Spawn sink: in Emitter, an emitter's particles live in its own frame and
   move, turn and scale with it, trails and ribbons included. World keeps them in the world, as
-  before. The From World node brings a world-space point or direction into an Emitter graph. See
+  before. The From World node brings a world-space point or direction into an Emitter graph. A
+  velocity there is measured against the emitter, so Object Velocity is zero in it, and the
+  Velocity From World node brings a world-space velocity in. See
   [Simulation space](README.md#simulation-space).
 - Quality levels. The game plays effects at Low, Medium or High, picked for the device: below
   High fewer particles spawn and sorting runs less often, and at Low nothing casts a shadow. The
@@ -21,8 +23,8 @@ an exported effect needs from the game are in the
 - The agent API's `scene.setMinQuality` sets the level an object is shown from, and
   `preview.setQuality` plays the preview at a level.
 - Random Scene Mesh Point and Random Skinned Mesh Point give a random point on a mesh of the
-  game's scene, in the world where the game draws it, a skinned one in the pose the game last drew
-  it in, and the surface's velocity there. Wired into the spawn, the velocity sends a particle off
+  game's scene, in the world where the game draws it, a skinned one in the pose of its skeleton,
+  and the surface's velocity there. Wired into the spawn, the velocity sends a particle off
   with the surface's motion. In the update, with the particle's seed, a particle stays on its point
   of the moving surface.
 - A particle emitter's Geometry takes Variants: several meshes of the library, each with a

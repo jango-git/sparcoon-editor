@@ -1,4 +1,9 @@
-import { FX_OBJECT_ENTRIES, FXWorld } from "sparcoon";
+import {
+  FX_OBJECT_ENTRIES,
+  FX_TRANSFORM_FEEDBACK_SIMULATION_MOTION_UNIFORM,
+  type FXSimulationSpace,
+  FXWorld,
+} from "sparcoon";
 import { FXEmitter } from "sparcoon/editor";
 import {
   Bone,
@@ -16,6 +21,7 @@ import { describe, expect, it } from "vitest";
 import { compileBehaviorBundle } from "../../src/engine/behavior/FXCompiledBehaviorBundle";
 import { fusedVertexSource } from "../../src/engine/behavior/FXKernelBuildStandard.Internal";
 import { particleBehaviorTargetsFor } from "../../src/engine/behavior/FXParticleBehaviorTarget";
+import { artifactSpaceField } from "../../src/engine/core/space/simulationSpace";
 import {
   assembleBehaviorArtifact,
   assembleGpuKernelArtifact,
@@ -104,15 +110,22 @@ function pose(mesh: SkinnedMesh): void {
   mesh.skeleton.update();
 }
 
-/** What the newborns of `run` read at `output` of `node` on the CPU; `run` calls `birth` for one. */
+/**
+ * What the newborns of `run` read at `output` of `node` on the CPU, in an emitter simulating in
+ * `space`; `run` calls `birth` for one, and moves the emitter it is given.
+ */
 function newbornsReading(
   node: FXNode,
   output: FXOutput,
   mesh: Mesh,
-  run: (birth: () => void) => void,
+  run: (birth: () => void, emitter: FXEmitter) => void,
+  space: FXSimulationSpace = "world",
 ): Vector3[] {
   const graph = graphPlacingAt(node, output);
-  const { kernel } = compileBehaviorBundle(graph, particleBehaviorTargetsFor(graph));
+  const { kernel } = compileBehaviorBundle(
+    graph,
+    particleBehaviorTargetsFor(graph, false, undefined, space),
+  );
   const behavior = assembleBehaviorArtifact(kernel);
   const stride = behavior.buffers.reduce((sum, buffer) => sum + buffer.stride, 0);
   let offset = 0;
@@ -133,7 +146,7 @@ function newbornsReading(
       },
     },
     {
-      particles: unlitArtifact(),
+      particles: { ...unlitArtifact(), ...artifactSpaceField(space) },
       geometries: { arm: mesh.geometry },
       meshes: { arm: mesh },
       expectedCapacity: 4,
@@ -143,7 +156,7 @@ function newbornsReading(
     run(() => {
       emitter.burst(1);
       FXWorld.update(0);
-    });
+    }, emitter);
   } finally {
     emitter.destroy();
   }
@@ -200,6 +213,32 @@ describe("random-scene-mesh-point", () => {
     expect(still.length()).toBe(0);
     expect(moving.distanceTo(new Vector3(5, 0, 0))).toBeLessThan(1e-3);
   });
+
+  it("measures the velocity against an emitter-space emitter, none for a mesh that moves with it", () => {
+    const velocityWhile = (emitterMoves: boolean): Vector3 => {
+      const mesh = rock();
+      const read = newbornsReading(
+        "random-scene-mesh-point",
+        "velocity",
+        mesh,
+        (_birth, emitter) => {
+          FXWorld.update(0.02);
+          mesh.position.x += 0.1;
+          mesh.updateMatrixWorld(true);
+          if (emitterMoves) {
+            emitter.position.x += 0.1;
+          }
+          /* Born in the tick that measures the emitter's move, not in a paused one after it. */
+          emitter.burst(1);
+          FXWorld.update(0.02);
+        },
+        "emitter",
+      );
+      return read[0] ?? new Vector3(Number.NaN);
+    };
+    expect(velocityWhile(true).length()).toBeLessThan(1e-3);
+    expect(velocityWhile(false).distanceTo(new Vector3(5, 0, 0))).toBeLessThan(1e-3);
+  });
 });
 
 describe("random-skinned-mesh-point", () => {
@@ -224,6 +263,19 @@ describe("random-skinned-mesh-point", () => {
       });
       expect(posed.distanceTo(expected)).toBeLessThan(1e-5);
     }
+  });
+
+  it("skins a mesh in the detached bind mode where three draws it, moved by its own world matrix", () => {
+    const mesh = arm();
+    mesh.bindMode = "detached";
+    mesh.position.set(-3, 1, 2);
+    pose(mesh);
+    const position = newbornReading("random-skinned-mesh-point", "position", mesh);
+    const expected = new Vector3();
+    weightsAt(shapePoint()).forEach((weight, corner) => {
+      expected.addScaledVector(drawn(mesh, corner), weight);
+    });
+    expect(position.distanceTo(expected)).toBeLessThan(1e-5);
   });
 
   it("turns the normal with the skin", () => {
@@ -291,9 +343,12 @@ describe("random-skinned-mesh-point", () => {
 
 describe("scene mesh point artifacts", () => {
   /** The fused GPU program and the JS artifact of a graph placing particles at `output`. */
-  function artifactsPlacingAt(node: FXNode, output: FXOutput) {
+  function artifactsPlacingAt(node: FXNode, output: FXOutput, space: FXSimulationSpace = "world") {
     const graph = graphPlacingAt(node, output);
-    const bundle = compileBehaviorBundle(graph, particleBehaviorTargetsFor(graph, true));
+    const bundle = compileBehaviorBundle(
+      graph,
+      particleBehaviorTargetsFor(graph, true, undefined, space),
+    );
     const program = bundle.standardProgram;
     if (program === undefined) {
       throw new Error("no GPU program");
@@ -343,6 +398,15 @@ describe("scene mesh point artifacts", () => {
     expect(fusedVertexSource(skinned.program)).toContain(
       `uniform sampler2D ${uniform}_previousBones;`,
     );
+  });
+
+  it("declares the motion of the simulation space only where an emitter-space velocity reads it", () => {
+    const declaration = `uniform mat4 ${FX_TRANSFORM_FEEDBACK_SIMULATION_MOTION_UNIFORM};`;
+    const source = (output: FXOutput, space: FXSimulationSpace): string =>
+      fusedVertexSource(artifactsPlacingAt("random-scene-mesh-point", output, space).program);
+    expect(source("velocity", "emitter")).toContain(declaration);
+    expect(source("position", "emitter")).not.toContain(declaration);
+    expect(source("velocity", "world")).not.toContain(declaration);
   });
 
   it("computes neither the normal nor the previous pose for the position alone", () => {

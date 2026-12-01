@@ -129,6 +129,7 @@ const IDENTITY_TRANSFORM = {
   velocity: [0, 0, 0],
   angularVelocity: [0, 0, 0],
   simulationMatrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+  simulationMotion: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
 };
 const NOTHING_INHERITED = new Float32Array(0);
 

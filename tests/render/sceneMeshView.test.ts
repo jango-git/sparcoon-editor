@@ -1,5 +1,5 @@
 import type { LineBasicMaterial, LineSegments, Mesh } from "three";
-import { BufferGeometry } from "three";
+import { BufferAttribute, BufferGeometry } from "three";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { RENDER_SINK_ID } from "../../src/domain/nodePalette";
@@ -18,6 +18,14 @@ import { createTestState } from "../helpers/testDocument";
 
 function harness(): { store: Store; emitters: SceneEmitters } {
   return { store: new Store(createTestState()), emitters: createPreview() };
+}
+
+/** A mesh asset's geometry: one triangle. */
+function triangle(): BufferGeometry {
+  return new BufferGeometry().setAttribute(
+    "position",
+    new BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), 3),
+  );
 }
 
 /** Like {@link harness}, but with a caller-controlled mesh-geometry resolver (mutate `geometries`
@@ -140,7 +148,7 @@ describe("SceneEmitters: custom mesh-asset geometry", () => {
   it("renders the resolved custom geometry, and falls back to the plane primitive when the referenced mesh asset is deleted - even with no other structural edit", () => {
     const { store, emitters, geometries } = harnessWithMeshGeometries();
     const id = addVfxMesh(store);
-    const wheel = new BufferGeometry();
+    const wheel = triangle();
     geometries["wheel"] = wheel;
 
     updateNodeParam(store, "renderGraph", RENDER_SINK_ID, "geometry", "mesh:wheel");
@@ -161,7 +169,7 @@ describe("SceneEmitters: custom mesh-asset geometry", () => {
   it("rebuilds when the same-named mesh asset is replaced with different baked geometry", () => {
     const { store, emitters, geometries } = harnessWithMeshGeometries();
     const id = addVfxMesh(store);
-    const first = new BufferGeometry();
+    const first = triangle();
     geometries["wheel"] = first;
     updateNodeParam(store, "renderGraph", RENDER_SINK_ID, "geometry", "mesh:wheel");
     emitters.sync(store.getSource().scene);
@@ -169,7 +177,7 @@ describe("SceneEmitters: custom mesh-asset geometry", () => {
 
     // A re-upload replaces the cached object at the same name (MeshAssetScene.sync builds a
     // fresh BufferGeometry whenever the baked source changed).
-    const second = new BufferGeometry();
+    const second = triangle();
     geometries["wheel"] = second;
     emitters.sync(store.getSource().scene);
     expect((emitters.entityObject(vfxMeshEntity(id)) as Mesh).geometry).toBe(second);

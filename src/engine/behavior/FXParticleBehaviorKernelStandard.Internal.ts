@@ -7,6 +7,7 @@ import {
   FX_TRANSFORM_FEEDBACK_QUALITY_UNIFORM,
   FX_TRANSFORM_FEEDBACK_RAND_SEED_UNIFORM,
   FX_TRANSFORM_FEEDBACK_SIMULATION_MATRIX_UNIFORM,
+  FX_TRANSFORM_FEEDBACK_SIMULATION_MOTION_UNIFORM,
 } from "sparcoon";
 
 import type { FXCompiledDrawStage, FXTypedLocal } from "../core/codegen/drawStage.Internal";
@@ -32,6 +33,7 @@ import type { FXExprBuilderApi } from "../core/ir/FXExprBuilder";
 import { coerceNumeric, construct, createBuilders, ref } from "../core/ir/FXExprBuilder";
 import { FX_FUNCTIONS, signaturesFrom } from "../core/ir/FXFunctions.Internal";
 import { collectGLSLHelper, type FXGLSLHelperName } from "../core/ir/FXHelpers.Internal";
+import { refNamesIn } from "../core/ir/visit.Internal";
 import { FX_ASSET_KINDS, type FXAssetKind } from "../core/nodes/FXAssetKind";
 import { socketRefKey } from "../core/socket/FXSocket";
 import type { FXValueType } from "../core/socket/FXValueType";
@@ -55,7 +57,7 @@ import {
   inheritedUniform,
   inheritedUniformRead,
   SCENE_DEPTH_UNIFORMS,
-  SIMULATION_MATRIX_UNIFORM,
+  SIMULATION_SPACE_UNIFORMS,
   transformFeedbackUniformBudget,
 } from "./FXKernelUniformsStandard.Internal";
 import {
@@ -127,6 +129,7 @@ const EMITTER_FIELD_UNIFORMS: Readonly<Record<FXEmitterTransformField, string>> 
   velocity: FX_TRANSFORM_FEEDBACK_OBJECT_VELOCITY_UNIFORM,
   angularVelocity: FX_TRANSFORM_FEEDBACK_OBJECT_ANGULAR_VELOCITY_UNIFORM,
   simulationMatrix: FX_TRANSFORM_FEEDBACK_SIMULATION_MATRIX_UNIFORM,
+  simulationMotion: FX_TRANSFORM_FEEDBACK_SIMULATION_MOTION_UNIFORM,
 };
 
 /**
@@ -230,14 +233,24 @@ class FXKernelStateStandard {
     return this.resources.nameOf(kind, name, () => this.uniqueName());
   }
 
-  /** Declares the uniforms of the resources the locals `roots` (what the phase writes) read, once
-   *  every node has emitted its locals. */
-  public declareResources(roots: Iterable<string>): void {
-    this.resourceReads = this.resources.readIn(
-      withoutDeadLocals(this.locals, roots).map((local) => local.expr),
-    );
+  /**
+   * Declares what the locals `roots` (what the phase writes) read, once every node has emitted its
+   * locals: the uniforms of the resources, and those of the simulation space of `target`, which
+   * only an emitter-space kernel reads.
+   */
+  public declareResources(roots: Iterable<string>, target: FXKernelTarget): void {
+    const live = withoutDeadLocals(this.locals, roots).map((local) => local.expr);
+    this.resourceReads = this.resources.readIn(live);
     for (const uniform of this.resourceReads.declarations) {
       this.declareUniform(uniform);
+    }
+    const read = new Set(refNamesIn(live, "targetInput"));
+    for (const input of target.inputs) {
+      const uniform =
+        input.host?.kind === "emitter" ? SIMULATION_SPACE_UNIFORMS[input.host.field] : undefined;
+      if (uniform !== undefined && read.has(input.name)) {
+        this.declareContractUniform(uniform);
+      }
     }
   }
 
@@ -327,13 +340,6 @@ class FXKernelStateStandard {
     this.uniforms.push(uniform);
   }
 
-  /** Declares the simulation matrix's contract uniform, once, for a phase reading it. */
-  public declareSimulationMatrix(): void {
-    if (!this.uniforms.includes(SIMULATION_MATRIX_UNIFORM)) {
-      this.declareContractUniform(SIMULATION_MATRIX_UNIFORM);
-    }
-  }
-
   /** Declares the scene depth's contract uniforms, for a phase with a node reading it. */
   public declareSceneDepth(): void {
     this.readsSceneDepth = true;
@@ -399,9 +405,6 @@ class FXParticleKernelContextStandard
       throw new Error(
         `FXKernelContextStandard.readTargetInput: target "${this.target.name}" provides no builtin "${name}"`,
       );
-    }
-    if (input.host?.kind === "emitter" && input.host.field === "simulationMatrix") {
-      this.state.declareSimulationMatrix();
     }
     // Unlike the JS backend, a vector target input is never expanded into per-component refs -
     // the resolver below maps the whole name straight to a natively vector-typed `in` attribute.
@@ -553,10 +556,10 @@ function buildPhaseStandard(
     }
   }
 
-  state.declareResources([
-    ...writes.map((write) => write.variable),
-    ...(kill === undefined ? [] : [kill]),
-  ]);
+  state.declareResources(
+    [...writes.map((write) => write.variable), ...(kill === undefined ? [] : [kill])],
+    target,
+  );
   return {
     uniforms: state.declared,
     assemble: (otherUniforms) =>

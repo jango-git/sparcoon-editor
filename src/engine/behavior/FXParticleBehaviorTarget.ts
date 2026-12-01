@@ -19,7 +19,10 @@ import { canonicalAttributeSuffix } from "../core/socket/FXAttribute";
 import { FX_RANDOM_SEED_INPUT } from "../core/socket/FXReadableBuiltins";
 import type { FXValueType } from "../core/socket/FXValueType";
 import { FX_VALUE_TYPES } from "../core/socket/FXValueType";
-import { FX_SIMULATION_MATRIX_INPUT } from "../core/space/simulationSpace";
+import {
+  FX_SIMULATION_MATRIX_INPUT,
+  FX_SIMULATION_MOTION_INPUT,
+} from "../core/space/simulationSpace";
 import type { FXBehaviorNode } from "./FXBehaviorNode";
 import type { FXKernelBufferLayout, FXKernelIntegration } from "./FXCompiledKernel";
 import { collectInheritRequests, planInherits } from "./FXInherit";
@@ -162,13 +165,18 @@ const EMITTER_HOST_INPUTS: readonly FXKernelTargetInput[] = [
   },
 ];
 
-/** The simulation space into the world, readable in both phases (`FXEmitterTransform.
- *  simulationMatrix`). */
-const SIMULATION_MATRIX_INPUTS: readonly FXKernelTargetInput[] = [
+/** The simulation space into the world and how it moves through it, readable in both phases
+ *  (`FXEmitterTransform.simulationMatrix` and `simulationMotion`). */
+const SIMULATION_SPACE_INPUTS: readonly FXKernelTargetInput[] = [
   {
     name: FX_SIMULATION_MATRIX_INPUT,
     type: MAT4,
     host: { kind: "emitter", field: "simulationMatrix" },
+  },
+  {
+    name: FX_SIMULATION_MOTION_INPUT,
+    type: MAT4,
+    host: { kind: "emitter", field: "simulationMotion" },
   },
 ];
 
@@ -390,7 +398,7 @@ export function buildParticleBehaviorTargets(
     inputs: [
       ...readInputs,
       ...SPAWN_EMITTER_HOST_INPUTS,
-      ...SIMULATION_MATRIX_INPUTS,
+      ...SIMULATION_SPACE_INPUTS,
       ...PARTICLE_INDEX_INPUTS,
       FX_SEED_INPUT,
       FX_QUALITY_INPUT,
@@ -409,7 +417,7 @@ export function buildParticleBehaviorTargets(
       ...readInputs,
       FX_DT_INPUT,
       ...EMITTER_HOST_INPUTS,
-      ...SIMULATION_MATRIX_INPUTS,
+      ...SIMULATION_SPACE_INPUTS,
       ...PARTICLE_INDEX_INPUTS,
       FX_SEED_INPUT,
       FX_QUALITY_INPUT,

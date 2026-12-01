@@ -13,8 +13,6 @@ import {
   MeshStandardMaterial,
   type Scene,
   SkinnedMesh,
-  type Texture,
-  type WebGLRenderer,
 } from "three";
 
 import { type MeshAsset, previewClipOf } from "../model/editorState";
@@ -61,7 +59,7 @@ class MeshAssetObject {
     }
   }
 
-  public pose(time: number, renderer: WebGLRenderer): void {
+  public pose(time: number): void {
     const skeleton = this.skinnedMesh?.skeleton;
     if (skeleton === undefined) {
       this.built.root.updateMatrixWorld(true);
@@ -70,10 +68,6 @@ class MeshAssetObject {
     this.mixer.setTime(time);
     this.built.root.updateMatrixWorld(true);
     skeleton.update();
-    if (renderer.capabilities.floatVertexTextures) {
-      const texture = skeleton.boneTexture ?? skeleton.computeBoneTexture().boneTexture;
-      renderer.initTexture(texture as Texture);
-    }
   }
 
   public dispose(): void {
@@ -88,10 +82,7 @@ class MeshAssetObject {
 export class MeshAssetScene {
   private readonly cache: LibraryCache<MeshAsset, MeshAssetObject>;
 
-  constructor(
-    scene: Scene,
-    private readonly renderer: WebGLRenderer,
-  ) {
+  constructor(scene: Scene) {
     this.cache = new LibraryCache(
       (asset) => new MeshAssetObject(asset, scene),
       (object) => object.dispose(),
@@ -128,7 +119,7 @@ export class MeshAssetScene {
   /** Places every mesh, and poses every skinned mesh at `time` seconds of its clip, looping. */
   public pose(time: number): void {
     for (const object of Object.values(this.cache.all())) {
-      object.pose(time, this.renderer);
+      object.pose(time);
     }
   }
 

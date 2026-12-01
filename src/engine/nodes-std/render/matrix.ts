@@ -4,7 +4,12 @@ import { defineNode } from "../../core/nodes/defineNode";
 import type { FXParamSpec } from "../../core/nodes/FXParamSpec";
 import type { FXGLSLTypeName, FXValueType } from "../../core/socket/FXValueType";
 import { FX_VALUE_TYPES, matrixDimension } from "../../core/socket/FXValueType";
-import { SPACE_READS, worldToSimulation } from "../../core/space/simulationSpace";
+import {
+  SPACE_READS,
+  VELOCITY_SPACE_READS,
+  worldToSimulation,
+  worldVelocityToSimulation,
+} from "../../core/space/simulationSpace";
 import {
   CAMERA_MODEL_PARAM,
   cameraDirectionForModel,
@@ -716,6 +721,31 @@ export const fxFromWorld = defineNode({
 });
 
 /**
+ * A world-space velocity in the emitter's simulation space, measured at `position`, a point of
+ * that space: the value itself in a world-space emitter, and in an emitter-space one turned and
+ * scaled as a direction, less the emitter's own velocity at that point. With the default zero
+ * velocity it is how the world moves past the emitter.
+ */
+export const fxVelocityFromWorld = defineNode({
+  type: "velocity-from-world",
+  domain: "shared",
+  stage: "param",
+  phase: "param",
+  category: "matrix",
+  inputs: {
+    velocity: { type: "vec3", value: [0, 0, 0] },
+    position: { type: "vec3", value: [0, 0, 0] },
+  },
+  outputs: { out: { type: "vec3" } },
+  params: {},
+  cost: 30,
+  reads: VELOCITY_SPACE_READS,
+  build: ({ inputs, target, local, fn }) => ({
+    out: worldVelocityToSimulation(inputs["velocity"], inputs["position"], { target, local, fn }),
+  }),
+});
+
+/**
  * The object's frame into the simulation space as a mat4 source, reading the `modelMatrix`
  * builtin - its world (model) matrix for a VFX mesh and a world-space emitter (in spawn, as it
  * stood at each particle's birth), the identity for an emitter-space one (in spawn, the pose a
@@ -757,7 +787,9 @@ export const fxInverseWorldMatrix = defineNode({
 
 /**
  * The object's linear velocity (units/second) in the simulation space, reading the
- * `objectVelocity` builtin - derived once per tick from the emitter/mesh's `matrixWorld`.
+ * `objectVelocity` builtin - derived once per tick from the emitter/mesh's `matrixWorld`. Zero in
+ * an emitter-space emitter, which does not move against itself (in spawn, the velocity of the pose
+ * a birth comes from against the emitter).
  */
 export const fxObjectVelocity = defineNode({
   type: "object-velocity",
@@ -792,9 +824,9 @@ export const fxObjectAngularVelocity = defineNode({
 });
 
 /**
- * The world-space velocity of a point rigidly attached to the object at `offset` from its origin:
- * `velocity + cross(torque, offset)`. `offset` must be world-space (no conversion performed here)
- * - a local `PARTICLE_POSITION` offset needs converting first, or the cross product is meaningless.
+ * The velocity of a point rigidly attached to the object at `offset` from its origin, in the
+ * simulation space like its inputs: `velocity + cross(torque, offset)`. `offset` is measured in
+ * the simulation space from the object's origin, not in the object's own frame.
  */
 export const fxObjectPointVelocity = defineNode({
   type: "point-velocity",
@@ -871,6 +903,7 @@ export const FX_RENDER_MATRIX_NODES: readonly FXNodeDefinition[] = [
   fxMatrixToMat3,
   fxWorldMatrix,
   fxFromWorld,
+  fxVelocityFromWorld,
   fxInverseWorldMatrix,
   fxObjectVelocity,
   fxObjectAngularVelocity,

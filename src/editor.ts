@@ -192,7 +192,7 @@ export async function startEditor(root: HTMLElement): Promise<void> {
   }
   const scenes = new SceneAssetRegistry(applyActiveScene);
   // Synchronous, unlike TextureRegistry: no load callback.
-  const meshAssets = new MeshAssetScene(coordinator.scene, coordinator.getRenderer());
+  const meshAssets = new MeshAssetScene(coordinator.scene);
   coordinator.setBeforeRender(() => meshAssets.pose(poseTime()));
   const volumes = new VolumeTextureRegistry(() => pipeline.scheduleRecompute());
   const sceneEmitters = new SceneEmitters(

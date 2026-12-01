@@ -1,9 +1,9 @@
 import {
   FX_BONE_TEXELS,
   FX_OBJECT_FRAME,
+  FX_OBJECT_MOTION,
   FX_OBJECT_NORMAL_FRAME,
   FX_OBJECT_PREVIOUS_FRAME,
-  FX_OBJECT_STATE,
   FX_SKINNED_SURFACE_TEXELS_PER_TRIANGLE,
   FX_SURFACE_HEADER_TEXELS,
   FX_SURFACE_NORMAL_A,
@@ -27,7 +27,9 @@ import { FX_VALUE_TYPES } from "../../core/socket/FXValueType";
 import {
   simulationToWorld,
   SPACE_READS,
+  VELOCITY_SPACE_READS,
   worldToSimulation,
+  worldVelocityToSimulation,
 } from "../../core/space/simulationSpace";
 import { unitOrZero } from "./common";
 
@@ -185,16 +187,14 @@ export const fxRandomMeshPoint = defineNode({
   },
 });
 
-/** The pose of a mesh of the scene, as its object entries give it (sparcoon's
- *  `surfaceTableLayout.ts`). */
+/** The object entries of a surface on a mesh of the scene (see `surfaceTableLayout.ts`). */
 interface FXObjectFrames {
-  /** The frame now and at the previous pose: a mesh's world matrix, a skinned mesh's bind matrix. */
+  /** The object's frame: a mesh's world matrix, a skinned mesh's bind matrix. */
   readonly frame: FXExpr;
+  /** The frame at the previous pose. */
   readonly previousFrame: FXExpr;
-  /** The normal matrix of the frame. */
-  readonly normalFrame: FXExpr;
-  /** 1 once the object holds a pose, else 0. */
-  readonly posed: FXExpr;
+  /** A mesh's normal frame, which takes its normals into the world at any length. */
+  readonly normalFrame: () => FXExpr;
   /** 1 over the time from the previous pose to this one, 0 while the object holds still. */
   readonly motion: FXExpr;
 }
@@ -214,12 +214,12 @@ function objectFrames(
   return {
     frame: matrix("ob_frame", "objectEntry", FX_OBJECT_FRAME),
     previousFrame: matrix("ob_previousFrame", "previousObjectEntry", FX_OBJECT_PREVIOUS_FRAME),
-    normalFrame: local(
-      "ob_normalFrame",
-      fn.construct(MAT3, normalColumn(0), normalColumn(1), normalColumn(2)),
-    ),
-    posed: fn.swizzle(entry("objectEntry", FX_OBJECT_STATE), "x"),
-    motion: fn.swizzle(entry("previousObjectEntry", FX_OBJECT_STATE), "y"),
+    normalFrame: () =>
+      local(
+        "ob_normalFrame",
+        fn.construct(MAT3, normalColumn(0), normalColumn(1), normalColumn(2)),
+      ),
+    motion: fn.swizzle(entry("previousObjectEntry", FX_OBJECT_MOTION), "x"),
   };
 }
 
@@ -237,15 +237,23 @@ function noObjectPoint(fn: FXExprBuilderApi): Record<string, FXExpr> {
   };
 }
 
-/** The world-space outputs of a node sampling a mesh of the scene, in the simulation space. */
+/**
+ * The world-space outputs of a node sampling a mesh of the scene, in the simulation space: the
+ * velocity against the space itself where the point is, so a mesh that moves with an emitter-space
+ * emitter gives its particles no velocity of that move a second time.
+ */
 function objectPointInSimulationSpace(
   outputs: { position: FXExpr; normal: FXExpr; velocity: FXExpr },
   space: Parameters<typeof worldToSimulation>[2],
 ): Record<string, FXExpr> {
+  const position = space.local(
+    "ob_simulationPosition",
+    worldToSimulation(outputs.position, "point", space),
+  );
   return {
-    position: worldToSimulation(outputs.position, "point", space),
+    position,
     normal: worldToSimulation(outputs.normal, "normal", space),
-    velocity: worldToSimulation(outputs.velocity, "direction", space),
+    velocity: worldVelocityToSimulation(outputs.velocity, position, space),
   };
 }
 
@@ -257,10 +265,10 @@ const OBJECT_POINT_OUTPUTS = {
 } as const;
 
 /**
- * Random Mesh Point on a mesh of the scene, in the world: the point and the normal taken through
- * the mesh's world matrix (the normal through its normal matrix), as three draws the mesh. Its
- * velocity is how far the point moved from the previous pose of the mesh to this one, over the
- * time between them: zero while the mesh holds still or has one pose yet.
+ * Random Mesh Point on a mesh of the scene, in the world: the point taken through the mesh's world
+ * matrix and the normal through its normal frame, as three draws the mesh. Its velocity is how far
+ * the point moved from the previous pose of the mesh to this one, over the time between them: zero
+ * while the mesh holds still or has one pose yet.
  */
 export const fxRandomSceneMeshPoint = defineNode({
   type: "random-scene-mesh-point",
@@ -272,7 +280,7 @@ export const fxRandomSceneMeshPoint = defineNode({
   outputs: OBJECT_POINT_OUTPUTS,
   params: {},
   assets: { mesh: "sceneMesh" },
-  reads: SPACE_READS,
+  reads: VELOCITY_SPACE_READS,
   cost: ({ params }) => (params["mesh"] === "" ? 0 : RANDOM_SCENE_MESH_POINT_COST),
   build: ({ inputs, assets, target, local, fn }) => {
     const table = assets["mesh"];
@@ -288,7 +296,7 @@ export const fxRandomSceneMeshPoint = defineNode({
         position,
         normal: fn.call(
           "normalize",
-          fn.mul(object.normalFrame, point.blend(corners(point, FX_SURFACE_NORMAL_A, fn))),
+          fn.mul(object.normalFrame(), point.blend(corners(point, FX_SURFACE_NORMAL_A, fn))),
         ),
         velocity: fn.mul(
           fn.sub(position, through(object.previousFrame, shape, 1, fn)),
@@ -303,11 +311,10 @@ export const fxRandomSceneMeshPoint = defineNode({
 /**
  * Random Mesh Point on a skinned mesh of the scene, in its pose, in the world: each corner of the
  * triangle skinned as three skins a vertex (its four bones' matrices weighted, after the mesh's
- * bind matrix), position and normal alike, without the inverse bind matrix three's shader cancels
- * the model matrix with in its default `attached` bind mode. Where the mesh has no pose yet, the unposed point and normal are taken
- * through the bind matrix. Its velocity is how far the point moved from the previous pose to this
- * one, over the time between them, the mesh's own move included: zero while the mesh holds still
- * or has one pose yet.
+ * bind matrix), position and normal alike. The bone matrices are the runtime's copy of the
+ * skeleton's, which holds what the bind mode and a skeleton without a pose add. Its velocity is
+ * how far the point moved from the previous pose to this one, over the time between them, the
+ * mesh's own move included: zero while the mesh holds still or has one pose yet.
  */
 export const fxRandomSkinnedMeshPoint = defineNode({
   type: "random-skinned-mesh-point",
@@ -319,7 +326,7 @@ export const fxRandomSkinnedMeshPoint = defineNode({
   outputs: OBJECT_POINT_OUTPUTS,
   params: {},
   assets: { mesh: "skinnedMesh" },
-  reads: SPACE_READS,
+  reads: VELOCITY_SPACE_READS,
   cost: ({ params }) => (params["mesh"] === "" ? 0 : RANDOM_SKINNED_MESH_POINT_COST),
   build: ({ inputs, assets, target, local, fn }) => {
     const table = assets["mesh"];
@@ -383,20 +390,12 @@ export const fxRandomSkinnedMeshPoint = defineNode({
       };
     };
     const skinned = [skinCorner(0), skinCorner(1), skinCorner(2)] as const;
-    const blendPosed = (unposed: FXExpr, field: "position" | "normal"): FXExpr =>
-      fn.call(
-        "mix",
-        unposed,
-        point.blend(eachCorner((corner) => skinned[corner][field])),
-        object.posed,
-      );
+    const blended = (field: "position" | "normal"): FXExpr =>
+      point.blend(eachCorner((corner) => skinned[corner][field]));
     return objectPointInSimulationSpace(
       {
-        position: blendPosed(through(object.frame, point.blend(positions), 1, fn), "position"),
-        normal: fn.call(
-          "normalize",
-          blendPosed(fn.mul(object.normalFrame, point.blend(normals)), "normal"),
-        ),
+        position: blended("position"),
+        normal: fn.call("normalize", blended("normal")),
         velocity: fn.mul(
           point.blend(
             eachCorner((corner) =>
