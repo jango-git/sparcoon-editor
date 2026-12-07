@@ -25,9 +25,9 @@ const BLEND_NORMAL_OPERATIONS = 22;
 /** `fxApplySphericalClip`: the distance from the centre (7) and its smoothstep (11). */
 const SPHERICAL_CLIP_OPERATIONS = 18;
 
-/** `fxDepthFade`: one depth fetch, two window-depth decodes (~5 each), the gap, the divide and the
- *  clamp. */
-const DEPTH_FADE_OPERATIONS = 16;
+/** `fxDepthFade`: the viewport offset and scale (2), one depth fetch, two window-depth decodes
+ *  (~5 each), the gap, the divide and the clamp. */
+const DEPTH_FADE_OPERATIONS = 18;
 
 /** `fxLightnessBlendingMask`: the luminance dot (5), the edge guard (2) and the smoothstep (11). */
 const LIGHTNESS_MASK_OPERATIONS = 18;

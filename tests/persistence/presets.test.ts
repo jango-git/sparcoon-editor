@@ -18,6 +18,10 @@ function readBundledPreset(fileName: string): string {
   return readFileSync(new URL(fileName, PRESETS_DIRECTORY), "utf8");
 }
 
+/** Milliseconds for a test that loads every bundled preset, which takes seconds on its own and
+ *  more beside the rest of the suite. */
+const PRESET_SWEEP_TIMEOUT = 30_000;
+
 describe("bundled project presets", () => {
   it("lists Empty first (the start-over option), then Sparks, ahead of the showcase effects", () => {
     // The only ordering contract: the menu opens with Empty and Sparks; the showcase order is free.
@@ -35,29 +39,37 @@ describe("bundled project presets", () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
-  it("every bundled preset's JSON parses to a document with something in it", async () => {
-    for (const preset of PROJECT_PRESETS) {
-      const source = await loadedProject(readBundledPreset(preset.fileName));
-      expect(source, preset.fileName).toBeDefined();
-      expect(source!.scene.emitters.length, preset.fileName).toBeGreaterThan(0);
-    }
-  });
+  it(
+    "every bundled preset's JSON parses to a document with something in it",
+    async () => {
+      for (const preset of PROJECT_PRESETS) {
+        const source = await loadedProject(readBundledPreset(preset.fileName));
+        expect(source, preset.fileName).toBeDefined();
+        expect(source!.scene.emitters.length, preset.fileName).toBeGreaterThan(0);
+      }
+    },
+    PRESET_SWEEP_TIMEOUT,
+  );
 
-  it("every bundled preset's emitters and meshes actually compile, not just parse", async () => {
-    for (const preset of PROJECT_PRESETS) {
-      const source = await loadedProject(readBundledPreset(preset.fileName));
-      expect(source, preset.fileName).toBeDefined();
-      // As the export compiles them: against the preset's content library.
-      const library = libraryAssetNames(source!);
-      for (const emitter of source!.scene.emitters) {
-        expect(
-          () => compileEmitter(emitter, undefined, library),
-          `${preset.fileName}: ${emitter.name}`,
-        ).not.toThrow();
+  it(
+    "every bundled preset's emitters and meshes actually compile, not just parse",
+    async () => {
+      for (const preset of PROJECT_PRESETS) {
+        const source = await loadedProject(readBundledPreset(preset.fileName));
+        expect(source, preset.fileName).toBeDefined();
+        // As the export compiles them: against the preset's content library.
+        const library = libraryAssetNames(source!);
+        for (const emitter of source!.scene.emitters) {
+          expect(
+            () => compileEmitter(emitter, undefined, library),
+            `${preset.fileName}: ${emitter.name}`,
+          ).not.toThrow();
+        }
+        for (const mesh of source!.scene.meshes) {
+          expect(() => compileMesh(mesh), `${preset.fileName}: ${mesh.name}`).not.toThrow();
+        }
       }
-      for (const mesh of source!.scene.meshes) {
-        expect(() => compileMesh(mesh), `${preset.fileName}: ${mesh.name}`).not.toThrow();
-      }
-    }
-  });
+    },
+    PRESET_SWEEP_TIMEOUT,
+  );
 });

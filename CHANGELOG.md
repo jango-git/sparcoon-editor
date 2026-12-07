@@ -5,7 +5,7 @@ Every notable change to the Sparcoon Editor, as it affects someone making effect
 an exported effect needs from the game are in the
 [runtime's changelog](https://github.com/jango-git/sparcoon/blob/main/CHANGELOG.md).
 
-## Unreleased
+## 0.8.0 - 2026-12-07
 
 ### Added
 
