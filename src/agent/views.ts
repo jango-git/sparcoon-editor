@@ -15,9 +15,10 @@ import type {
   LiveApplyStatus,
   Reaction,
   SourceState,
+  TextureContent,
   TimelineEvent,
 } from "../model/editorState";
-import { resolveGraphOwner } from "../model/editorState";
+import { resolveGraphOwner, textureContentOf } from "../model/editorState";
 import { type GraphName, STRIP_NAMES, type StripName, stripSlot } from "../model/graphSlots";
 import {
   type Quat,
@@ -142,11 +143,13 @@ export interface GraphView {
 }
 
 export interface AssetsView {
+  /** `content` is `"color"` for sRGB color, `"data"` for values read as they are. */
   readonly textures: readonly {
     readonly name: string;
     readonly label: string;
     readonly width: number;
     readonly height: number;
+    readonly content: TextureContent;
   }[];
   /** `clips` are a skinned mesh's animation clips, absent on a mesh without a skin. */
   readonly meshes: readonly {
@@ -325,6 +328,7 @@ export function assetsView(source: SourceState): AssetsView {
       label: asset.label,
       width: asset.width,
       height: asset.height,
+      content: textureContentOf(asset),
     })),
     meshes: source.meshAssets.map((asset) => ({
       name: asset.name,

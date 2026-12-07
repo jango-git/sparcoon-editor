@@ -1,0 +1,67 @@
+import { NoColorSpace, SRGBColorSpace, Texture, TextureLoader } from "three";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { addTextureAsset, setTextureContent } from "../../src/model/commands";
+import { createInitialState, type TextureAsset } from "../../src/model/editorState";
+import { Store } from "../../src/model/store";
+import { normalizeSource } from "../../src/persistence/loadState";
+import { TextureRegistry } from "../../src/render/textureRegistry";
+
+const NORMAL: TextureAsset = {
+  name: "normal",
+  label: "normal.png",
+  dataUrl: "data:,x",
+  width: 1,
+  height: 1,
+};
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe("texture content", () => {
+  it("keeps data through a load and leaves the field out for color", () => {
+    const source = createInitialState().source;
+    const loaded = normalizeSource({
+      ...source,
+      assets: [
+        { ...NORMAL, content: "data" },
+        { ...NORMAL, name: "spark", content: "color" },
+      ],
+    });
+    expect(loaded?.assets).toEqual([
+      { ...NORMAL, content: "data" },
+      { ...NORMAL, name: "spark" },
+    ]);
+  });
+
+  it("sets content as one undo step, and a repeat changes nothing", () => {
+    const store = new Store(createInitialState());
+    addTextureAsset(store, NORMAL);
+    setTextureContent(store, "normal", "data");
+    const marked = store.getSource();
+    expect(marked.assets[0]).toEqual({ ...NORMAL, content: "data" });
+    setTextureContent(store, "normal", "data");
+    expect(store.getSource()).toBe(marked);
+    setTextureContent(store, "normal", "color");
+    expect(store.getSource().assets[0]).toEqual(NORMAL);
+    store.undo();
+    expect(store.getSource().assets[0]).toEqual({ ...NORMAL, content: "data" });
+  });
+
+  it("previews color as sRGB and data as read, remaking the texture when content changes", () => {
+    vi.spyOn(TextureLoader.prototype, "load").mockImplementation(() => new Texture());
+    const registry = new TextureRegistry(() => undefined);
+    registry.sync([NORMAL]);
+    const color = registry.resolve("normal");
+    expect(color.colorSpace).toBe(SRGBColorSpace);
+    const dispose = vi.spyOn(color, "dispose");
+
+    registry.sync([{ ...NORMAL, content: "data" }]);
+    const data = registry.resolve("normal");
+    expect(data).not.toBe(color);
+    expect(data.colorSpace).toBe(NoColorSpace);
+    expect(dispose).toHaveBeenCalledOnce();
+    registry.destroy();
+  });
+});

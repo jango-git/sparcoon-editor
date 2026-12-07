@@ -12,7 +12,10 @@ import {
   type SourceState,
   STUDIO_SCENE_NAME,
   type TextureAsset,
+  type TextureContent,
+  textureContentOf,
   type VolumeAsset,
+  withTextureContent,
 } from "../editorState";
 import type { Store } from "../store";
 import { nextIdentifier } from "./identifier";
@@ -34,6 +37,18 @@ export function removeTextureAsset(store: Store, name: string): void {
   if (assets.length === source.assets.length) {
     return;
   }
+  store.commit({ ...source, assets }, "structural");
+}
+
+/** Sets whether texture asset `name` holds color or data. A repeat of its content is a no-op. */
+export function setTextureContent(store: Store, name: string, content: TextureContent): void {
+  const source = store.getSource();
+  const asset = source.assets.find((existing) => existing.name === name);
+  if (asset === undefined || textureContentOf(asset) === content) {
+    return;
+  }
+  const next = withTextureContent(asset, content);
+  const assets = source.assets.map((existing) => (existing === asset ? next : existing));
   store.commit({ ...source, assets }, "structural");
 }
 

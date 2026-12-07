@@ -100,7 +100,9 @@ describe("agent assets: add", () => {
       { kind: "mesh", name: "Tri" },
     ]);
     const view = api.list();
-    expect(view.textures).toEqual([{ name: "spark", label: "spark.PNG", width: 8, height: 4 }]);
+    expect(view.textures).toEqual([
+      { name: "spark", label: "spark.PNG", width: 8, height: 4, content: "color" },
+    ]);
     expect(view.environments).toEqual([{ name: "studio", label: "studio.hdr", byteSize: 3 }]);
     expect(view.meshes).toEqual([
       { name: "Tri", label: "Tri", vertexCount: 3, shownInScene: false },
@@ -125,6 +127,19 @@ describe("agent assets: add", () => {
     await expect(api.add("broken.glb", new Uint8Array([1, 2, 3]))).rejects.toThrow(/rejected/);
     await expect(api.add("spark.png", "not base64!")).rejects.toThrow(/invalid_argument/);
     await expect(api.add("", "data:,x")).rejects.toThrow(/invalid_argument/);
+  });
+});
+
+describe("agent assets: texture content", () => {
+  it("marks a texture as data, undoably, and refuses a texture it does not have", async () => {
+    const { store, api } = assets();
+    await api.add("normal.png", "data:,x");
+    api.setTextureContent("normal", "data");
+    expect(api.list().textures[0]?.content).toBe("data");
+    store.undo();
+    expect(api.list().textures[0]?.content).toBe("color");
+    expect(() => api.setTextureContent("missing", "data")).toThrow(/not_found/);
+    expect(() => api.setTextureContent("normal", "linear" as "data")).toThrow(/invalid_argument/);
   });
 });
 

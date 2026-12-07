@@ -194,6 +194,9 @@ it at High again.
 ## Assets and preview
 
 - Images become textures, `.glb` and `.gltf` become meshes, `.hdr` becomes a preview environment.
+- An image holds color by default and is read as sRGB. An image of normals, masks or noise is
+  marked as data in its row and read as it is. The exported module tells the game's programmer
+  which textures hold data.
 - A `.glb` gives one asset per mesh: its geometry and, for a skinned mesh, its skin, skeleton and
   the clips that move its bones. The material comes from the render graph. Morph targets are left
   out.

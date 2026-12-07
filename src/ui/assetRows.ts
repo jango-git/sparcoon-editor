@@ -8,6 +8,7 @@ import {
   removeTextureAsset,
   removeVolumeAsset,
   setMeshAssetPreview,
+  setTextureContent,
 } from "../model/commands";
 import {
   type EnvironmentAsset,
@@ -15,6 +16,7 @@ import {
   previewClipOf,
   STUDIO_SCENE_NAME,
   type TextureAsset,
+  textureContentOf,
   type VolumeAsset,
 } from "../model/editorState";
 import {
@@ -122,9 +124,25 @@ export function textureRows(store: Store, usage: ReadonlyMap<string, number>): r
     thumbnailUrl: asset.dataUrl,
     glyph: assetIcons.image,
     detail: t("content.imageSize", { width: String(asset.width), height: String(asset.height) }),
+    twoLines: true,
+    controls: [textureContentControl(store, asset)],
     download: () => save(imageFile(asset)),
     remove: () => removeTextureAsset(store, asset.name),
   }));
+}
+
+/** Whether a texture holds data rather than color, pressed for data. */
+function textureContentControl(store: Store, asset: TextureAsset): AssetRowControl {
+  const data = textureContentOf(asset) === "data";
+  return {
+    kind: "toggle",
+    glyph: assetIcons.colorTexture,
+    activeGlyph: assetIcons.dataTexture,
+    value: data,
+    title: t(data ? "content.textureData" : "content.textureColor"),
+    description: t("content.textureContentTip"),
+    onChange: (on: boolean): void => setTextureContent(store, asset.name, on ? "data" : "color"),
+  };
 }
 
 /**

@@ -24,8 +24,9 @@ import {
   setActiveEnvironment,
   setActiveScene,
   setMeshAssetPreview,
+  setTextureContent,
 } from "../model/commands";
-import { isSceneName, type SourceState } from "../model/editorState";
+import { isSceneName, type SourceState, type TextureContent } from "../model/editorState";
 import { libraryAssetNames } from "../model/selectors";
 import type { Store } from "../model/store";
 import { volumeAssetOf } from "../model/volumeAssets";
@@ -81,6 +82,11 @@ export interface AssetsApi {
    * left out keeps its value.
    */
   setMeshPreview(name: string, preview: MeshAssetPreview): void;
+  /**
+   * Sets what texture asset `name` holds: `"color"` (sRGB, the default) or `"data"` (normals,
+   * masks, noise, read as they are).
+   */
+  setTextureContent(name: string, content: TextureContent): void;
 }
 
 /** Raster MIME types by extension; ingestion only routes `image/*` files to the texture library. */
@@ -253,6 +259,16 @@ export function createAssetsApi(store: Store): AssetsApi {
         throw new AgentError("not_found", `Mesh asset "${name}" has no clip "${preview.clip}".`);
       }
       setMeshAssetPreview(store, name, preview);
+    },
+    setTextureContent: (name, content): void => {
+      if (!store.getSource().assets.some((asset) => asset.name === name)) {
+        throw new AgentError("not_found", `No texture asset "${name}".`);
+      }
+      const value: unknown = content;
+      if (value !== "color" && value !== "data") {
+        throw new AgentError("invalid_argument", 'content must be "color" or "data".');
+      }
+      setTextureContent(store, name, content);
     },
   };
 }

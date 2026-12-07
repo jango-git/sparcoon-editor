@@ -55,6 +55,7 @@ import {
   type VfxDoc,
   type VfxMeshDoc,
   type VolumeAsset,
+  withTextureContent,
 } from "../model/editorState";
 import { withDeclaredTimelineValues } from "../model/timelineValues";
 import {
@@ -313,13 +314,14 @@ function normalizeAssets(raw: unknown): readonly TextureAsset[] {
       typeof value["width"] === "number" &&
       typeof value["height"] === "number"
     ) {
-      assets.push({
+      const asset: TextureAsset = {
         name: value["name"],
         label: typeof value["label"] === "string" ? value["label"] : value["name"],
         dataUrl: value["dataUrl"],
         width: value["width"],
         height: value["height"],
-      });
+      };
+      assets.push(withTextureContent(asset, value["content"] === "data" ? "data" : "color"));
     }
   }
   return assets;

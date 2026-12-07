@@ -5,6 +5,16 @@ Every notable change to the Sparcoon Editor, as it affects someone making effect
 an exported effect needs from the game are in the
 [runtime's changelog](https://github.com/jango-git/sparcoon/blob/main/CHANGELOG.md).
 
+## 0.9.0 - 2026-12-07
+
+### Added
+
+- An image's row marks it as data (normals, masks, noise). The preview reads a data texture as it
+  is, where it read every image as sRGB color before, and the exported module tells the game's
+  programmer which textures hold data. See [Assets and preview](README.md#assets-and-preview).
+- The agent API's `assets.setTextureContent` marks a texture as color or data, and `assets.list()`
+  gives each texture's `content`.
+
 ## 0.8.0 - 2026-12-07
 
 ### Added

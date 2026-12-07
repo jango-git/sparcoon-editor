@@ -306,9 +306,16 @@ export interface TimelineState {
 }
 
 /**
+ * What a texture's texels hold: `"color"` is sRGB-encoded color, read as linear, `"data"` is
+ * values read as they are (normals, masks, noise).
+ */
+export type TextureContent = "color" | "data";
+
+/**
  * A raster image. `name` is a unique param identifier (`^[a-z][A-Za-z0-9]*`) that a Texture node
  * references and that gives the uniform `u_param_<name>`. `label` is the original file name and
- * `dataUrl` the base64 image.
+ * `dataUrl` the base64 image. `content` is present only as `"data"`, read through
+ * {@link textureContentOf}.
  */
 export interface TextureAsset {
   readonly name: string;
@@ -316,6 +323,19 @@ export interface TextureAsset {
   readonly dataUrl: string;
   readonly width: number;
   readonly height: number;
+  readonly content?: "data";
+}
+
+export function textureContentOf(asset: TextureAsset): TextureContent {
+  return asset.content ?? "color";
+}
+
+/** `asset` holding `content`, the field left out for color. */
+export function withTextureContent(
+  { content: _content, ...rest }: TextureAsset,
+  content: TextureContent,
+): TextureAsset {
+  return content === "data" ? { ...rest, content } : rest;
 }
 
 /**

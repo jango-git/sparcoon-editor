@@ -244,6 +244,22 @@ describe("emitProjectModule - structure", () => {
     expect(text).toContain('externalSlots: ["sprite"]');
   });
 
+  it("notes a data texture's slot for the programmer and leaves a color slot bare", () => {
+    const color = emitProjectModule(textureEmitterSource());
+    expect(color).toContain("export interface EffectAssets {\n  sprite: FXExternalTexture;\n}");
+
+    const base = textureEmitterSource();
+    const data = emitProjectModule({
+      ...base,
+      assets: base.assets.map((asset) => ({ ...asset, content: "data" as const })),
+    });
+    expect(data).toContain(
+      "export interface EffectAssets {\n" +
+        "  /** Data, not color. Load it without `SRGBColorSpace`. */\n" +
+        "  sprite: FXExternalTexture;\n}",
+    );
+  });
+
   it("declares a 3D texture asset per volume a behavior samples", () => {
     const text = emitProjectModule(sdfEmitterSource("Rock SDF", ["Rock SDF"]));
     expect(text).toContain('"Rock SDF": Data3DTexture;');

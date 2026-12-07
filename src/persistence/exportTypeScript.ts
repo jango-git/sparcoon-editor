@@ -24,7 +24,7 @@ import {
 } from "../engine/emit/artifactLiterals";
 import { FXKernelModuleWriter } from "../engine/emit/FXKernelModuleWriter";
 import { FXRenderModuleWriter } from "../engine/emit/FXRenderModuleWriter";
-import type { Reaction, SourceState } from "../model/editorState";
+import { type Reaction, type SourceState, textureContentOf } from "../model/editorState";
 import { STRIP_NAMES, type StripName } from "../model/graphSlots";
 import { libraryAssetNames } from "../model/selectors";
 import type { CompiledShadersByGLSLTier } from "./exportCompile";
@@ -218,7 +218,11 @@ export function emitProjectModule(source: SourceState, options: EmitProjectOptio
     textures: [...externalTextureNames],
     ...mapAssetKinds((kind) => [...externalAssetNames[kind]]),
   };
-  const assetsBlock = assetsInterface(className, externalNames);
+  const assetsBlock = assetsInterface(
+    className,
+    externalNames,
+    new Map(source.assets.map((asset) => [asset.name, textureContentOf(asset)])),
+  );
   const needsEmitterType = source.scene.emitters.some(needsLiveGetter);
   const needsMeshType = source.scene.meshes.some(needsLiveGetter);
 

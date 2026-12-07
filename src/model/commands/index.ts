@@ -16,6 +16,7 @@ export {
   setActiveEnvironment,
   setActiveScene,
   setMeshAssetPreview,
+  setTextureContent,
 } from "./assetCommands";
 export {
   addAttribute,

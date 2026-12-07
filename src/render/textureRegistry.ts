@@ -3,18 +3,19 @@
  * external textures. `resolve` falls back to a 1x1 transparent texture.
  */
 
-import type { Texture } from "three";
-import { DataTexture, SRGBColorSpace, TextureLoader } from "three";
+import type { ColorSpace, Texture } from "three";
+import { DataTexture, NoColorSpace, SRGBColorSpace, TextureLoader } from "three";
 
-import type { TextureAsset } from "../model/editorState";
+import { type TextureAsset, type TextureContent, textureContentOf } from "../model/editorState";
 import { LibraryCache } from "./libraryCache";
 
 export class TextureRegistry {
   private readonly loader = new TextureLoader();
   private readonly cache = new LibraryCache<TextureAsset, Texture>(
-    (asset) => this.load(asset.dataUrl),
+    (asset) => this.load(asset),
     (texture) => texture.dispose(),
-    (previous, next) => previous.dataUrl !== next.dataUrl,
+    (previous, next) =>
+      previous.dataUrl !== next.dataUrl || textureContentOf(previous) !== textureContentOf(next),
   );
   private readonly fallback = createTransparentTexture();
 
@@ -33,12 +34,16 @@ export class TextureRegistry {
     this.fallback.dispose();
   }
 
-  private load(dataUrl: string): Texture {
-    const texture = this.loader.load(dataUrl, () => this.onLoaded());
-    // Particle albedo is authored in sRGB, so the sampler must decode to linear on read.
-    texture.colorSpace = SRGBColorSpace;
+  private load(asset: TextureAsset): Texture {
+    const texture = this.loader.load(asset.dataUrl, () => this.onLoaded());
+    texture.colorSpace = colorSpaceOf(textureContentOf(asset));
     return texture;
   }
+}
+
+/** Color decodes from sRGB to linear on read, data is read as it is. */
+function colorSpaceOf(content: TextureContent): ColorSpace {
+  return content === "color" ? SRGBColorSpace : NoColorSpace;
 }
 
 function createTransparentTexture(): Texture {

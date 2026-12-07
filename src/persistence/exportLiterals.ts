@@ -20,6 +20,7 @@ import {
   type Reaction,
   type SourceState,
   type SpawnAction,
+  type TextureContent,
   type TimelineEvent,
   type VfxMeshDoc,
 } from "../model/editorState";
@@ -358,9 +359,15 @@ export function threeAssetTypes(names: ExternalAssetNames): readonly string[] {
 
 /** The `<Name>Assets` constructor-parameter interface. One entry per external asset, in a single
  *  flat namespace shared by every kind. A texture slot takes `FXExternalTexture` (a `Texture`, or
- *  an atlas region of one). A mesh of the scene is asked for once, as a `Mesh` or `SkinnedMesh`,
- *  where an effect also draws or samples its geometry as a shape. */
-export function assetsInterface(className: string, allNames: ExternalAssetNames): string {
+ *  an atlas region of one), and a slot whose library texture holds data says how to load it. A
+ *  mesh of the scene is asked for once, as a `Mesh` or `SkinnedMesh`, where an effect also draws
+ *  or samples its geometry as a shape.
+ *  @param textureContents What each library texture holds, by name. */
+export function assetsInterface(
+  className: string,
+  allNames: ExternalAssetNames,
+  textureContents: ReadonlyMap<string, TextureContent>,
+): string {
   const names = askedNames(allNames);
   const owners = new Map<string, keyof ExternalAssetNames>();
   for (const list of EXTERNAL_LISTS) {
@@ -379,9 +386,18 @@ export function assetsInterface(className: string, allNames: ExternalAssetNames)
     return `export type ${className}Assets = Record<string, never>;`;
   }
   const fields = EXTERNAL_LISTS.flatMap((list) =>
-    names[list].map((name) => `  ${propertyKey(name)}: ${externalTypeOf(list)};`),
+    names[list].flatMap((name) => [
+      ...(list === "textures" ? textureDoc(textureContents.get(name)) : []),
+      `  ${propertyKey(name)}: ${externalTypeOf(list)};`,
+    ]),
   ).join("\n");
   return `export interface ${className}Assets {\n${fields}\n}`;
+}
+
+/** The JSDoc line of a texture slot holding `content`: none for color or a slot with no library
+ *  texture. */
+function textureDoc(content: TextureContent | undefined): readonly string[] {
+  return content === "data" ? ["  /** Data, not color. Load it without `SRGBColorSpace`. */"] : [];
 }
 
 /** `name` as a property key: bare when it is an identifier, quoted otherwise - a mesh asset keeps
