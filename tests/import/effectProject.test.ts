@@ -116,6 +116,8 @@ const EFFECT: ImportedEffect = {
         material: {
           name: "Spark",
           texturePath: "Assets/Spark.png",
+          textureScale: [1, 1],
+          textureOffset: [0, 0],
           blend: "additive",
           tint: [1, 1, 1, 1],
           customShader: undefined,
@@ -400,6 +402,8 @@ describe("effectProject modules on the editor's nodes", () => {
           material: {
             name: "Glow",
             texturePath: undefined,
+            textureScale: [1, 1],
+            textureOffset: [0, 0],
             blend: "premultiplied",
             tint: [1, 1, 1, 1],
             customShader: undefined,
@@ -447,5 +451,43 @@ describe("effectProject modules on the editor's nodes", () => {
     expect(track?.keys.at(-1)?.time).toBeCloseTo(1);
     expect(track?.keys.at(-1)?.value).toBeCloseTo(8);
     expect(() => compileEmitter(emitter)).not.toThrow();
+  });
+});
+
+describe("effectProject materials", () => {
+  it("samples a texture through its material's tiling and offset", () => {
+    const strip: ParticleSystem = system("Ring", {
+      renderer: {
+        mode: "billboard",
+        drawsParticles: true,
+        material: {
+          name: "Strip",
+          texturePath: "Assets/Spark.png",
+          textureScale: [1, 0.5],
+          textureOffset: [0, 0.5],
+          blend: "additive",
+          tint: [1, 1, 1, 1],
+          customShader: undefined,
+        },
+        trailMaterial: undefined,
+        velocityScale: 0,
+        lengthScale: 2,
+      },
+    });
+    const source = normalizeSource(
+      effectProject(
+        { name: "Heal", notes: [], systems: [strip] },
+        new Map([["Assets/Spark.png", SPARK_TEXTURE]]),
+      ).source,
+    );
+    const emitter = source?.scene.emitters[0];
+    const tile = Object.values(emitter?.renderGraph.nodes ?? {}).find(
+      (node) => node.type === "tile-uv",
+    );
+    expect([tile?.parameters["tiles"], tile?.parameters["offset"]]).toEqual([
+      [1, 0.5],
+      [0, 0.5],
+    ]);
+    expect(() => (emitter === undefined ? undefined : compileEmitter(emitter))).not.toThrow();
   });
 });

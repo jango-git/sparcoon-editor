@@ -142,17 +142,14 @@ export function renderGraphOf(
     surface = builder.value("spherical-clip", { color, innerRadius: 0 }, {}, "color");
   } else {
     const sheet = system.textureSheet;
-    const uv =
+    const uv = materialUv(
+      builder,
       sheet === undefined || sheet.tilesX * sheet.tilesY <= 1
         ? undefined
-        : sheetUv(builder, sheet, context.note);
-    const texture = builder.value(
-      "texture",
-      uv === undefined ? {} : { uv },
-      { name: context.textureName },
-      "color",
+        : sheetUv(builder, sheet, context.note),
+      material,
     );
-    surface = multipliedColor(builder, texture, color);
+    surface = multipliedColor(builder, textureAt(builder, context.textureName, uv), color);
   }
   const blend = bindSurface(builder, surface, material, "Material", context.note);
 
@@ -220,14 +217,16 @@ export function trailGraphOf(
   }
   const material = system.renderer.trailMaterial;
   color = materialColor(builder, color, material);
-  const surface =
-    context.trailTextureName === undefined
-      ? asSocket(builder, color, "vec4")
-      : multipliedColor(
-          builder,
-          builder.value("texture", {}, { name: context.trailTextureName }, "color"),
-          color,
-        );
+  let surface: SocketRef;
+  if (context.trailTextureName === undefined) {
+    surface = asSocket(builder, color, "vec4");
+  } else {
+    surface = multipliedColor(
+      builder,
+      textureAt(builder, context.trailTextureName, materialUv(builder, undefined, material)),
+      color,
+    );
+  }
   const blend = bindSurface(builder, surface, material, "Trail material", context.note);
 
   return builder.build([
@@ -380,7 +379,7 @@ function particleColor(
 
 /**
  * `color` as `material` draws it: multiplied by its tint, and for a premultiplied material by its
- * own alpha, as Unity's premultiplied particle shader multiplies the particle's color.
+ * own alpha, as premultiplied particle shaders multiply the particle's color.
  */
 function materialColor(
   builder: GraphBuilder,
@@ -403,6 +402,33 @@ function materialColor(
     b: tinted,
     scale: socket(builder.add("split", { v: tinted }), "w"),
   });
+}
+
+/**
+ * The texture coordinate `material` samples its texture at: `uv`, the particle's own when
+ * `undefined`, scaled and offset as the material says. `undefined` when that is the particle's own.
+ */
+function materialUv(
+  builder: GraphBuilder,
+  uv: SocketRef | undefined,
+  material: ParticleMaterial | undefined,
+): SocketRef | undefined {
+  const scale = material?.textureScale ?? [1, 1];
+  const offset = material?.textureOffset ?? [0, 0];
+  if (scale[0] === 1 && scale[1] === 1 && offset[0] === 0 && offset[1] === 0) {
+    return uv;
+  }
+  return builder.value(
+    "tile-uv",
+    { ...(uv === undefined ? {} : { uv }), tiles: [...scale], offset: [...offset] },
+    {},
+    "uv",
+  );
+}
+
+/** The texture `name` sampled at `uv`, at the particle's own when `undefined`. */
+function textureAt(builder: GraphBuilder, name: string, uv: SocketRef | undefined): SocketRef {
+  return builder.value("texture", uv === undefined ? {} : { uv }, { name }, "color");
 }
 
 /**

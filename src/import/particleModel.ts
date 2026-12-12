@@ -1,7 +1,8 @@
 /**
  * A particle effect read from another engine, in that engine's terms. It holds the modules of each
- * particle system, their curves and gradients, and the systems of one effect. Lengths are in that engine's units, angles in radians, and positions, rotations
- * and directions already in the editor's right-handed space (Y up).
+ * particle system, their curves and gradients, and the systems of one effect. Lengths are in that
+ * engine's units, angles in radians, and positions, rotations and directions already in the
+ * editor's right-handed space (Y up).
  */
 
 /**
@@ -256,6 +257,9 @@ export interface ParticleMaterial {
   readonly name: string;
   /** The texture's file in the source project, as the archive names it. */
   readonly texturePath: string | undefined;
+  /** The part of the texture drawn: `uv * textureScale + textureOffset`, V running up the image. */
+  readonly textureScale: readonly [number, number];
+  readonly textureOffset: readonly [number, number];
   readonly blend: BlendMode;
   readonly tint: Color;
   /** A shader the importer does not know, drawn as its texture and blend. */

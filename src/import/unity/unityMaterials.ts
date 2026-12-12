@@ -1,7 +1,8 @@
 /**
- * Reads what a particle is drawn with from a Unity material: its main texture, its blend and its
- * tint. Built-in particle shaders are known by ID, the Standard and render pipeline particle
- * shaders by their blend settings. Any other shader keeps only its texture and an alpha blend.
+ * Reads what a particle is drawn with from a Unity material: its main texture with its tiling and
+ * offset, its blend and its tint. Built-in particle shaders are known by ID, the Standard and
+ * render pipeline particle shaders by their blend settings. Any other shader keeps only its
+ * texture and an alpha blend.
  */
 
 import type { BlendMode, ParticleMaterial } from "../particleModel";
@@ -52,7 +53,15 @@ export function builtInMaterial(reference: UnityReference): ParticleMaterial | u
     reference.guid === BUILT_IN_GUID ? BUILT_IN_PARTICLE_MATERIALS[reference.fileId] : undefined;
   return name === undefined
     ? undefined
-    : { name, texturePath: undefined, blend: "alpha", tint: [1, 1, 1, 1], customShader: undefined };
+    : {
+        name,
+        texturePath: undefined,
+        textureScale: [1, 1],
+        textureOffset: [0, 0],
+        blend: "alpha",
+        tint: [1, 1, 1, 1],
+        customShader: undefined,
+      };
 }
 
 /** Finds an asset of the project by GUID: its path and, for a text asset, its text. */
@@ -75,9 +84,12 @@ export function readUnityMaterial(text: string, lookup: GuidLookup): ParticleMat
   const colors = namedEntries(properties["m_Colors"]);
   const textures = namedEntries(properties["m_TexEnvs"]);
   const builtIn = shaderGuid === BUILT_IN_GUID ? BUILT_IN_SHADERS[shaderFileId] : undefined;
-  const textureGuid = TEXTURE_PROPERTIES.map((key) =>
-    guidOf(mapOf(textures.get(key))["m_Texture"]),
-  ).find((guid) => guid !== undefined);
+  const texture = TEXTURE_PROPERTIES.map((key) => mapOf(textures.get(key))).find(
+    (entry) => guidOf(entry["m_Texture"]) !== undefined,
+  );
+  const textureGuid = texture === undefined ? undefined : guidOf(texture["m_Texture"]);
+  const scale = mapOf(texture?.["m_Scale"]);
+  const offset = mapOf(texture?.["m_Offset"]);
   const tintKey = TINT_PROPERTIES.find((key) => colors.has(key));
   const tint = tintKey === undefined ? ([1, 1, 1, 1] as const) : colorOf(colors.get(tintKey));
   const doubled = builtIn?.doubleTint === true && tintKey === "_TintColor";
@@ -87,6 +99,8 @@ export function readUnityMaterial(text: string, lookup: GuidLookup): ParticleMat
   return {
     name: textOf(fields["m_Name"]) ?? "Material",
     texturePath: textureGuid === undefined ? undefined : lookup(textureGuid)?.path,
+    textureScale: [numberOf(scale["x"]) ?? 1, numberOf(scale["y"]) ?? 1],
+    textureOffset: [numberOf(offset["x"]) ?? 0, numberOf(offset["y"]) ?? 0],
     blend: builtIn?.blend ?? blendOf(floats, standard),
     tint: doubled ? [tint[0] * 2, tint[1] * 2, tint[2] * 2, tint[3] * 2] : tint,
     customShader: known

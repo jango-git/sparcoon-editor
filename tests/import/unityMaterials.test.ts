@@ -24,7 +24,8 @@ ${colors}
 
 const MAIN_TEXTURE = `    - _MainTex:
         m_Texture: {fileID: 2800000, guid: 0123456789abcdef0123456789abcdef, type: 3}
-        m_Scale: {x: 1, y: 1}`;
+        m_Scale: {x: 1, y: 0.5}
+        m_Offset: {x: 0, y: 0.5}`;
 
 const lookup = (guid: string): { path: string; text: () => string } | undefined => {
   switch (guid) {
@@ -41,7 +42,7 @@ const lookup = (guid: string): { path: string; text: () => string } | undefined 
 };
 
 describe("readUnityMaterial", () => {
-  it("reads a legacy additive particle shader by its ID and doubles its tint", () => {
+  it("reads a legacy additive particle shader by its ID, doubles its tint and keeps its tiling", () => {
     const read = readUnityMaterial(
       material(
         `{fileID: 200, guid: ${BUILT_IN}, type: 0}`,
@@ -54,6 +55,8 @@ describe("readUnityMaterial", () => {
     expect(read).toEqual({
       name: "Spark",
       texturePath: "Assets/Textures/Spark.tga",
+      textureScale: [1, 0.5],
+      textureOffset: [0, 0.5],
       blend: "additive",
       tint: [1, 0.5, 1, 1],
       customShader: undefined,

@@ -137,6 +137,8 @@ ParticleSystem:
 const MATERIAL: ParticleMaterial = {
   name: "Drop",
   texturePath: "Textures/Drop.png",
+  textureScale: [1, 1],
+  textureOffset: [0, 0],
   blend: "additive",
   tint: [1, 1, 1, 1],
   customShader: undefined,
