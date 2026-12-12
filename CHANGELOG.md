@@ -5,7 +5,7 @@ Every notable change to the Sparcoon Editor, as it affects someone making effect
 an exported effect needs from the game are in the
 [runtime's changelog](https://github.com/jango-git/sparcoon/blob/main/CHANGELOG.md).
 
-## Unreleased
+## 0.10.0 - 2026-12-12
 
 ### Added
 
@@ -25,6 +25,10 @@ an exported effect needs from the game are in the
 - The agent API's graph handle declares signals with `addSignal`, `renameSignal` and
   `removeSignal`, `get()` lists them in `signals`, and `timeline.addBurstOnSignal` and
   `timeline.addPlayOnSignal` add reactions on them.
+
+### Changed
+
+- Exported effects are built for sparcoon 0.28. Update the game to it and re-export every effect.
 
 ### Fixed
 
