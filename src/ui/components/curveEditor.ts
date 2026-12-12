@@ -1,8 +1,10 @@
 /**
  * Scalar-curve editor: SVG plot with draggable anchors, plus fields for the selected anchor. Takes
- * and emits {@link CurveData}. Selection and emit logic live in {@link HandleListEditor}.
+ * and emits {@link FXCurveData}. Selection and emit logic live in {@link HandleListEditor}.
  */
 
+import { curveAnchors, sampleCurveAnchors } from "../../engine/core/nodes/FXCurveSampling";
+import type { FXCurveData } from "../../engine/core/nodes/FXParamSpec";
 import { t } from "../../i18n";
 import { clamp, clamp01 } from "../../util/math";
 import { createElement } from "../dom";
@@ -14,34 +16,14 @@ import { HandleListEditor } from "./handleListEditor";
 import { NumberControl } from "./numberControl";
 import { attachTooltip } from "./tooltip";
 
-/** How the curve passes through an anchor: a smooth (Catmull-Rom) join, or a sharp corner. */
-export type CurveInterpolation = "smooth" | "sharp";
-
-/** One anchor: a normalized position, an output value and a smoothing mode. Mirrors the engine shape. */
-export interface CurvePoint {
-  readonly position: number;
-  readonly value: number;
-  readonly interpolation: CurveInterpolation;
-}
-
-/** A curve as authored data - the value a Curve node's inline `curve` param carries. */
-export interface CurveData {
-  readonly points: readonly CurvePoint[];
-  /**
-   * The value-axis window [min, max] the editor plots against and lets the user set. Authoring
-   * only - the engine bake reads just `points`; the coerce passes these through untouched. Absent
-   * on a fresh / legacy curve, where the editor auto-fits the window to the data on first open.
-   */
-  readonly min?: number;
-  readonly max?: number;
-}
-
 export interface CurveEditorConfig {
-  readonly value: CurveData;
+  readonly value: FXCurveData;
   /** Fires once, with the final curve, at the end of a gesture (see the class doc). */
-  readonly onChange: (value: CurveData) => void;
+  readonly onChange: (value: FXCurveData) => void;
   /** Fires with the in-progress curve on every intermediate drag step (see the class doc). */
-  readonly live?: ((value: CurveData) => void) | undefined;
+  readonly live?: ((value: FXCurveData) => void) | undefined;
+  /** The lowest value the window's min can be set to. Unbounded by default. */
+  readonly lowestValue?: number;
 }
 
 const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
@@ -55,72 +37,10 @@ const DELETE_CLICKS = 1;
 interface Anchor {
   position: number;
   value: number;
-  interpolation: CurveInterpolation;
+  interpolation: "smooth" | "sharp";
 }
 
-/** Catmull-Rom slope (dy/dx) at `i` from neighbour finite differences (one-sided at the ends). */
-function slopeAt(anchors: readonly Anchor[], i: number): number {
-  const current = anchors[i];
-  if (current === undefined) {
-    throw new Error("Slope requested for an anchor index outside the curve");
-  }
-  const previousAnchor = anchors[i - 1] ?? current;
-  const nextAnchor = anchors[i + 1] ?? current;
-  const deltaPosition = nextAnchor.position - previousAnchor.position;
-  return deltaPosition > 1e-6 ? (nextAnchor.value - previousAnchor.value) / deltaPosition : 0;
-}
-
-/**
- * Samples the curve at `position` - the same rule the node bakes: cubic Hermite (Catmull-Rom
- * tangents) across a segment whose endpoints are both smooth, otherwise linear; flat outside the
- * ends.
- */
-function sampleCurve(sorted: readonly Anchor[], position: number): number {
-  const first = sorted[0];
-  const last = sorted[sorted.length - 1];
-  if (first === undefined || last === undefined) {
-    return 0;
-  }
-  if (position <= first.position) {
-    return first.value;
-  }
-  if (position >= last.position) {
-    return last.value;
-  }
-  let i = 0;
-  while (i < sorted.length - 1) {
-    const nextAnchor = sorted[i + 1];
-    if (nextAnchor === undefined || nextAnchor.position > position) {
-      break;
-    }
-    i++;
-  }
-  const lowerAnchor = sorted[i];
-  const upperAnchor = sorted[i + 1];
-  if (lowerAnchor === undefined || upperAnchor === undefined) {
-    throw new Error("Curve segment search produced an anchor index outside the curve");
-  }
-  const span = upperAnchor.position - lowerAnchor.position;
-  if (span <= 1e-6) {
-    return upperAnchor.value;
-  }
-  const fraction = (position - lowerAnchor.position) / span;
-  if (lowerAnchor.interpolation === "sharp" || upperAnchor.interpolation === "sharp") {
-    return lowerAnchor.value + (upperAnchor.value - lowerAnchor.value) * fraction;
-  }
-  const startTangent = slopeAt(sorted, i) * span;
-  const endTangent = slopeAt(sorted, i + 1) * span;
-  const fractionSquared = fraction * fraction;
-  const fractionCubed = fractionSquared * fraction;
-  return (
-    (2 * fractionCubed - 3 * fractionSquared + 1) * lowerAnchor.value +
-    (fractionCubed - 2 * fractionSquared + fraction) * startTangent +
-    (-2 * fractionCubed + 3 * fractionSquared) * upperAnchor.value +
-    (fractionCubed - fractionSquared) * endTangent
-  );
-}
-
-export class CurveEditor extends HandleListEditor<Anchor, CurveData> {
+export class CurveEditor extends HandleListEditor<Anchor, FXCurveData> {
   public readonly element: HTMLElement;
 
   private readonly plot: HTMLElement;
@@ -138,9 +58,11 @@ export class CurveEditor extends HandleListEditor<Anchor, CurveData> {
   /** The value-range fields, kept so a range edit can rescale without disposing the field mid-scrub. */
   private minControl: NumberControl | undefined;
   private maxControl: NumberControl | undefined;
+  private readonly lowestValue: number;
 
   constructor(config: CurveEditorConfig) {
     super(config.onChange, config.live);
+    this.lowestValue = config.lowestValue ?? -Infinity;
     this.items = this.normalize(config.value);
 
     this.svg = document.createElementNS(SVG_NAMESPACE, "svg");
@@ -183,9 +105,9 @@ export class CurveEditor extends HandleListEditor<Anchor, CurveData> {
     return "curve-editor__handle--selected";
   }
 
-  protected normalize(value: CurveData): Anchor[] {
+  protected normalize(value: FXCurveData): Anchor[] {
     // `value` is only shape-checked at the param boundary (isCurve): each point's own fields
-    // still need defaulting here, so treat them as unknown rather than trusting CurvePoint's types.
+    // still need defaulting here, so treat them as unknown rather than trusting the point types.
     const anchors = (value.points as readonly unknown[]).map((rawPoint) => {
       const point = rawPoint as { position?: unknown; value?: unknown; interpolation?: unknown };
       return {
@@ -200,7 +122,7 @@ export class CurveEditor extends HandleListEditor<Anchor, CurveData> {
     return result;
   }
 
-  protected serialize(): CurveData {
+  protected serialize(): FXCurveData {
     return {
       points: this.items.map((anchor) => ({
         position: anchor.position,
@@ -322,7 +244,7 @@ export class CurveEditor extends HandleListEditor<Anchor, CurveData> {
    * Sets the value-axis window from the stored range, or - for a fresh/legacy curve with none -
    * auto-fits it to the data once (always spanning at least 0..1) so the two fields open populated.
    */
-  private readDomain(value: CurveData, anchors: readonly Anchor[]): void {
+  private readDomain(value: FXCurveData, anchors: readonly Anchor[]): void {
     if (typeof value.min === "number" && typeof value.max === "number" && value.max > value.min) {
       this.domainMin = value.min;
       this.domainMax = value.max;
@@ -336,6 +258,11 @@ export class CurveEditor extends HandleListEditor<Anchor, CurveData> {
     }
     this.domainMin = min;
     this.domainMax = max;
+  }
+
+  /** `next` as the window's min, at or above the lowest value and just under the max. */
+  private windowMin(next: number): number {
+    return Math.max(this.lowestValue, Math.min(next, this.domainMax - 1e-3));
   }
 
   private fractionAt(clientX: number): number {
@@ -356,10 +283,7 @@ export class CurveEditor extends HandleListEditor<Anchor, CurveData> {
 
   private addPointAt(position: number): void {
     // Sit the new anchor exactly on the current curve so inserting never kinks it.
-    const value = sampleCurve(
-      [...this.items].sort((a, b) => a.position - b.position),
-      position,
-    );
+    const value = sampleCurveAnchors(curveAnchors({ points: this.items }), position);
     this.items.push({ position, value, interpolation: "smooth" });
     this.selected = this.items.length - 1;
     this.render();
@@ -413,12 +337,12 @@ export class CurveEditor extends HandleListEditor<Anchor, CurveData> {
 
   /** Repaints just the curve polyline (cheap; used during a live drag). */
   private repaintCurve(): void {
-    const sorted = [...this.items].sort((a, b) => a.position - b.position);
+    const anchors = curveAnchors({ points: this.items });
     let pathData = "";
     for (let i = 0; i <= PREVIEW_STEPS; i++) {
       const position = i / PREVIEW_STEPS;
       const x = (position * 100).toFixed(2);
-      const y = this.toSvgY(sampleCurve(sorted, position)).toFixed(2);
+      const y = this.toSvgY(sampleCurveAnchors(anchors, position)).toFixed(2);
       pathData += `${i === 0 ? "M" : "L"}${x} ${y} `;
     }
     this.curvePath.setAttribute("d", pathData.trim());
@@ -473,11 +397,8 @@ export class CurveEditor extends HandleListEditor<Anchor, CurveData> {
       value: this.domainMin,
       step: 0.01,
       compact: true,
-      // Keep a non-degenerate window: min can rise only up to just under max.
-      live: (next): void =>
-        this.setValueRange(Math.min(next, this.domainMax - 1e-3), this.domainMax, false),
-      onChange: (next): void =>
-        this.setValueRange(Math.min(next, this.domainMax - 1e-3), this.domainMax, true),
+      live: (next): void => this.setValueRange(this.windowMin(next), this.domainMax, false),
+      onChange: (next): void => this.setValueRange(this.windowMin(next), this.domainMax, true),
     });
     this.maxControl = new NumberControl({
       value: this.domainMax,

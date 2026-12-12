@@ -18,6 +18,7 @@ import {
 } from "../domain/nodePalette";
 import { withValidReactions } from "../domain/reactions";
 import { ensureSinks } from "../domain/sinks";
+import { normalizeRateCurve } from "../domain/spawnActions";
 import {
   seedIdentifierCounterFromRawSource,
   seedIdentifierCounterFromSource,
@@ -792,12 +793,14 @@ function normalizeSpawnAction(value: Record<string, unknown>): SpawnAction | und
     isFiniteNumber(value["rate"]) &&
     isFiniteNumber(value["duration"])
   ) {
+    const rateCurve = normalizeRateCurve(value["rateCurve"]);
     return {
       kind: "play",
       rate: value["rate"],
       duration: value["duration"],
       // An unknown or missing basis reads as the default, time.
       ...emissionBasisField(asEmissionBasis(value["over"]) ?? "time"),
+      ...(rateCurve === undefined ? {} : { rateCurve }),
     };
   }
   return undefined;

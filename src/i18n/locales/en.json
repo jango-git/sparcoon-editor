@@ -242,6 +242,8 @@
     "infinitePlay": "Infinite",
     "infinitePlayOnTip": "Play forever - the duration field is held at 0 while this is on.",
     "infinitePlayOffTip": "Turn off to give this play a finite duration.",
+    "rateCurve": "Rate curve",
+    "rateCurveTip": "Multiplies the rate over the play's duration: left is its start, right its end, each point's value a multiplier of the rate.",
     "valueTip": "The keyframed value at this frame.",
     "removeItemTip": "Delete the selected item.",
     "burst": "Burst",

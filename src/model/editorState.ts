@@ -25,6 +25,7 @@ import { DEFAULT_RENDER_HOST, GraphKind, type RenderHost } from "../domain/nodeP
 import { ensureSinks } from "../domain/sinks";
 import type { FXCompilerError } from "../engine/core/compiler/FXCompilerError";
 import type { FXGraphSnapshotData } from "../engine/core/live/FXSnapshotData";
+import type { FXCurveData } from "../engine/core/nodes/FXParamSpec";
 import { authoredGraphs } from "./graphSlots";
 import type { ObjectOperations } from "./objectOperations";
 import {
@@ -58,19 +59,27 @@ export interface AnimationTrack {
   readonly keys: readonly Keyframe[];
 }
 
+/** A rate curve with no points: a patch carrying it removes the play's curve. */
+export const NO_RATE_CURVE: FXCurveData = { points: [] };
+
 /**
- * The runtime's `FXSpawnAction`. `burst` spawns `count` particles at once. `play` emits `rate`
- * particles per second, or per world unit the emitter travels with `over: "distance"` (timeline
- * events only), for `duration` seconds (`0` means no end, timeline events only).
+ * The runtime's `FXSpawnAction`, a play's rate curve held as authored. `burst` spawns `count`
+ * particles at once. `play` emits `rate` particles per second, or per world unit the emitter
+ * travels with `over: "distance"` (timeline events only), for `duration` seconds (`0` means no
+ * end, timeline events only). Over a duration above 0 its rate is multiplied by `rateCurve`, the
+ * curve's positions `0` to `1` laid over the duration. The export bakes it to the runtime's
+ * `FXRateCurve`.
  */
-export type SpawnAction = FXSpawnAction;
+export type SpawnAction = BurstAction | PlayAction;
 
 /** The `over` field a play counting per `over` carries: none for `"time"` (see {@link SpawnAction}). */
 export function emissionBasisField(over: FXEmissionBasis): { readonly over?: FXEmissionBasis } {
   return over === "time" ? {} : { over };
 }
-export type BurstAction = Extract<SpawnAction, { readonly kind: "burst" }>;
-export type PlayAction = Extract<SpawnAction, { readonly kind: "play" }>;
+export type BurstAction = Extract<FXSpawnAction, { readonly kind: "burst" }>;
+export type PlayAction = Omit<Extract<FXSpawnAction, { readonly kind: "play" }>, "rateCurve"> & {
+  readonly rateCurve?: FXCurveData;
+};
 
 /**
  * A timeline **spawn event** on one emitter: its action, fired as the playhead crosses `time`.

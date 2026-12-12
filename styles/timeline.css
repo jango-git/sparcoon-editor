@@ -833,6 +833,11 @@
   min-width: 0;
 }
 
+/* A play's rate curve, below its switch row, across the inspector's width. */
+.timeline-inspector__curve {
+  margin-bottom: 6px;
+}
+
 /* The play event's infinite-duration toggle: sits left of the duration
    NumberControl inside the same control column - the row's [label]|[controls] boundary doesn't
    move, the NumberControl (flex: 1) just shares the remaining space with this fixed-width button.

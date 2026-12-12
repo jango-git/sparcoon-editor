@@ -440,6 +440,76 @@ describe("agent scene and timeline edits", () => {
   });
 });
 
+describe("agent rate curves", () => {
+  it("sets a play's rate curve, refuses a malformed one and removes it with no points", () => {
+    const { api } = apis(twoEmitterStore());
+    const play = api.timeline.addPlay("emitter_a", 0, 4, 1);
+    api.timeline.updateEvent("emitter_a", play, {
+      rateCurve: {
+        points: [
+          { position: 0, value: 1, interpolation: "sharp" },
+          { position: 1, value: 0, interpolation: "sharp" },
+        ],
+      },
+    });
+    expect(api.scene.get().emitters[0].events).toContainEqual(
+      expect.objectContaining({
+        id: play,
+        rateCurve: {
+          points: [
+            { position: 0, value: 1, interpolation: "sharp" },
+            { position: 1, value: 0, interpolation: "sharp" },
+          ],
+        },
+      }),
+    );
+    expect(() =>
+      api.timeline.updateEvent("emitter_a", play, { rateCurve: { points: "x" } as never }),
+    ).toThrow(/rateCurve must be/);
+    api.timeline.updateEvent("emitter_a", play, { rateCurve: { points: [] } });
+    expect(
+      api.scene.get().emitters[0].events.find((event) => event.id === play),
+    ).not.toHaveProperty("rateCurve");
+  });
+
+  it("refuses a point out of range and a curve on a play without end", () => {
+    const { api } = apis(twoEmitterStore());
+    const play = api.timeline.addPlay("emitter_a", 0, 4, 1);
+    const curveWith = (point: object): never =>
+      ({ points: [{ position: 0, value: 1 }, point] }) as never;
+    expect(() =>
+      api.timeline.updateEvent("emitter_a", play, {
+        rateCurve: curveWith({ position: 2, value: 1 }),
+      }),
+    ).toThrow(/points\[1\]\.position/);
+    expect(() =>
+      api.timeline.updateEvent("emitter_a", play, {
+        rateCurve: curveWith({ position: 1, value: -1 }),
+      }),
+    ).toThrow(/points\[1\]\.value/);
+    expect(() =>
+      api.timeline.updateEvent("emitter_a", play, {
+        rateCurve: curveWith({ position: 1, value: 1, interpolation: "bezier" }),
+      }),
+    ).toThrow(/points\[1\]\.interpolation/);
+    expect(() =>
+      api.timeline.updateEvent("emitter_a", play, {
+        duration: 0,
+        rateCurve: curveWith({ position: 1, value: 2 }),
+      }),
+    ).toThrow(/duration above 0/);
+    const endless = api.timeline.addPlay("emitter_a", 0, 4, 0);
+    expect(() =>
+      api.timeline.updateEvent("emitter_a", endless, {
+        rateCurve: curveWith({ position: 1, value: 2 }),
+      }),
+    ).toThrow(/duration above 0/);
+    expect(
+      api.scene.get().emitters[0].events.find((event) => event.id === play),
+    ).not.toHaveProperty("rateCurve");
+  });
+});
+
 describe("agent keyframe edits", () => {
   /** `emitter_a` with a float Timeline Value "glow" (inline 0.25) and a vec3 one "tint". */
   function withValues(store: Store): ReturnType<typeof apis>["api"] {

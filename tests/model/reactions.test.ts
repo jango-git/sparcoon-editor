@@ -216,6 +216,57 @@ describe("reactions in a saved document", () => {
     expect(source?.scene.emitters[1]?.reactions.map((reaction) => reaction.id)).toEqual(["ok"]);
   });
 
+  it("keeps a play's rate curve, sorted and clamped, and drops one with no valid point", () => {
+    const [a, b] = chain();
+    const source = normalizeSource(
+      saved([
+        a,
+        {
+          ...b,
+          reactions: [
+            {
+              id: "curved",
+              source: "a",
+              on: "death",
+              kind: "play",
+              rate: 5,
+              duration: 1,
+              rateCurve: {
+                points: [
+                  { position: 2, value: 0, interpolation: "sharp" },
+                  { position: 0, value: 1 },
+                ],
+                min: 0,
+                max: 1,
+              },
+            },
+            {
+              id: "empty",
+              source: "a",
+              on: "death",
+              kind: "play",
+              rate: 5,
+              duration: 1,
+              rateCurve: { points: [{ position: "x", value: 1 }] },
+            },
+          ],
+        },
+      ]),
+    );
+    const [curved, empty] = source?.scene.emitters[1]?.reactions ?? [];
+    expect(curved).toMatchObject({
+      rateCurve: {
+        points: [
+          { position: 0, value: 1, interpolation: "smooth" },
+          { position: 1, value: 0, interpolation: "sharp" },
+        ],
+        min: 0,
+        max: 1,
+      },
+    });
+    expect(empty).not.toHaveProperty("rateCurve");
+  });
+
   it("reads a reaction saved before birth reactions existed as a death one, and drops a bad event", () => {
     const [a, b] = chain();
     const source = normalizeSource(

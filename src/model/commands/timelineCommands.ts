@@ -3,12 +3,14 @@
 import type { FXEmissionBasis, FXKeyEase, FXParticleEventKind } from "sparcoon";
 
 import { canReact } from "../../domain/reactions";
+import type { FXCurveData } from "../../engine/core/nodes/FXParamSpec";
 import { sameElements } from "../../util/arrays";
 import {
   type AnimationTrack,
   emissionBasisField,
   type EmitterDoc,
   type Keyframe,
+  type PlayAction,
   type PlayEvent,
   type Reaction,
   type SourceState,
@@ -303,11 +305,13 @@ export function addPlayEvent(
   return event.id;
 }
 
-/** A partial edit of a spawn action's numbers; only those its kind carries are applied. */
+/** A partial edit of a spawn action. Only the fields its kind carries are applied. A rate curve
+ *  with no points ({@link NO_RATE_CURVE}) removes the play's curve. */
 export interface SpawnActionPatch {
   readonly count?: number;
   readonly rate?: number;
   readonly duration?: number;
+  readonly rateCurve?: FXCurveData;
 }
 
 /** A partial edit of an event (a play's duration 0 = forever); only the fields valid for its kind
@@ -330,11 +334,28 @@ function patchAction<T extends SpawnAction>(action: T, patch: SpawnActionPatch):
       count: patch.count !== undefined ? Math.max(0, Math.round(patch.count)) : action.count,
     };
   }
-  return {
-    ...action,
-    rate: patch.rate !== undefined ? Math.max(0, patch.rate) : action.rate,
-    duration: patch.duration !== undefined ? Math.max(0, patch.duration) : action.duration,
+  return patchPlay(action, patch) as T;
+}
+
+/** Merges `patch` onto `play`, clamping its numbers. */
+function patchPlay(play: PlayAction, patch: SpawnActionPatch): PlayAction {
+  const next = {
+    ...play,
+    rate: patch.rate !== undefined ? Math.max(0, patch.rate) : play.rate,
+    duration: patch.duration !== undefined ? Math.max(0, patch.duration) : play.duration,
   };
+  if (patch.rateCurve === undefined) {
+    return next;
+  }
+  if (patch.rateCurve.points.length > 0) {
+    return { ...next, rateCurve: patch.rateCurve };
+  }
+  return withoutRateCurve(next);
+}
+
+/** `play` without its rate curve. */
+function withoutRateCurve({ rateCurve: _rateCurve, ...play }: PlayAction): PlayAction {
+  return play;
 }
 
 /** Applies `patch` to event `eventId` on emitter `id`, re-sorting by time. No-op if unknown. */

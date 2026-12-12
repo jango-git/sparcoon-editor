@@ -15,6 +15,12 @@ export interface FXCurveData {
      */
     readonly interpolation?: "smooth" | "sharp";
   }[];
+  /**
+   * The value-axis window the curve editor plots against. Authoring only: sampling and the bake
+   * read just `points`. Absent on a fresh curve, where the editor fits the window to the points.
+   */
+  readonly min?: number;
+  readonly max?: number;
 }
 
 /** One gradient stop: a normalized position and its linear RGBA color. */

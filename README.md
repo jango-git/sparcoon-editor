@@ -88,7 +88,8 @@ warning for WebGL1.
 The timeline sets everything that depends on time:
 
 - **Burst** - a release of particles on one frame.
-- **Play** - continuous emission per second or per unit the emitter travels.
+- **Play** - continuous emission per second or per unit the emitter travels. A play with a
+  duration can have a rate curve, which multiplies the rate from its start to its end.
 - Keys on the transform of any object and on graph parameters (**Timeline Value**).
 - **Loop** - looping or one-shot playback.
 

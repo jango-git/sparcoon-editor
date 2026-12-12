@@ -26,6 +26,7 @@ import {
 import { type InheritIssue, inheritIssueWarnings, linkReaction } from "../domain/reactionLinking";
 import { effectiveSpawnConfig } from "../domain/reactions";
 import { serializeGraph } from "../domain/serialize";
+import { runtimeSpawnAction } from "../domain/spawnActions";
 import { emitterDrawsNothingWarnings, stripSpawnWarnings } from "../domain/stripChecks";
 import type { FXBehaviorNode } from "../engine/behavior/FXBehaviorNode";
 import { registerManualBehaviorNodes } from "../engine/behavior/nodes/FXManualBehaviorNodes";
@@ -322,7 +323,7 @@ export class SceneEmitters implements SceneApplier {
   public spawn(id: string, action: SpawnAction): void {
     const view = this.views.get(id);
     if (view !== undefined) {
-      fireSpawnAction(view, action);
+      fireSpawnAction(view, runtimeSpawnAction(action));
     }
   }
 
@@ -344,7 +345,7 @@ export class SceneEmitters implements SceneApplier {
             issues.set(reaction.id, link.issues);
           }
           this.reactionLinks.push(
-            connectReaction(source, reaction.on, target, reaction, link.copies),
+            connectReaction(source, reaction.on, target, runtimeSpawnAction(reaction), link.copies),
           );
         }
       }

@@ -6,23 +6,22 @@
 
 import { FX_RUNTIME_VERSION } from "sparcoon/editor";
 
+import { runtimeSpawnAction } from "../domain/spawnActions";
 import {
   FX_ASSET_KIND_LIST,
   FX_ASSET_KINDS,
   type FXAssetKind,
 } from "../engine/core/nodes/FXAssetKind";
-import {
-  type AnimationTrack,
-  emissionBasisField,
-  type EmitterDoc,
-  type EntityMinQuality,
-  type Keyframe,
-  type Reaction,
-  type SourceState,
-  type SpawnAction,
-  type TextureContent,
-  type TimelineEvent,
-  type VfxMeshDoc,
+import type {
+  AnimationTrack,
+  EmitterDoc,
+  EntityMinQuality,
+  Keyframe,
+  Reaction,
+  SourceState,
+  TextureContent,
+  TimelineEvent,
+  VfxMeshDoc,
 } from "../model/editorState";
 import { STRIP_NAMES, type StripName } from "../model/graphSlots";
 import {
@@ -123,24 +122,14 @@ export function assertUniqueLiveNames(entities: readonly LiveEntity[], kind: str
   }
 }
 
-/** A spawn action as the runtime's `FXSpawnAction` reads it - only the fields its kind carries. */
-function actionLiteral(action: SpawnAction): SpawnAction {
-  return action.kind === "burst"
-    ? { kind: "burst", count: action.count }
-    : {
-        kind: "play",
-        rate: action.rate,
-        duration: action.duration,
-        ...emissionBasisField(action.over ?? "time"),
-      };
-}
-
 /** The spawn events as the runtime reads them; none when `liveEvents` leaves spawning to the host. */
 export function eventsLiteral(events: readonly TimelineEvent[], liveEvents?: true): string {
   if (liveEvents === true) {
     return "[]";
   }
-  return JSON.stringify(events.map((event) => ({ ...actionLiteral(event), time: event.time })));
+  return JSON.stringify(
+    events.map((event) => ({ ...runtimeSpawnAction(event), time: event.time })),
+  );
 }
 
 /**
@@ -164,7 +153,7 @@ export function reactionsLiteral(
       }
       const copies = copiesOf(reaction);
       return {
-        ...actionLiteral(reaction),
+        ...runtimeSpawnAction(reaction),
         source,
         ...(reaction.on === "death" ? {} : { on: reaction.on }),
         ...(copies.length > 0 ? { copies } : {}),

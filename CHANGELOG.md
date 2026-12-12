@@ -5,6 +5,14 @@ Every notable change to the Sparcoon Editor, as it affects someone making effect
 an exported effect needs from the game are in the
 [runtime's changelog](https://github.com/jango-git/sparcoon/blob/main/CHANGELOG.md).
 
+## Unreleased
+
+### Added
+
+- A play with a duration can have a rate curve, switched on in the timeline inspector. It
+  multiplies the rate from the play's start to its end. See [Timeline](README.md#timeline).
+- The agent API's `timeline.updateEvent` and `timeline.updateReaction` take a play's `rateCurve`.
+
 ## 0.9.0 - 2026-12-07
 
 ### Added

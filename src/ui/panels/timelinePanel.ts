@@ -62,6 +62,7 @@ import { copyTimelineSelection } from "./timelineClipboard";
 import { addReactionLabel, fraction, timeAtFraction } from "./timelineFormat";
 import {
   type InspectorContext,
+  InspectorRateCurves,
   renderReactionInspector,
   renderTimelineInspector,
 } from "./timelineInspector";
@@ -157,7 +158,13 @@ export function createTimelinePanel(context: EditorContext): HTMLElement {
 
   // Repaint after any selection change: restyle the markers + rebuild the inspector. Shared by the
   // drag / marquee controllers (through their contexts) and the panel's own selection edits.
-  const inspectorContext: InspectorContext = { inspector, store, fps, removeSelected };
+  const inspectorContext: InspectorContext = {
+    inspector,
+    store,
+    fps,
+    removeSelected,
+    rateCurves: new InspectorRateCurves(),
+  };
   const refresh = (): void => {
     if (selection.size > 0) {
       pickedReaction = undefined;
@@ -165,7 +172,7 @@ export function createTimelinePanel(context: EditorContext): HTMLElement {
     applySelectionStyles();
     const picked = resolvePickedReaction();
     if (picked !== undefined) {
-      renderReactionInspector(inspector, store, picked.emitter, picked.reaction);
+      renderReactionInspector(inspectorContext, picked.emitter, picked.reaction);
     } else {
       renderTimelineInspector(selection, refByKey, inspectorContext);
     }

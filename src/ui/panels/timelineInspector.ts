@@ -12,6 +12,7 @@ import {
 } from "sparcoon/editor";
 
 import { reactionSourceCandidates } from "../../domain/reactions";
+import type { FXCurveData } from "../../engine/core/nodes/FXParamSpec";
 import { t, type TKey } from "../../i18n";
 import {
   DEFAULT_PLAY_DURATION,
@@ -29,10 +30,18 @@ import {
   updateEvent,
   updateReaction,
 } from "../../model/commands";
-import type { EmitterDoc, Reaction, SpawnAction } from "../../model/editorState";
+import {
+  type EmitterDoc,
+  NO_RATE_CURVE,
+  type Reaction,
+  type SpawnAction,
+} from "../../model/editorState";
 import { frameOf, timeOfFrame } from "../../model/frames";
 import type { Store } from "../../model/store";
-import { clearChildren } from "../dom";
+import { CurveEditor } from "../components/curveEditor";
+import { createSwitchControl } from "../components/switchControl";
+import { clearChildren, createElement } from "../dom";
+import { field } from "../primitives/field";
 import { reactionTitle } from "./timelineFormat";
 import {
   channelValueEditor,
@@ -58,10 +67,67 @@ export interface InspectorContext {
   readonly fps: () => number;
   /** Removes every selected item, then clears the selection (the multi-select bulk action). */
   readonly removeSelected: () => void;
+  readonly rateCurves: InspectorRateCurves;
+}
+
+/**
+ * The rate curve editor of the inspector, kept while the inspector rebuilds for the same event or
+ * reaction, so the anchor selected in it stays selected after an edit.
+ */
+export class InspectorRateCurves {
+  private shown: { readonly itemId: string; readonly editor: CurveEditor } | undefined;
+  private commit: SpawnActionCommit | undefined;
+  private render = 0;
+  private shownInRender = -1;
+
+  /** Runs `render`, then disposes the kept editor if `render` did not show it. */
+  public during(render: () => void): void {
+    this.render += 1;
+    try {
+      render();
+    } finally {
+      if (this.shownInRender !== this.render) {
+        this.shown?.editor.dispose();
+        this.shown = undefined;
+      }
+    }
+  }
+
+  /** The editor for item `itemId` showing `curve`, its edits committed through `commit`. */
+  public editorFor(itemId: string, curve: FXCurveData, commit: SpawnActionCommit): CurveEditor {
+    this.commit = commit;
+    this.shownInRender = this.render;
+    if (this.shown?.itemId === itemId) {
+      this.shown.editor.setValue(curve);
+      return this.shown.editor;
+    }
+    this.shown?.editor.dispose();
+    const editor = new CurveEditor({
+      value: curve,
+      onChange: (next): void => this.commit?.({ rateCurve: next }, false),
+      lowestValue: 0,
+    });
+    this.shown = { itemId, editor };
+    return editor;
+  }
+}
+
+/** The event or reaction whose spawn action the inspector shows, and the kept rate curve editor. */
+interface RateCurveSlot {
+  readonly itemId: string;
+  readonly editors: InspectorRateCurves;
 }
 
 /** Renders the inspector for the current selection: 0 = hint, >1 = count + remove, 1 = item editor. */
 export function renderTimelineInspector(
+  selection: ReadonlySet<string>,
+  refByKey: ReadonlyMap<string, ItemRef>,
+  ctx: InspectorContext,
+): void {
+  ctx.rateCurves.during(() => renderSelection(selection, refByKey, ctx));
+}
+
+function renderSelection(
   selection: ReadonlySet<string>,
   refByKey: ReadonlyMap<string, ItemRef>,
   ctx: InspectorContext,
@@ -124,6 +190,7 @@ function renderEventInspector(ref: ItemRef, ctx: InspectorContext): void {
       event,
       (patch, live) => updateEvent(store, emitterId, ref.id, patch, live),
       { kind: "event", commitBasis: (over) => updateEvent(store, emitterId, ref.id, { over }) },
+      { itemId: ref.id, editors: ctx.rateCurves },
     ),
   );
   inspector.append(
@@ -262,13 +329,53 @@ function basisField(over: FXEmissionBasis, commit: (over: FXEmissionBasis) => vo
 }
 
 /**
+ * A play's rate curve when it is switched on: the rate as it is throughout, in a window up to twice
+ * the rate.
+ */
+const DEFAULT_RATE_CURVE: FXCurveData = {
+  points: [
+    { position: 0, value: 1, interpolation: "smooth" },
+    { position: 1, value: 1, interpolation: "smooth" },
+  ],
+  min: 0,
+  max: 2,
+};
+
+/**
+ * A play's rate curve: a switch that adds or removes it and, while it is on, the curve. Shown for
+ * a play with a duration above 0 only, the duration the curve is laid over.
+ */
+function rateCurveFields(
+  curve: FXCurveData | undefined,
+  commit: SpawnActionCommit,
+  slot: RateCurveSlot,
+): HTMLElement[] {
+  const toggle = createSwitchControl({
+    title: t("timeline.rateCurve"),
+    description: t("timeline.rateCurveTip"),
+    value: curve !== undefined,
+    onChange: (on) => commit({ rateCurve: on ? DEFAULT_RATE_CURVE : NO_RATE_CURVE }, false),
+  });
+  const row = field(t("timeline.rateCurve"), toggle.element, {
+    rowClassName: "timeline-inspector__row",
+    labelClassName: "timeline-inspector__label",
+  });
+  if (curve === undefined) {
+    return [row];
+  }
+  const editor = slot.editors.editorFor(slot.itemId, curve, commit);
+  return [row, createElement("div", { className: "timeline-inspector__curve" }, [editor.element])];
+}
+
+/**
  * The fields of a spawn action - an event's or a reaction's (see {@link SpawnActionHost}): the burst
- * count, or the play rate, what it counts per, and duration.
+ * count, or the play rate, what it counts per, duration and rate curve.
  */
 function spawnActionFields(
   action: SpawnAction,
   commit: SpawnActionCommit,
   host: SpawnActionHost,
+  rateCurve: RateCurveSlot,
 ): HTMLElement[] {
   if (action.kind === "burst") {
     return [
@@ -307,9 +414,10 @@ function spawnActionFields(
           t("timeline.reactionDurationTip"),
           (value) => commit({ duration: value }, true),
         );
+  const curve = action.duration > 0 ? rateCurveFields(action.rateCurve, commit, rateCurve) : [];
   return host.kind === "event"
-    ? [rate, basisField(action.over ?? "time", host.commitBasis), duration]
-    : [rate, duration];
+    ? [rate, basisField(action.over ?? "time", host.commitBasis), duration, ...curve]
+    : [rate, duration, ...curve];
 }
 
 /** The label of each particle event a reaction fires on. */
@@ -343,11 +451,11 @@ function eventField(
  * its action.
  */
 export function renderReactionInspector(
-  inspector: HTMLElement,
-  store: Store,
+  ctx: InspectorContext,
   target: EmitterDoc,
   reaction: Reaction,
 ): void {
+  const { inspector, store } = ctx;
   clearChildren(inspector);
   const emitters = store.getSource().scene.emitters;
   inspector.append(
@@ -367,6 +475,7 @@ export function renderReactionInspector(
       reaction,
       (patch, live) => updateReaction(store, target.id, reaction.id, patch, live),
       { kind: "reaction" },
+      { itemId: reaction.id, editors: ctx.rateCurves },
     ),
     inspectorRemove(
       () => removeReaction(store, target.id, reaction.id),

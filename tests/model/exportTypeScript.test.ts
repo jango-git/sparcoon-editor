@@ -1001,4 +1001,32 @@ describe("spawn events in the export", () => {
       { kind: "play", rate: 2, duration: 0, over: "distance", time: 1 },
     ]);
   });
+
+  it("bakes a play's rate curve to points, and leaves it out of a play without end", () => {
+    const rateCurve = {
+      points: [
+        { position: 0, value: 1, interpolation: "sharp" as const },
+        { position: 1, value: 0, interpolation: "sharp" as const },
+      ],
+    };
+    const literal = JSON.parse(
+      eventsLiteral([
+        { id: "a", kind: "play", time: 0, rate: 4, duration: 1, rateCurve },
+        { id: "b", kind: "play", time: 1, rate: 2, duration: 0, rateCurve },
+      ]),
+    );
+    expect(literal).toEqual([
+      {
+        kind: "play",
+        rate: 4,
+        duration: 1,
+        rateCurve: [
+          [0, 1],
+          [1, 0],
+        ],
+        time: 0,
+      },
+      { kind: "play", rate: 2, duration: 0, time: 1 },
+    ]);
+  });
 });

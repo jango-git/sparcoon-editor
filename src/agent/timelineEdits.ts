@@ -5,7 +5,7 @@
  * particles. Times and durations snap to the frame grid, as they do in the editor.
  */
 
-import type { FXEmissionBasis, FXParticleEventKind, FXSpawnAction } from "sparcoon";
+import type { FXEmissionBasis, FXParticleEventKind } from "sparcoon";
 import {
   asEmissionBasis,
   asParticleEventKind,
@@ -14,6 +14,8 @@ import {
 } from "sparcoon/editor";
 
 import { canReact } from "../domain/reactions";
+import { normalizeRateCurve } from "../domain/spawnActions";
+import type { FXCurveData } from "../engine/core/nodes/FXParamSpec";
 import {
   addBurstEvent,
   addPlayEvent,
@@ -29,8 +31,14 @@ import {
   updateEvent,
   updateReaction,
 } from "../model/commands";
-import type { Reaction, SourceState, TimelineEvent } from "../model/editorState";
-import { isRecord } from "../util/guards";
+import {
+  NO_RATE_CURVE,
+  type Reaction,
+  type SourceState,
+  type SpawnAction,
+  type TimelineEvent,
+} from "../model/editorState";
+import { isFiniteNumber, isRecord } from "../util/guards";
 import { resolveOwner } from "./address.Internal";
 import { requireBoolean, requireFiniteNumber } from "./arguments.Internal";
 import { AgentError } from "./errors";
@@ -62,6 +70,12 @@ export interface TimelineEdits extends KeyframeEdits {
     duration: number,
     over?: FXEmissionBasis,
   ): string;
+  /**
+   * Patches an event's fields. A play's `rateCurve` multiplies its rate over a duration above 0:
+   * `{ points: [{ position, value, interpolation? }] }`, each position a fraction of the duration
+   * and each value a multiplier, smooth between points unless `interpolation` is `"sharp"`.
+   * `{ points: [] }` removes it.
+   */
   updateEvent(emitterId: string, eventId: string, patch: EventPatch): void;
   removeEvent(emitterId: string, eventId: string): void;
   /**
@@ -129,7 +143,7 @@ function requireEvent(source: SourceState, emitterId: string, eventId: string): 
 /** The fields a patch may set on each event kind; the command ignores the others silently. */
 const EVENT_FIELDS: Readonly<Record<TimelineEvent["kind"], readonly string[]>> = {
   burst: ["time", "count"],
-  play: ["time", "rate", "duration", "over"],
+  play: ["time", "rate", "duration", "over", "rateCurve"],
 };
 
 /** A play's `over` argument: one of the runtime's {@link FX_EMISSION_BASES}. */
@@ -154,11 +168,85 @@ function requirePatch(event: TimelineEvent, patch: EventPatch): EventPatch {
     }
     if (key === "over") {
       requireEmissionBasis(value);
-    } else {
+    } else if (key !== "rateCurve") {
       requireFiniteNumber(key, value);
     }
   }
-  return patch;
+  const required = withRequiredRateCurve(patch);
+  const duration = required.duration ?? (event.kind === "play" ? event.duration : 0);
+  if (required.rateCurve !== undefined && required.rateCurve.points.length > 0 && !(duration > 0)) {
+    throw new AgentError(
+      "invalid_argument",
+      "A rateCurve needs a play with a duration above 0 to lay the curve over.",
+    );
+  }
+  return required;
+}
+
+/** `patch` with its rate curve read as the editor holds it (see {@link requireRateCurve}). */
+function withRequiredRateCurve<T extends { readonly rateCurve?: FXCurveData }>(patch: T): T {
+  return patch.rateCurve === undefined
+    ? patch
+    : { ...patch, rateCurve: requireRateCurve(patch.rateCurve) };
+}
+
+/**
+ * A play's `rateCurve` argument: `{ points: [{ position, value, interpolation? }], min?, max? }`,
+ * each position a fraction of the play's duration from 0 to 1, each value a multiplier of its rate
+ * of 0 or more, and `min` and `max` the value window, both or neither. No points removes the curve.
+ */
+function requireRateCurve(value: unknown): FXCurveData {
+  if (!isRecord(value) || !Array.isArray(value["points"])) {
+    throw new AgentError(
+      "invalid_argument",
+      "rateCurve must be { points: [{ position, value, interpolation? }], min?, max? }, or " +
+        "{ points: [] } to remove it.",
+    );
+  }
+  const points = value["points"] as readonly unknown[];
+  if (points.length === 0) {
+    return NO_RATE_CURVE;
+  }
+  points.forEach(requireRateCurvePoint);
+  const { min, max } = value;
+  if (
+    (min !== undefined || max !== undefined) &&
+    !(isFiniteNumber(min) && isFiniteNumber(max) && min >= 0 && max > min)
+  ) {
+    throw new AgentError(
+      "invalid_argument",
+      "rateCurve.min and rateCurve.max must be given together, as finite numbers with 0 <= min < max.",
+    );
+  }
+  const curve = normalizeRateCurve(value);
+  if (curve === undefined) {
+    throw new AgentError("invalid_argument", "rateCurve has no point.");
+  }
+  return curve;
+}
+
+/** Throws unless `point` is a rate curve point (see {@link requireRateCurve}). */
+function requireRateCurvePoint(point: unknown, index: number): void {
+  const subject = `rateCurve.points[${String(index)}]`;
+  if (!isRecord(point)) {
+    throw new AgentError(
+      "invalid_argument",
+      `${subject} must be { position, value, interpolation? }.`,
+    );
+  }
+  const { position, value, interpolation } = point;
+  if (!isFiniteNumber(position) || position < 0 || position > 1) {
+    throw new AgentError("invalid_argument", `${subject}.position must be a number in [0, 1].`);
+  }
+  if (!isFiniteNumber(value) || value < 0) {
+    throw new AgentError("invalid_argument", `${subject}.value must be a finite number >= 0.`);
+  }
+  if (interpolation !== undefined && interpolation !== "smooth" && interpolation !== "sharp") {
+    throw new AgentError(
+      "invalid_argument",
+      `${subject}.interpolation must be "smooth" or "sharp".`,
+    );
+  }
 }
 
 function requireReaction(source: SourceState, emitterId: string, reactionId: string): Reaction {
@@ -200,12 +288,12 @@ function requireParticleEvent(value: unknown): FXParticleEventKind {
 }
 
 /** A reaction's burst of `count`, its argument checked. */
-function burstAction(count: number): FXSpawnAction {
+function burstAction(count: number): SpawnAction {
   return { kind: "burst", count: requireFiniteNumber("count", count) };
 }
 
 /** A reaction's play of `rate` for `duration` (above 0), its arguments checked. */
-function playAction(rate: number, duration: number): FXSpawnAction {
+function playAction(rate: number, duration: number): SpawnAction {
   return {
     kind: "play",
     rate: requireFiniteNumber("rate", rate),
@@ -224,7 +312,7 @@ function requirePositiveDuration(duration: unknown): number {
 /** The fields a patch may set on each reaction kind. */
 const REACTION_FIELDS: Readonly<Record<Reaction["kind"], readonly string[]>> = {
   burst: ["source", "on", "count"],
-  play: ["source", "on", "rate", "duration"],
+  play: ["source", "on", "rate", "duration", "rateCurve"],
 };
 
 function requireReactionPatch(
@@ -249,7 +337,7 @@ function requireReactionPatch(
       requireParticleEvent(value);
     } else if (key === "duration") {
       requirePositiveDuration(value);
-    } else {
+    } else if (key !== "rateCurve") {
       requireFiniteNumber(key, value);
     }
   }
@@ -263,7 +351,7 @@ export function createTimelineEdits(session: EditSession): TimelineEdits {
     on: FXParticleEventKind,
     emitterId: string,
     sourceId: string,
-    action: () => FXSpawnAction,
+    action: () => SpawnAction,
   ): string =>
     session.mutate((store) => {
       const source = store.getSource();

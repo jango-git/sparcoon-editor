@@ -14,7 +14,7 @@ import {
   setTimelineFps,
   updateEvent,
 } from "../../src/model/commands";
-import type { PlayEvent } from "../../src/model/editorState";
+import { NO_RATE_CURVE, type PlayEvent } from "../../src/model/editorState";
 import { emitterEntity } from "../../src/model/entity";
 import { Store } from "../../src/model/store";
 import { createTestState } from "../helpers/testDocument";
@@ -152,6 +152,24 @@ describe("timeline events", () => {
     expect((events(store).find((e) => e.id === playId) as PlayEvent).over).toBe("distance");
     updateEvent(store, id, playId, { over: "time" });
     expect(events(store).find((e) => e.id === playId)).not.toHaveProperty("over");
+  });
+
+  it("sets a play's rate curve and removes it with a curve of no points", () => {
+    const store = freshStore();
+    const id = emitterId(store);
+    const playId = addPlayEvent(store, id, 1, 5, 2);
+    const rateCurve = {
+      points: [
+        { position: 0, value: 0, interpolation: "smooth" as const },
+        { position: 1, value: 1, interpolation: "smooth" as const },
+      ],
+    };
+    updateEvent(store, id, playId, { rateCurve });
+    expect((events(store).find((e) => e.id === playId) as PlayEvent).rateCurve).toEqual(rateCurve);
+    updateEvent(store, id, playId, { rate: 8 });
+    expect((events(store).find((e) => e.id === playId) as PlayEvent).rateCurve).toEqual(rateCurve);
+    updateEvent(store, id, playId, { rateCurve: NO_RATE_CURVE });
+    expect(events(store).find((e) => e.id === playId)).not.toHaveProperty("rateCurve");
   });
 
   it("patches only the fields valid for the event kind and re-sorts", () => {

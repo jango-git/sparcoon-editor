@@ -6,11 +6,12 @@
 import type { GraphNode } from "../../domain/graphModel";
 import type { FXNodeMeta, FXParamMeta, FXSocketMeta } from "../../domain/nodePalette";
 import { humanizeKey } from "../../domain/nodePalette";
+import type { FXCurveData } from "../../engine/core/nodes/FXParamSpec";
 import { t } from "../../i18n";
 import type { Rgba } from "../../util/color";
 import { ColorPicker, type PaletteAccess } from "../components/colorPicker";
 import { ColorRamp, type RampGradient } from "../components/colorRamp";
-import { type CurveData, CurveEditor } from "../components/curveEditor";
+import { CurveEditor } from "../components/curveEditor";
 import { Dropdown } from "../components/dropdown";
 import { NumberControl } from "../components/numberControl";
 import { createElement } from "../dom";
@@ -120,7 +121,7 @@ export class NodeWidgets {
       return this.gradientField(key, gradient, emit, live);
     }
     if (parameter.kind === "structural" && parameter.type === "curve") {
-      const curve = isCurve(value) ? value : (parameter.default as CurveData);
+      const curve = isCurve(value) ? value : parameter.default;
       return this.curveField(key, curve, emit, live);
     }
     if (parameter.kind === "structural" && parameter.type === "numbers") {
@@ -374,7 +375,7 @@ export class NodeWidgets {
   /** A curve editor for an inline (`structural`) `curve` parameter. */
   private curveField(
     key: string,
-    value: CurveData,
+    value: FXCurveData,
     emit: (value: unknown) => void,
     live?: (value: unknown) => void,
   ): HTMLElement {
@@ -471,7 +472,7 @@ function isGradient(value: unknown): value is RampGradient {
 }
 
 /** Whether an unknown parameter value has the curve shape (`{ points: [...] }`). */
-function isCurve(value: unknown): value is CurveData {
+function isCurve(value: unknown): value is FXCurveData {
   return Array.isArray((value as { points?: unknown } | undefined)?.points);
 }
 
