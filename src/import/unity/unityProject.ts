@@ -5,106 +5,53 @@
 
 import { pipeBytes } from "../../util/bytes";
 import { readTar } from "../../util/tar";
-
-export interface UnityAsset {
-  readonly path: string;
-  readonly bytes: Uint8Array<ArrayBuffer>;
-}
+import { hasExtension, IMAGE_EXTENSIONS, type ProjectFile, ProjectFiles } from "../projectFiles";
 
 const META_GUID = /^guid: ([0-9a-fA-F]{32})\s*$/m;
 
 /** The extensions of the files an import reads: prefabs, materials, shaders and images. */
-const READ_EXTENSIONS = [
-  ".prefab",
-  ".mat",
-  ".shader",
-  ".png",
-  ".jpg",
-  ".jpeg",
-  ".tga",
-  ".tif",
-  ".tiff",
-];
+const READ_EXTENSIONS = [".prefab", ".mat", ".shader", ...IMAGE_EXTENSIONS];
 
 /** Whether an import reads the project file at `path`, or the `.meta` file of one it reads. */
 export function isReadUnityFile(path: string): boolean {
-  const lower = path.toLowerCase();
-  const asset = lower.endsWith(".meta") ? lower.slice(0, -".meta".length) : lower;
-  return READ_EXTENSIONS.some((extension) => asset.endsWith(extension));
+  return hasExtension(path, READ_EXTENSIONS);
 }
 
-export class UnityProjectFiles {
-  private constructor(
-    private readonly assets: readonly UnityAsset[],
-    private readonly guids: ReadonlyMap<string, UnityAsset>,
-  ) {}
-
-  /**
-   * The assets of a `.unitypackage`: a gzipped tar holding, per asset, a folder named by its GUID
-   * with the asset, its `.meta` and a `pathname` file naming its path in the project.
-   */
-  public static async fromPackage(
-    packageBytes: Uint8Array<ArrayBuffer>,
-  ): Promise<UnityProjectFiles> {
-    const entries = readTar(await pipeBytes(packageBytes, new DecompressionStream("gzip")));
-    const folders = new Map<
-      string,
-      { asset?: Uint8Array<ArrayBuffer>; path?: string | undefined }
-    >();
-    for (const entry of entries) {
-      const [guid, part] = entry.path.split("/");
-      if (guid === undefined || part === undefined) {
-        continue;
-      }
-      const folder = folders.get(guid) ?? {};
-      if (part === "asset") {
-        folder.asset = entry.bytes;
-      } else if (part === "pathname") {
-        folder.path = new TextDecoder().decode(entry.bytes).split("\n")[0]?.trim();
-      }
-      folders.set(guid, folder);
+/**
+ * The assets of a `.unitypackage`: a gzipped tar holding, per asset, a folder named by its GUID
+ * with the asset, its `.meta` and a `pathname` file naming its path in the project.
+ */
+export async function unityPackageFiles(
+  packageBytes: Uint8Array<ArrayBuffer>,
+): Promise<ProjectFiles> {
+  const entries = readTar(await pipeBytes(packageBytes, new DecompressionStream("gzip")));
+  const folders = new Map<string, { asset?: Uint8Array<ArrayBuffer>; path?: string | undefined }>();
+  for (const entry of entries) {
+    const [guid, part] = entry.path.split("/");
+    if (guid === undefined || part === undefined) {
+      continue;
     }
-    const guids = new Map<string, UnityAsset>();
-    for (const [guid, folder] of folders) {
-      if (folder.asset !== undefined && folder.path !== undefined) {
-        guids.set(guid.toLowerCase(), { path: folder.path, bytes: folder.asset });
-      }
+    const folder = folders.get(guid) ?? {};
+    if (part === "asset") {
+      folder.asset = entry.bytes;
+    } else if (part === "pathname") {
+      folder.path = new TextDecoder().decode(entry.bytes).split("\n")[0]?.trim();
     }
-    return new UnityProjectFiles([...guids.values()], guids);
+    folders.set(guid, folder);
   }
-
-  /** Loose project files: each asset with a `.meta` beside it is found by the GUID it names. */
-  public static fromFiles(files: readonly UnityAsset[]): UnityProjectFiles {
-    const byPath = new Map(files.map((file) => [file.path, file]));
-    const guids = new Map<string, UnityAsset>();
-    for (const file of files) {
-      if (!file.path.endsWith(".meta")) {
-        continue;
-      }
-      const guid = META_GUID.exec(new TextDecoder().decode(file.bytes))?.[1];
-      const asset = byPath.get(file.path.slice(0, -".meta".length));
-      if (guid !== undefined && asset !== undefined) {
-        guids.set(guid.toLowerCase(), asset);
-      }
+  const guids = new Map<string, ProjectFile>();
+  for (const [guid, folder] of folders) {
+    if (folder.asset !== undefined && folder.path !== undefined) {
+      guids.set(guid.toLowerCase(), { path: folder.path, bytes: folder.asset });
     }
-    return new UnityProjectFiles(
-      files.filter((file) => !file.path.endsWith(".meta")),
-      guids,
-    );
   }
+  return new ProjectFiles([...guids.values()], guids);
+}
 
-  public byPath(path: string): UnityAsset | undefined {
-    return this.assets.find((asset) => asset.path === path);
-  }
-
-  public byGuid(guid: string): UnityAsset | undefined {
-    return this.guids.get(guid.toLowerCase());
-  }
-
-  /** The prefabs, by path. */
-  public prefabs(): UnityAsset[] {
-    return this.assets
-      .filter((asset) => asset.path.toLowerCase().endsWith(".prefab"))
-      .sort((a, b) => a.path.localeCompare(b.path));
-  }
+/** Loose project files: each asset with a `.meta` beside it is found by the GUID it names. */
+export function unityFolderFiles(files: readonly ProjectFile[]): ProjectFiles {
+  return ProjectFiles.fromMetaFiles(files, (meta) => {
+    const guid = META_GUID.exec(meta)?.[1];
+    return guid === undefined ? [] : [guid];
+  });
 }

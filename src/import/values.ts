@@ -127,6 +127,11 @@ export function scalarMean(scalar: Scalar): number {
   }
 }
 
+/** A random value between `min` and `max`, a constant when they are equal. */
+export function rangeScalar(min: number, max: number): Scalar {
+  return min === max ? { kind: "constant", value: max } : { kind: "range", min, max };
+}
+
 /** `scalar` times `factor`. */
 export function scaledScalar(scalar: Scalar, factor: number): Scalar {
   switch (scalar.kind) {

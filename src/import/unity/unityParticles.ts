@@ -36,7 +36,9 @@ import type {
   Vector3,
   Vector3Module,
 } from "../particleModel";
-import { isZeroScalar, scaledScalar } from "../values";
+import { nestedPrefabNotes } from "../projectImport";
+import { matrixOf, matrixUnder, transformOfMatrix } from "../transforms";
+import { isZeroScalar, rangeScalar, scaledScalar } from "../values";
 import {
   colorOf,
   fileIdOf,
@@ -147,12 +149,11 @@ export function readUnityEffect(
     if (known !== undefined) {
       return known;
     }
-    const local = transformOfFields(transform.fields);
     const father = byId.get(fileIdOf(transform.fields["m_Father"]) ?? "");
-    const world =
-      father === undefined
-        ? matrixOf({ ...local, position: [0, 0, 0] })
-        : worldMatrixOf(father).clone().multiply(matrixOf(local));
+    const world = matrixUnder(
+      father === undefined ? undefined : worldMatrixOf(father),
+      transformOfFields(transform.fields),
+    );
     worldMatrices.set(transform.fileId, world);
     return world;
   };
@@ -204,14 +205,7 @@ export function readUnityEffect(
   const nestedPrefabs = objects.filter(
     (object) => object.classId === CLASS_PREFAB && object.type === "PrefabInstance",
   );
-  return {
-    name,
-    systems,
-    notes:
-      nestedPrefabs.length > 0
-        ? [`${String(nestedPrefabs.length)} nested prefab(s) left out: import each on its own`]
-        : [],
-  };
+  return { name, systems, notes: nestedPrefabNotes(nestedPrefabs.length) };
 }
 
 interface SystemContext {
@@ -367,7 +361,7 @@ function readBursts(value: YamlValue): Burst[] {
     const count =
       burst["countCurve"] !== undefined
         ? scalarOf(burst["countCurve"])
-        : rangeOf(numberOf(burst["minCount"]) ?? 0, numberOf(burst["maxCount"]) ?? 0);
+        : rangeScalar(numberOf(burst["minCount"]) ?? 0, numberOf(burst["maxCount"]) ?? 0);
     return {
       time: numberOf(burst["time"]) ?? 0,
       count,
@@ -386,7 +380,7 @@ function legacyBursts(emission: YamlMap): Burst[] {
     const min = numberOf(emission[`cnt${suffix}`]) ?? 0;
     return {
       time: numberOf(emission[`time${suffix}`]) ?? 0,
-      count: rangeOf(min, numberOf(emission[`cntmax${suffix}`]) ?? min),
+      count: rangeScalar(min, numberOf(emission[`cntmax${suffix}`]) ?? min),
       cycles: 1,
       interval: 0.01,
       probability: 1,
@@ -649,7 +643,7 @@ export function scalarOf(value: YamlValue | undefined, missing = 0): Scalar {
         scale: scalar,
       };
     case 3:
-      return rangeOf(numberOf(curve["minScalar"]) ?? 0, scalar);
+      return rangeScalar(numberOf(curve["minScalar"]) ?? 0, scalar);
     default:
       return { kind: "constant", value: scalar };
   }
@@ -723,26 +717,6 @@ function transformOfFields(fields: YamlMap): Transform {
   };
 }
 
-function matrixOf(transform: Transform): Matrix4 {
-  return new Matrix4().compose(
-    new ThreeVector3(...transform.position),
-    new ThreeQuaternion(...transform.rotation),
-    new ThreeVector3(...transform.scale),
-  );
-}
-
-function transformOfMatrix(matrix: Matrix4): Transform {
-  const position = new ThreeVector3();
-  const rotation = new ThreeQuaternion();
-  const scale = new ThreeVector3();
-  matrix.decompose(position, rotation, scale);
-  return {
-    position: [position.x, position.y, position.z],
-    rotation: [rotation.x, rotation.y, rotation.z, rotation.w],
-    scale: [scale.x, scale.y, scale.z],
-  };
-}
-
 /** A Unity position in the editor's space. */
 function positionOf([x, y, z]: Vector3): Vector3 {
   return [x, y, -z];
@@ -762,8 +736,4 @@ function degrees(value: number): number {
 
 function negated(scalar: Scalar): Scalar {
   return scaledScalar(scalar, -1);
-}
-
-function rangeOf(min: number, max: number): Scalar {
-  return min === max ? { kind: "constant", value: max } : { kind: "range", min, max };
 }

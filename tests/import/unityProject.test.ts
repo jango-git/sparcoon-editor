@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { UnityProjectFiles } from "../../src/import/unity/unityProject";
+import { unityFolderFiles, unityPackageFiles } from "../../src/import/unity/unityProject";
 
 const BLOCK = 512;
 const encoder = new TextEncoder();
@@ -39,20 +39,20 @@ async function gzip(bytes: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuf
 
 const GUID = "0123456789abcdef0123456789abcdef";
 
-describe("UnityProjectFiles", () => {
+describe("Unity project files", () => {
   it("finds loose files by the GUID their .meta names", () => {
-    const files = UnityProjectFiles.fromFiles([
+    const files = unityFolderFiles([
       file("Assets/Fire.prefab", "%YAML 1.1"),
       file("Assets/Fire.prefab.meta", `fileFormatVersion: 2\nguid: ${GUID.toUpperCase()}\n`),
       file("Assets/Spark.png", "png"),
     ]);
-    expect(files.byGuid(GUID)?.path).toBe("Assets/Fire.prefab");
+    expect(files.byId(GUID)?.path).toBe("Assets/Fire.prefab");
     expect(files.byPath("Assets/Spark.png")?.path).toBe("Assets/Spark.png");
     expect(files.prefabs().map((prefab) => prefab.path)).toEqual(["Assets/Fire.prefab"]);
   });
 
   it("reads a package's assets by their GUID folders and path names", async () => {
-    const files = await UnityProjectFiles.fromPackage(
+    const files = await unityPackageFiles(
       await gzip(
         tar([
           [`${GUID}/asset`, "%YAML 1.1"],
@@ -62,9 +62,9 @@ describe("UnityProjectFiles", () => {
         ]),
       ),
     );
-    expect(files.byGuid(GUID)?.path).toBe("Assets/Fire.prefab");
+    expect(files.byId(GUID)?.path).toBe("Assets/Fire.prefab");
     expect(new TextDecoder().decode(files.byPath("Assets/Fire.prefab")?.bytes)).toBe("%YAML 1.1");
     expect(files.prefabs()).toHaveLength(1);
-    expect(files.byGuid("fedcba9876543210fedcba9876543210")).toBeUndefined();
+    expect(files.byId("fedcba9876543210fedcba9876543210")).toBeUndefined();
   });
 });

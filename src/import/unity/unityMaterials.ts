@@ -6,6 +6,7 @@
  */
 
 import type { BlendMode, ParticleMaterial } from "../particleModel";
+import type { AssetLookup } from "../projectFiles";
 import { colorOf, guidOf, mapOf, numberOf, textOf, type UnityReference } from "./unityValues";
 import { isYamlMap, parseUnityYaml, type YamlValue } from "./unityYaml";
 
@@ -64,13 +65,8 @@ export function builtInMaterial(reference: UnityReference): ParticleMaterial | u
       };
 }
 
-/** Finds an asset of the project by GUID: its path and, for a text asset, its text. */
-export type GuidLookup = (
-  guid: string,
-) => { readonly path: string; readonly text: () => string } | undefined;
-
 /** The material of the `.mat` file `text`, its texture named by its path in the project. */
-export function readUnityMaterial(text: string, lookup: GuidLookup): ParticleMaterial | undefined {
+export function readUnityMaterial(text: string, lookup: AssetLookup): ParticleMaterial | undefined {
   const material = parseUnityYaml(text).find((object) => object.type === "Material");
   if (material === undefined) {
     return undefined;

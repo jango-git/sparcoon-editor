@@ -8,14 +8,10 @@ import type { SourceState } from "../model/editorState";
 import { readStoredSource } from "../persistence/loadState";
 import { unwrapProject, wrapProject } from "../persistence/projectEnvelope";
 import { type EffectProject, effectProject } from "./effectProject";
+import type { ProjectFile } from "./projectFiles";
+import type { ProjectImport } from "./projectImport";
 import { importUnity } from "./unity/unityImport";
-import { isReadUnityFile, UnityProjectFiles } from "./unity/unityProject";
-
-/** A file to import from: its path within what was picked, and its bytes. */
-export interface ImportFile {
-  readonly path: string;
-  readonly bytes: Uint8Array<ArrayBuffer>;
-}
+import { isReadUnityFile, unityFolderFiles, unityPackageFiles } from "./unity/unityProject";
 
 export interface ImportedProject extends EffectProject {
   /** The effect's name in its engine, the prefab's file name. */
@@ -31,19 +27,18 @@ export function isImportFile(path: string): boolean {
 
 /** The effects in `files`, each as a project. Empty when the files hold no particle effect. */
 export async function importParticleFiles(
-  files: readonly ImportFile[],
+  files: readonly ProjectFile[],
 ): Promise<ImportedProject[]> {
   const packages = files.filter((file) => isPackage(file.path));
-  const sources = await Promise.all(
-    packages.map((file) => UnityProjectFiles.fromPackage(file.bytes)),
+  const imports: Promise<ProjectImport>[] = packages.map(async (file) =>
+    importUnity(await unityPackageFiles(file.bytes)),
   );
   const loose = files.filter((file) => !packages.includes(file));
   if (loose.length > 0) {
-    sources.push(UnityProjectFiles.fromFiles(loose));
+    imports.push(importUnity(unityFolderFiles(loose)));
   }
   const projects: ImportedProject[] = [];
-  for (const source of sources) {
-    const { effects, textures } = await importUnity(source);
+  for (const { effects, textures } of await Promise.all(imports)) {
     for (const { path, effect } of effects) {
       projects.push({ name: effect.name, path, ...effectProject(effect, textures) });
     }
