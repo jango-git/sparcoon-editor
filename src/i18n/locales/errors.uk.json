@@ -146,6 +146,9 @@
   "kill-slot-in-spawn": {
     "message": "таргет \"{targetName}\" оголошує слот kill, але вбивати може лише ядро update"
   },
+  "signals-in-spawn": {
+    "message": "таргет \"{targetName}\" приймає сигнали, але піднімати їх може лише ядро update"
+  },
   "kill-slot-needs-lifecycle": {
     "message": "таргет \"{targetName}\" оголошує слот kill без буфера \"lifecycle\", на який він діє"
   },
@@ -403,6 +406,9 @@
   },
   "inherit-late": {
     "message": "емітер \"{source}\" записує \"{name}\" лише після народження частинки - народження, що реагують на його народження, читають значення за замовчуванням"
+  },
+  "reaction-signal-unraised": {
+    "message": "емітер \"{source}\" не подає сигнал \"{name}\" - реакції на нього не спрацьовують"
   },
   "attribute-never-written": {
     "message": "атрибут \"{name}\" читається тут, але граф поведінки ніколи його не записує - він завжди дорівнює 0"

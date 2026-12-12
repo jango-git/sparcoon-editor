@@ -198,6 +198,13 @@ export function validateKernelTarget(
   if (target.killSlot !== undefined) {
     errors.push(...killSlotErrors(target, phase, seenOutputs));
   }
+  if (target.signals === true && phase === "spawn") {
+    errors.push({
+      code: "signals-in-spawn",
+      message: `target "${target.name}" takes signals, but only an update kernel raises them`,
+      params: { targetName: target.name },
+    });
+  }
 
   const integration = target.integration ?? [];
   if (integration.length > 0) {
@@ -516,6 +523,9 @@ export function kernelTargetShapeErrors(target: unknown): FXCompilerError[] {
 
   if (target["killSlot"] !== undefined && typeof target["killSlot"] !== "string") {
     errors.push(shapeError(name, "killSlot", "a string"));
+  }
+  if (target["signals"] !== undefined && typeof target["signals"] !== "boolean") {
+    errors.push(shapeError(name, "signals", "a boolean"));
   }
 
   const preamble = target["preamble"];

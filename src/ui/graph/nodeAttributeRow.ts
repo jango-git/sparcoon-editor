@@ -36,25 +36,42 @@ export interface AttributeNodeConfig {
 }
 
 /**
- * The trash button that removes a declared attribute, sitting at the end of its input row.
- * Guarded by the shared countdown-confirm control so a stray click never drops an attribute.
+ * The names a sink declares as its own input rows (attributes on Spawn, signals on Update), and the
+ * controls each such row carries: a rename field in place of its label, an element-type picker when
+ * the name has a type, and a remove button.
  */
-export function buildAttributeRemove(name: string, onRemove: (name: string) => void): HTMLElement {
+export interface DeclaredSlotEditor {
+  /** The declared name a sink input `slot` stands for, or `undefined` for another slot. */
+  readonly nameOf: (slot: string) => string | undefined;
+  readonly onRename: (oldName: string, newName: string) => boolean;
+  readonly onRemove: (name: string) => void;
+  readonly onSetType?: ((name: string, type: AttributeTypeName) => void) | undefined;
+  /** The remove button's tooltip title, and its text for a name. */
+  readonly removeTitle: string;
+  readonly removeTip: (name: string) => string;
+}
+
+/**
+ * The trash button that removes a declared name, sitting at the end of its input row. Guarded by
+ * the shared countdown-confirm control so a stray click never drops one.
+ */
+export function buildDeclaredSlotRemove(name: string, editor: DeclaredSlotEditor): HTMLElement {
+  const onRemove = editor.onRemove;
   const remove = createElement("button", { className: "attr__remove confirm-danger" });
   remove.innerHTML = actionIcons.trash;
-  attachTooltip(remove, t("graph.removeAttributeTitle"), t("graph.removeAttributeTip", { name }));
+  attachTooltip(remove, editor.removeTitle, editor.removeTip(name));
   remove.addEventListener("pointerdown", (event) => event.stopPropagation());
   attachCountdownConfirm(remove, actionIcons.trash, REMOVE_CLICKS, () => onRemove(name));
   return remove;
 }
 
 /**
- * The free-text Name field on a declared attribute's own input row (replaces the plain socket
- * label there) - renaming retargets the slot and every `custom-attribute` node reading it, so it
- * commits on blur/Enter rather than per keystroke. An invalid/duplicate name is flagged and left
+ * The free-text Name field on a declared name's own input row (replaces the plain socket label
+ * there) - renaming retargets the slot and everything reading the name, so it commits on
+ * blur/Enter rather than per keystroke. An invalid/duplicate name is flagged and left
  * for the user to fix rather than silently reverted, matching the "add attribute" row below.
  */
-export function buildAttributeName(
+export function buildDeclaredSlotName(
   name: string,
   onRename: (oldName: string, newName: string) => boolean,
 ): HTMLElement {

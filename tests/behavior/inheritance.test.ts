@@ -166,8 +166,9 @@ describe("reaction linking", () => {
     },
     written: {
       birth: new Set(["position", FX_CORE_LIFECYCLE]),
-      death: new Set(["position", FX_CORE_LIFECYCLE, "heat"]),
+      later: new Set(["position", FX_CORE_LIFECYCLE, "heat"]),
     },
+    signals: [],
   };
 
   it("copies each value from where the source's slot holds it, core fields included", () => {

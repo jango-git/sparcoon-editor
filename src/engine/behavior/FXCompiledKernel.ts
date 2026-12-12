@@ -69,6 +69,12 @@ export interface FXKernelIntegration {
  */
 export type FXKernelResourceFields = FXKernelResourceNames;
 
+/** A signal an update raises: its name and the float expression raising it. */
+export interface FXKernelSignal {
+  readonly name: string;
+  readonly value: string;
+}
+
 /**
  * One compiled phase (spawn or update) of a behavior kernel, SSA-style like the render IR.
  * Phases run as separate invocations at different times (birth vs. per frame) and share
@@ -90,6 +96,9 @@ export interface FXCompiledKernelPhase extends FXKernelResourceFields {
   readonly epilogue: readonly string[];
   /** The bound kill value (a float expression); update phase only. */
   readonly kill?: string;
+  /** The bound signals, each its name and value (a float expression), in the update phase only.
+   *  A signal's place here is its index in the artifact's `signals`. */
+  readonly signals?: readonly FXKernelSignal[];
   /** Captured bindings keyed by generated name; passed to the kernel at runtime. */
   readonly bindings: Readonly<Record<string, FXKernelBindingHandle>>;
   /** State buffers this phase reads/writes (name + stride), in slot order - each one's field

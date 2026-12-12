@@ -23,7 +23,7 @@ describe("agent timeline: birth reactions", () => {
     const { store, api } = setup();
     const id = api.timeline.addBurstOnBirth("emitter_b", "emitter_a", 6);
     api.timeline.addPlayOnBirth("emitter_b", "emitter_a", 10, 0.5);
-    const reactions = (): readonly { on: string }[] =>
+    const reactions = (): readonly { on: unknown }[] =>
       sceneView(store.getSource()).emitters[1]?.reactions ?? [];
     expect(reactions().map((reaction) => reaction.on)).toEqual(["birth", "birth"]);
     api.timeline.updateReaction("emitter_b", id, { on: "death" });

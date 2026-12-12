@@ -40,9 +40,11 @@ import type {
   FXKernelBufferLayout,
   FXKernelIntegration,
   FXKernelLocal,
+  FXKernelSignal,
   FXKernelWrite,
 } from "./FXCompiledKernel";
 import type { FXKernelContext } from "./FXKernelContext";
+import { signalNameOf } from "./FXKernelLifecycle.Internal";
 import { seedRandomDraws } from "./FXKernelRandom.Internal";
 import {
   generateEpilogue,
@@ -169,6 +171,7 @@ class FXKernelState {
     integration: readonly FXKernelIntegration[],
     buffers: readonly FXKernelBufferLayout[],
     kill: string | undefined,
+    signals: readonly FXKernelSignal[],
   ): FXCompiledKernelPhase {
     const bindings: Record<string, FXKernelBindingHandle> = {};
     for (const handle of this.bindingHandles) {
@@ -190,6 +193,7 @@ class FXKernelState {
       writes,
       epilogue,
       ...(kill === undefined ? {} : { kill }),
+      ...(signals.length === 0 ? {} : { signals }),
       bindings,
       ...this.resourceReads?.fields,
       buffers,
@@ -396,11 +400,20 @@ function compilePhase(
   );
   const writes: FXKernelWrite[] = [];
   let kill: string | undefined;
+  const signals: FXKernelSignal[] = [];
   for (const binding of view.outputBindings) {
     const producer = outputVariables.get(socketRefKey(binding.from));
     if (binding.slot === target.killSlot) {
       // A float slot: a vector producer gives its first component.
       kill = producer?.[0];
+      continue;
+    }
+    const signal = target.signals === true ? signalNameOf(binding.slot) : undefined;
+    if (signal !== undefined) {
+      const value = producer?.[0];
+      if (value !== undefined) {
+        signals.push({ name: signal, value });
+      }
       continue;
     }
     const output = outputBySlot.get(binding.slot);
@@ -425,6 +438,7 @@ function compilePhase(
   state.finalize(target, [
     ...writes.map((write) => write.expr),
     ...(kill === undefined ? [] : [kill]),
+    ...signals.map((signal) => signal.value),
     ...refNamesIn(
       integration.map((step) => step.expr),
       "local",
@@ -439,6 +453,7 @@ function compilePhase(
     integration,
     target.buffers,
     kill,
+    signals.sort((first, second) => (first.name < second.name ? -1 : 1)),
   );
 }
 

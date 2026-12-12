@@ -32,6 +32,13 @@ export const timelineIcons = {
     <path d="M13 4.6v.9M13 10.5v.9"/>
   </svg>`,
 
+  reactionSignal: `<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M4.4 4.4 2.4 8h2.4l-1.6 3.6"/>
+    <path d="M6.6 8h3.6M8.8 6.3 10.5 8 8.8 9.7"/>
+    <circle cx="13" cy="8" r="1.3" fill="currentColor" stroke="none"/>
+    <path d="M13 4.6v.9M13 10.5v.9"/>
+  </svg>`,
+
   reactionBirth: `<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
     <circle cx="3.6" cy="8" r="1.9" fill="currentColor" stroke="none"/>
     <path d="M3.6 4.6v.9M3.6 10.5v.9"/>

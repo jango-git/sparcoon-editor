@@ -10,7 +10,7 @@ import {
   mapAssetKinds,
 } from "../core/nodes/FXAssetKind";
 import { FX_BEHAVIOR_FUNCTIONS } from "./FXBehaviorFunctions.Internal";
-import type { FXKernelResourceFields } from "./FXCompiledKernel";
+import type { FXCompiledKernelPhase, FXKernelResourceFields } from "./FXCompiledKernel";
 import type { FXKernelUniform } from "./FXKernelUniformsStandard.Internal";
 
 export const BUILTIN_BUFFER = "builtin";
@@ -37,6 +37,7 @@ export const UPDATE_KERNEL_PARAMETERS: readonly string[] = [
   "bindings",
   "emitter",
   "quality",
+  "signal",
 ];
 
 export const SPAWN_KERNEL_PARAMETERS: readonly string[] = [
@@ -221,4 +222,13 @@ export function resourceNames(fields: FXKernelResourceFields): readonly string[]
         .map((input) => input.name),
     ]);
   });
+}
+
+/** The artifact's `signals` field: the names of the signals the update raises, in the order its
+ *  kernel numbers them. Absent when it raises none. */
+export function signalsField(kernel: { readonly update: FXCompiledKernelPhase }): {
+  readonly signals?: readonly string[];
+} {
+  const signals = kernel.update.signals ?? [];
+  return signals.length === 0 ? {} : { signals: signals.map((signal) => signal.name) };
 }

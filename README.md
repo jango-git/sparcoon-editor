@@ -98,14 +98,20 @@ value.
 
 ## Reactions and inheritance
 
-A reaction starts emission on one emitter where another emitter's particles are born or die.
-Firework bursts, impact splashes and multi-stage chains are built this way. A reaction is added on
-the emitter's timeline with **Add reaction**, and its **Event** (birth or death) can be switched in
-the inspector.
+A reaction starts emission on one emitter where another emitter's particles are born, die or
+raise a signal. Firework bursts, impact splashes and multi-stage chains are built this way. A
+reaction is added on the emitter's timeline with **Add reaction**, and its **Event** (birth, death
+or a signal) can be switched in the inspector.
 
-- The reaction fires at the point of birth or death, one frame later.
+- The reaction fires where the particle was at the event, one frame later.
 - The source emitter simulates on the CPU.
 - An emitter cannot react to itself, and reactions cannot form a cycle, whatever their events.
+
+A signal is declared by name at the foot of the **Update** card, which gains an input of that name.
+A particle raises the signal on every update where that input is above 0.5, so a collision's
+contact output wired there fires a reaction at each hit. Renaming a signal renames it in the
+reactions on it. A reaction on a signal its source does not raise, one not declared or with nothing
+wired to its input, never fires and is reported with a warning.
 
 The **Inherited Attribute** node hands a newborn particle an attribute of the source particle:
 color, size, random seed, any attribute of its emitter. At a birth the source particle holds only

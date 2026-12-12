@@ -146,6 +146,9 @@
   "kill-slot-in-spawn": {
     "message": "target \"{targetName}\" declares a kill slot, but only an update kernel can kill"
   },
+  "signals-in-spawn": {
+    "message": "target \"{targetName}\" takes signals, but only an update kernel raises them"
+  },
   "kill-slot-needs-lifecycle": {
     "message": "target \"{targetName}\" declares a kill slot without the \"lifecycle\" buffer it acts on"
   },
@@ -403,6 +406,9 @@
   },
   "inherit-late": {
     "message": "emitter \"{source}\" writes \"{name}\" only after a particle's birth - births reacting to its births read the default"
+  },
+  "reaction-signal-unraised": {
+    "message": "emitter \"{source}\" does not raise signal \"{name}\" - reactions on it never fire"
   },
   "attribute-never-written": {
     "message": "attribute \"{name}\" is read here but the behavior never writes it - it is always 0"

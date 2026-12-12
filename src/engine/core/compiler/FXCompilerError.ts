@@ -43,6 +43,7 @@ export type FXCompilerErrorCode =
   | "integration-ref-not-scalar"
   | "integration-input-not-declared"
   | "kill-slot-in-spawn"
+  | "signals-in-spawn"
   | "kill-slot-needs-lifecycle"
   | "phase-buffer-not-in-update"
   | "phase-buffer-stride-mismatch"
@@ -177,7 +178,9 @@ export type FXCompilerErrorCode =
   | "inherit-missing"
   | "inherit-mistyped"
   | "inherit-unwritten"
-  | "inherit-late";
+  | "inherit-late"
+  // Warning: a reaction on a signal its source emitter does not raise.
+  | "reaction-signal-unraised";
 
 /** A single, editor-presentable problem found in a graph. */
 export interface FXCompilerError {

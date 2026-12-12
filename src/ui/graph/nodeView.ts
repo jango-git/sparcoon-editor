@@ -4,10 +4,10 @@
  */
 
 import { assetPicksOf } from "../../domain/assetPicks";
-import type { AttributeTypeName, GraphNode } from "../../domain/graphModel";
+import type { GraphNode } from "../../domain/graphModel";
 import type { NodeMetrics } from "../../domain/layout/arrangeGraph";
 import type { FXNodeMeta, FXParamMeta, FXSocketMeta } from "../../domain/nodePalette";
-import { attributeNameFromSlot, humanizeKey } from "../../domain/nodePalette";
+import { humanizeKey } from "../../domain/nodePalette";
 import type { FXAssetKind } from "../../engine/core/nodes/FXAssetKind";
 import { t } from "../../i18n";
 import { nodeDescription, nodeLabel, nodeParamLabel, nodeSocketLabel } from "../../i18n/nodeText";
@@ -19,10 +19,11 @@ import { snappedCardWidth } from "./cardWidth";
 import { buildAssetRow } from "./nodeAssetRow";
 import {
   type AttributeNodeConfig,
-  buildAttributeName,
-  buildAttributeRemove,
   buildAttributeRow,
   buildAttributeType,
+  buildDeclaredSlotName,
+  buildDeclaredSlotRemove,
+  type DeclaredSlotEditor,
 } from "./nodeAttributeRow";
 import {
   type Cell,
@@ -110,9 +111,8 @@ export interface NodeViewOptions {
   readonly onSocketPointerDown?: SocketPointerHandler | undefined;
   readonly connectedInputs?: ReadonlySet<string> | undefined;
   readonly textureAssets?: readonly TextureAssetOption[] | undefined;
-  readonly onRemoveAttribute?: ((name: string) => void) | undefined;
-  readonly onSetAttributeType?: ((name: string, type: AttributeTypeName) => void) | undefined;
-  readonly onRenameAttribute?: ((oldName: string, newName: string) => boolean) | undefined;
+  /** The names this sink declares on its own input rows, which those rows edit. */
+  readonly declaredSlots?: readonly DeclaredSlotEditor[] | undefined;
   /**
    * The header cost badge: a node's own operations (`"node"`), what its graph compiled to under a
    * sink (`"sink"`), or none. Its number comes with {@link NodeView.setCost}.
@@ -150,9 +150,7 @@ export class NodeView {
       onSocketPointerDown,
       connectedInputs = NO_CONNECTED_INPUTS,
       textureAssets = [],
-      onRemoveAttribute,
-      onSetAttributeType,
-      onRenameAttribute,
+      declaredSlots = [],
       costBadge,
       paletteAccess,
       scale,
@@ -221,14 +219,13 @@ export class NodeView {
     }));
     const inputRows = allInputs.map((socket): Cell[] => {
       const cells: Cell[] = [];
-      // A behavior sink's declared attributes are input rows keyed `attr:<name>`; the whole
-      // attribute lives on its input row - never mirrored in a separate list below. Only Spawn's
-      // caller passes `onRemoveAttribute`, so only there does the row also carry a rename field
-      // (in place of the plain label), a type picker, and a remove button in the (unused, sinks
-      // have no outputs) right lane - Update's row stays a plain, wireable input with its
-      // ordinary label.
-      const attributeName =
-        onRemoveAttribute !== undefined ? attributeNameFromSlot(socket.key) : undefined;
+      // A declared name (Spawn's attributes, Update's signals) lives on its own input row, never
+      // mirrored in a separate list below: a rename field in place of the plain label, a type
+      // picker for an attribute, and a remove button in the (unused, sinks have no outputs) right lane. A row its
+      // sink uses but does not declare (an attribute on Update) stays a plain, wireable input.
+      const declared = declaredSlots
+        .map((editor) => ({ editor, name: editor.nameOf(socket.key) }))
+        .find((candidate) => candidate.name !== undefined);
       if (!hideInputSockets) {
         cells.push({
           element: this.buildDot(node.id, socket, "input", onSocketPointerDown),
@@ -236,8 +233,8 @@ export class NodeView {
         });
         cells.push({
           element:
-            attributeName !== undefined && onRenameAttribute !== undefined
-              ? buildAttributeName(attributeName, onRenameAttribute)
+            declared?.name !== undefined
+              ? buildDeclaredSlotName(declared.name, declared.editor.onRename)
               : this.buildLabel(socket, "input"),
           col: COL_IN_LABEL,
         });
@@ -253,20 +250,14 @@ export class NodeView {
             : { element: control, col: COL_CENTER },
         );
       }
-      if (attributeName !== undefined) {
-        if (onSetAttributeType !== undefined) {
-          const typePicker = buildAttributeType(
-            attributeName,
-            socket.type,
-            onSetAttributeType,
-            scale,
-          );
+      if (declared?.name !== undefined) {
+        const { editor, name } = declared;
+        if (editor.onSetType !== undefined) {
+          const typePicker = buildAttributeType(name, socket.type, editor.onSetType, scale);
           cells.push({ element: typePicker, col: COL_CENTER });
         }
-        if (onRemoveAttribute !== undefined) {
-          const remove = buildAttributeRemove(attributeName, onRemoveAttribute);
-          cells.push({ element: remove, col: COL_OUT_LABEL, colEnd: COL_END });
-        }
+        const remove = buildDeclaredSlotRemove(name, editor);
+        cells.push({ element: remove, col: COL_OUT_LABEL, colEnd: COL_END });
       }
       return cells;
     });

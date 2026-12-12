@@ -1,12 +1,14 @@
 import { FXWorld } from "sparcoon";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { createEditApi } from "../../src/agent/editApi";
+import { liveSession } from "../../src/agent/transaction.Internal";
 import {
   RENDER_SINK_ID,
   SPAWN_EXPECTED_CAPACITY_PARAM,
   SPAWN_SINK_ID,
 } from "../../src/domain/nodePalette";
-import { RENDER_MODE_PARAM_KEY } from "../../src/domain/sinkMeta";
+import { RENDER_MODE_PARAM_KEY, UPDATE_SINK_ID } from "../../src/domain/sinkMeta";
 import {
   addReaction,
   removeEmitter,
@@ -67,6 +69,40 @@ describe("SceneEmitters: reactions in the live preview", () => {
     expect(emitters.totalParticleCount()).toBe(5);
     runTo(0.125);
     expect(emitters.totalParticleCount()).toBe(5 + 10);
+  });
+
+  it("spawns on the reacting emitter on every update the source's particles raise a signal", () => {
+    const { store, emitters } = preview();
+    const graph = createEditApi(liveSession(store)).graph("shell", "behavior");
+    graph.addSignal("hit");
+    const one = graph.addNode("constant", { params: { type: "float", value: 1 } });
+    graph.connect({ node: one, socket: "out" }, { node: UPDATE_SINK_ID, socket: "signal:hit" });
+    addReaction(store, "sparks", "shell", { signal: "hit" }, { kind: "burst", count: 2 });
+    emitters.sync(store.getSource().scene);
+    emitters.spawn("shell", { kind: "burst", count: 5 });
+    runTo(0.375);
+    const afterThree = emitters.totalParticleCount();
+    expect(afterThree).toBeGreaterThan(5);
+    runTo(0.125);
+    expect(emitters.totalParticleCount()).toBe(afterThree + 10);
+  });
+
+  it("reports a reaction on a signal its source does not raise, and spawns nothing for it", () => {
+    const { store, emitters } = preview();
+    const id = addReaction(
+      store,
+      "sparks",
+      "shell",
+      { signal: "hit" },
+      { kind: "burst", count: 2 },
+    );
+    emitters.sync(store.getSource().scene);
+    emitters.spawn("shell", { kind: "burst", count: 5 });
+    runTo(0.5);
+    expect(emitters.totalParticleCount()).toBe(5);
+    expect(emitters.reactionIssues.get(id ?? "")).toEqual([
+      { kind: "unraised", name: "hit", expected: "" },
+    ]);
   });
 
   it("plays a play reaction out once per death, for its duration only", () => {
@@ -200,7 +236,7 @@ describe("SceneEmitters: reactions in the live preview", () => {
     expect(result.behaviorStatus.warnings).toContainEqual(
       'emitter "Shell" has no attribute "cold" - births reacting to it read the default',
     );
-    expect(emitters.inheritIssues.get("r")).toEqual([
+    expect(emitters.reactionIssues.get("r")).toEqual([
       { kind: "missing", name: "cold", expected: "float" },
     ]);
     emitters.spawn("shell", { kind: "burst", count: 5 });

@@ -7,7 +7,6 @@
 import { assetPicksOf } from "../../domain/assetPicks";
 import { bindingSinkId, findIncomingEdge } from "../../domain/graphEdges";
 import type {
-  AttributeTypeName,
   EditorAttribute,
   EditorGraph,
   GraphNode,
@@ -18,6 +17,7 @@ import { computeNodeOperations, isCountedNodeType } from "../../domain/graphStat
 import type { CommentMembers } from "../../domain/layout/commentGather";
 import type { FXNodeMeta, FXSocketMeta, GraphKind, RenderHost } from "../../domain/nodePalette";
 import {
+  attributeNameFromSlot,
   coerceGeometrySource,
   isFakeNodeType,
   isMeshExcludedRenderNode,
@@ -34,6 +34,7 @@ import {
   UPDATE_SINK_TYPE,
 } from "../../domain/nodePalette";
 import { type InheritCandidate, inheritCandidates } from "../../domain/reactionLinking";
+import { graphSignals, signalNameOf } from "../../domain/sinkMeta";
 import { isSink } from "../../domain/sinks";
 import {
   FX_INHERIT_BUILTIN_DEFAULTS,
@@ -47,6 +48,7 @@ import { nodeDescription, nodeLabel, nodeSearchTags } from "../../i18n/nodeText"
 import {
   addAttribute,
   addCatalogNode,
+  addSignal,
   arrangeActiveGraph,
   connectSockets,
   disconnectInput,
@@ -61,8 +63,10 @@ import {
   removeComment,
   removeEdgesFromOutput,
   removeNode,
+  removeSignal,
   renameAttribute,
   renameComment,
+  renameSignal,
   replaceNodeParams,
   setAttributeType,
   setKeyframe,
@@ -109,6 +113,7 @@ import {
   svgGroupTarget,
 } from "./graphViewport";
 import { GRID_SIZE, snapToGrid } from "./grid";
+import type { DeclaredSlotEditor } from "./nodeAttributeRow";
 import {
   type AttributeNodeConfig,
   NodeView,
@@ -116,7 +121,7 @@ import {
   type TextureAssetOption,
 } from "./nodeView";
 import { ROUTE_GEOMETRY, RouteView } from "./routeView";
-import { buildSinkAttributes } from "./sinkAttributes";
+import { buildSinkAttributes, buildSinkSignals } from "./sinkAttributes";
 import {
   acceptedGenericTypesForMeta,
   type AcceptedTypes,
@@ -554,23 +559,13 @@ export class GraphCanvas {
           },
           connectedInputs: connectedInputKeys(fills.get(nodeId)),
           textureAssets: this.textureAssetOptions(metadata),
-          // A behavior sink's declared attributes are its `attr:<name>` input rows. Both phase
-          // sinks get the row (an attribute is written from either), but only Spawn's carries a
-          // rename field, a remove button, and an element-type picker - attributes are declared
-          // from Spawn, so Update only ever *uses* them; leaving these out drops all three
-          // controls from its rows while leaving the socket itself (and its inline value editor)
-          // fully wireable.
-          onRemoveAttribute: isSpawnSink
-            ? (name: string): void => removeAttribute(this.store, "behaviorGraph", name)
-            : undefined,
-          onSetAttributeType: isSpawnSink
-            ? (name: string, type: AttributeTypeName): void =>
-                setAttributeType(this.store, "behaviorGraph", name, type)
-            : undefined,
-          onRenameAttribute: isSpawnSink
-            ? (oldName: string, newName: string): boolean =>
-                renameAttribute(this.store, "behaviorGraph", oldName, newName)
-            : undefined,
+          // Attributes are declared on Spawn and signals on Update. An attribute's row on Update
+          // stays a plain, wireable input.
+          declaredSlots: isSpawnSink
+            ? [this.attributeEditor()]
+            : node.type === UPDATE_SINK_TYPE
+              ? [this.signalEditor()]
+              : [],
           costBadge: isSink(node)
             ? "sink"
             : isCountedNodeType(this.activeKind(), node.type)
@@ -1391,8 +1386,11 @@ export class GraphCanvas {
         `|geometry:${geometry.kind}|variants:${JSON.stringify(variantMeshes)}`
       );
     }
-    if (node.type === SPAWN_SINK_TYPE || node.type === UPDATE_SINK_TYPE) {
+    if (node.type === SPAWN_SINK_TYPE) {
       return `attrs:${JSON.stringify(graph.attributes)}`;
+    }
+    if (node.type === UPDATE_SINK_TYPE) {
+      return `attrs:${JSON.stringify(graph.attributes)}|signals:${JSON.stringify(graphSignals(graph))}`;
     }
     // A polymorphic node's resolved socket shape (types + component count) drives a
     // rebuild, so recoloring/adding/removing a port on a type or wiring change lands.
@@ -1566,18 +1564,44 @@ export class GraphCanvas {
    *  Spawn, and the resulting write slot then appears on both phase sinks (see
    *  `mountSinkAttributes`'s caller for the read/write side, shared by both). */
   private mountSinkAttributes(element: HTMLElement, node: GraphNode): void {
-    if (node.type !== SPAWN_SINK_TYPE) {
+    const rows =
+      node.type === SPAWN_SINK_TYPE
+        ? buildSinkAttributes(
+            (name, type) => addAttribute(this.store, "behaviorGraph", name, type),
+            (): number => this.viewport.scale,
+          )
+        : node.type === UPDATE_SINK_TYPE
+          ? buildSinkSignals((name) => addSignal(this.store, name))
+          : undefined;
+    if (rows === undefined) {
       return;
     }
     // The card's fixed (grid-snapped) height covers only the sockets; let it grow to fit
-    // the attribute editor below them.
+    // the add row below them.
     element.style.height = "auto";
-    element.append(
-      buildSinkAttributes(
-        { onAdd: (name, type) => addAttribute(this.store, "behaviorGraph", name, type) },
-        (): number => this.viewport.scale,
-      ),
-    );
+    element.append(rows);
+  }
+
+  private attributeEditor(): DeclaredSlotEditor {
+    return {
+      nameOf: attributeNameFromSlot,
+      onRename: (oldName, newName) =>
+        renameAttribute(this.store, "behaviorGraph", oldName, newName),
+      onRemove: (name) => removeAttribute(this.store, "behaviorGraph", name),
+      onSetType: (name, type) => setAttributeType(this.store, "behaviorGraph", name, type),
+      removeTitle: t("graph.removeAttributeTitle"),
+      removeTip: (name) => t("graph.removeAttributeTip", { name }),
+    };
+  }
+
+  private signalEditor(): DeclaredSlotEditor {
+    return {
+      nameOf: signalNameOf,
+      onRename: (oldName, newName) => renameSignal(this.store, oldName, newName),
+      onRemove: (name) => removeSignal(this.store, name),
+      removeTitle: t("graph.removeSignalTitle"),
+      removeTip: (name) => t("graph.removeSignalTip", { name }),
+    };
   }
 }
 

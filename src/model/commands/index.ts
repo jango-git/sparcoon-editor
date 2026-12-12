@@ -75,6 +75,7 @@ export {
   insertRouteOnConnection,
   removeOutputBinding,
 } from "./routeCommands";
+export { addSignal, removeSignal, renameSignal } from "./signalCommands";
 export {
   clipboardItemTime,
   type ClipboardTimelineItem,

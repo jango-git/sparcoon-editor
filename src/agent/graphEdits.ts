@@ -15,21 +15,32 @@ import {
   isStripHost,
   metaFor,
 } from "../domain/nodePalette";
+import { graphSignals } from "../domain/sinkMeta";
 import { FX_ASSET_KINDS } from "../engine/core/nodes/FXAssetKind";
 import {
   addAttribute,
   addCatalogNode,
+  addSignal,
   connectSockets,
   disconnectInput,
   moveNodes,
   removeAttribute,
   removeNode,
+  removeSignal,
+  renameSignal,
   replaceNodeParams,
   updateNodeParams,
 } from "../model/commands";
 import type { SourceState } from "../model/editorState";
 import { libraryAssetNames } from "../model/selectors";
-import { focusOwner, parseGraphName, resolveGraph, targetGraph } from "./address.Internal";
+import type { Store } from "../model/store";
+import {
+  focusOwner,
+  type GraphTarget,
+  parseGraphName,
+  resolveGraph,
+  targetGraph,
+} from "./address.Internal";
 import { copyPlainData, requireFiniteNumber, requireKnownKeys } from "./arguments.Internal";
 import { describeNodeType, type NodeTypeInfo } from "./catalog";
 import { AgentError } from "./errors";
@@ -74,6 +85,16 @@ export interface GraphHandle {
   /** Declares a per-particle attribute (behavior graph only). */
   addAttribute(name: string, type: AttributeTypeName): void;
   removeAttribute(name: string): void;
+  /**
+   * Declares a signal (behavior graph only): Update gains a `signal:<name>` input, and a particle
+   * raises the signal on each update where that input is above 0.5. Reactions of other emitters
+   * fire on it with `on: { signal: name }`.
+   */
+  addSignal(name: string): void;
+  /** Renames a signal, and the reactions on it with it. */
+  renameSignal(oldName: string, newName: string): void;
+  /** Removes a signal and the wire raising it. Reactions on it stay and never fire. */
+  removeSignal(name: string): void;
 }
 
 /** Vertical spacing between auto-placed nodes, in graph units. */
@@ -108,10 +129,19 @@ export function createGraphHandle(
   // Fail fast on a bad address; every call still re-resolves (the owner may go away later).
   resolveGraph(session.source(), ownerId, graph);
 
-  const requireBehavior = (): void => {
+  const requireBehavior = (what = "Attributes"): void => {
     if (graph !== "behavior") {
-      throw new AgentError("invalid_argument", "Attributes live on the behavior graph.");
+      throw new AgentError("invalid_argument", `${what} live on the behavior graph.`);
     }
+  };
+  const requireSignal = (store: Store, name: string): GraphTarget => {
+    requireBehavior("Signals");
+    const target = resolveGraph(store.getSource(), ownerId, graph);
+    if (!graphSignals(targetGraph(store.getSource(), target)).includes(name)) {
+      throw new AgentError("not_found", `No signal "${name}" on this graph.`);
+    }
+    focusOwner(store, target.owner);
+    return target;
   };
 
   return {
@@ -275,6 +305,35 @@ export function createGraphHandle(
         }
         focusOwner(store, target.owner);
         removeAttribute(store, target.slot, name);
+      }),
+
+    addSignal: (name) =>
+      session.mutate((store) => {
+        requireBehavior("Signals");
+        focusOwner(store, resolveGraph(store.getSource(), ownerId, graph).owner);
+        if (!addSignal(store, name)) {
+          throw new AgentError(
+            "rejected",
+            `Signal "${name}" was not added (a letter, then letters, digits or "_", not declared yet).`,
+          );
+        }
+      }),
+
+    renameSignal: (oldName, newName) =>
+      session.mutate((store) => {
+        requireSignal(store, oldName);
+        if (!renameSignal(store, oldName, newName)) {
+          throw new AgentError(
+            "rejected",
+            `Signal "${oldName}" was not renamed to "${newName}" (invalid or already declared).`,
+          );
+        }
+      }),
+
+    removeSignal: (name) =>
+      session.mutate((store) => {
+        requireSignal(store, name);
+        removeSignal(store, name);
       }),
   };
 }

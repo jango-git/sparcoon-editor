@@ -10,7 +10,7 @@ import { FXGraph } from "../core/FXGraph";
 import type { FXBehaviorNode } from "./FXBehaviorNode";
 import { FXBehaviorPhase } from "./FXBehaviorPhase";
 import { collectInheritRequests } from "./FXInherit";
-import { killSlotOutput } from "./FXKernelLifecycle.Internal";
+import { killSlotOutput, signalNameOf, signalSlotOutput } from "./FXKernelLifecycle.Internal";
 import { BUILTIN_BUFFER } from "./FXKernelShared.Internal";
 import { kernelTargetShapeErrors, validateKernelTarget } from "./FXKernelTargetValidation.Internal";
 import type {
@@ -38,7 +38,7 @@ export function resolvePlacementPhases(
   order: readonly string[],
 ): Map<string, FXBehaviorPhase> {
   const spawnExists = targets.spawn !== undefined;
-  const updateSlots = new Set(bindableSlots(targets.update).map((output) => output.slot));
+  const updateSlots = new Set(bindableSlots(targets.update, graph).map((output) => output.slot));
   return resolvePlacement<FXBehaviorNode, FXBehaviorPhase>(graph, order, {
     isFlexible: (node) => node.phaseFlexible,
     fixedSlot: (node) => node.phase,
@@ -241,11 +241,22 @@ function detectPhasePairErrors(spawn: FXKernelTarget, update: FXKernelTarget): F
   return errors;
 }
 
-/** What a graph may bind on `target`: its outputs, and its kill slot. */
-function bindableSlots(target: FXKernelTarget): readonly FXValidatableOutput[] {
-  return target.killSlot === undefined
-    ? target.outputs
-    : [...target.outputs, killSlotOutput(target.killSlot)];
+/** What `graph` may bind on `target`: its outputs, its kill slot, and the signals it binds. */
+function bindableSlots(
+  target: FXKernelTarget,
+  graph: FXGraph<FXBehaviorNode>,
+): readonly FXValidatableOutput[] {
+  const signals =
+    target.signals === true
+      ? [...new Set(graph.outputBindings.map((binding) => binding.slot))]
+          .filter((slot) => signalNameOf(slot) !== undefined)
+          .map(signalSlotOutput)
+      : [];
+  return [
+    ...target.outputs,
+    ...(target.killSlot === undefined ? [] : [killSlotOutput(target.killSlot)]),
+    ...signals,
+  ];
 }
 
 export function validateBehavior(
@@ -283,8 +294,10 @@ export function validateBehavior(
     ...collectInheritRequests(graph).errors,
     ...validateKernelTarget(targets.update, "update"),
     ...detectCrossPhaseErrors(graph, reachable, phaseOf),
-    ...validateGraph(updateView, { ...targets.update, outputs: bindableSlots(targets.update) })
-      .errors,
+    ...validateGraph(updateView, {
+      ...targets.update,
+      outputs: bindableSlots(targets.update, updateView),
+    }).errors,
     ...detectOverlappingWrites(updateView, targets.update),
   ];
   // The spawn phase is optional: an update-only target (a non-particle host) has no

@@ -68,6 +68,7 @@ function kernelTargetSignature(target: FXKernelTarget): string {
       .map((step) => [step.offset, exprSignature(step.expr)])
       .sort(byJSON),
     killSlot: target.killSlot,
+    signals: target.signals === true,
     inherit:
       target.inherit === undefined
         ? undefined
@@ -84,6 +85,7 @@ function kernelTargetSignature(target: FXKernelTarget): string {
     parts.preamble,
     parts.integration,
     parts.killSlot,
+    parts.signals,
     parts.inherit,
     parts.birth,
     parts.simulationSpace,

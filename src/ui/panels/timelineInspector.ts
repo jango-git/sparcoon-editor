@@ -3,14 +3,16 @@
  * {@link InspectorContext}; the panel calls it on every selection change.
  */
 
-import type { FXEmissionBasis, FXParticleEventKind } from "sparcoon";
-import {
-  asEmissionBasis,
-  asParticleEventKind,
-  FX_EMISSION_BASES,
-  FX_PARTICLE_EVENT_KINDS,
-} from "sparcoon/editor";
+import type { FXEmissionBasis, FXParticleEventType } from "sparcoon";
+import { asEmissionBasis, FX_EMISSION_BASES } from "sparcoon/editor";
 
+import {
+  particleEventKey,
+  type ParticleEventKind,
+  particleEventKind,
+  particleEventsOf,
+  sameParticleEvent,
+} from "../../domain/particleEvents";
 import { reactionSourceCandidates } from "../../domain/reactions";
 import type { FXCurveData } from "../../engine/core/nodes/FXParamSpec";
 import { t, type TKey } from "../../i18n";
@@ -421,24 +423,39 @@ function spawnActionFields(
 }
 
 /** The label of each particle event a reaction fires on. */
-const EVENT_LABEL: Readonly<Record<FXParticleEventKind, TKey>> = {
+const EVENT_LABEL: Readonly<Record<ParticleEventKind, TKey>> = {
   birth: "timeline.reactionOnBirth",
   death: "timeline.reactionOnDeath",
+  signal: "timeline.reactionOnSignal",
 };
 
-/** A reaction's particle event: one of the runtime's {@link FX_PARTICLE_EVENT_KINDS}. */
+/**
+ * A reaction's particle event: a birth, a death, or a signal `source` declares. A signal it no
+ * longer declares stays listed while the reaction fires on it.
+ */
 function eventField(
-  on: FXParticleEventKind,
-  commit: (on: FXParticleEventKind) => void,
+  on: FXParticleEventType,
+  source: EmitterDoc | undefined,
+  commit: (on: FXParticleEventType) => void,
 ): HTMLElement {
+  const declared = particleEventsOf(source);
+  const events = declared.some((event) => sameParticleEvent(event, on))
+    ? declared
+    : [...declared, on];
   return dropdownField(
     t("timeline.reactionEvent"),
-    FX_PARTICLE_EVENT_KINDS.map((value) => ({ value, label: t(EVENT_LABEL[value]) })),
-    on,
+    events.map((event) => ({
+      value: particleEventKey(event),
+      label: t(
+        EVENT_LABEL[particleEventKind(event)],
+        typeof event === "string" ? {} : { signal: event.signal },
+      ),
+    })),
+    particleEventKey(on),
     (value) => {
-      const kind = asParticleEventKind(value);
-      if (kind !== undefined) {
-        commit(kind);
+      const event = events.find((candidate) => particleEventKey(candidate) === value);
+      if (event !== undefined) {
+        commit(event);
       }
     },
     t("timeline.reactionEventTip"),
@@ -470,7 +487,11 @@ export function renderReactionInspector(
       (source) => updateReaction(store, target.id, reaction.id, { source }),
       t("timeline.reactionSourceTip"),
     ),
-    eventField(reaction.on, (on) => updateReaction(store, target.id, reaction.id, { on })),
+    eventField(
+      reaction.on,
+      emitters.find((emitter) => emitter.id === reaction.source),
+      (on) => updateReaction(store, target.id, reaction.id, { on }),
+    ),
     ...spawnActionFields(
       reaction,
       (patch, live) => updateReaction(store, target.id, reaction.id, patch, live),

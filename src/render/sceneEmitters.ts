@@ -23,7 +23,12 @@ import {
   readStripSinkConfig,
   timelineValueConflicts,
 } from "../domain/nodePalette";
-import { type InheritIssue, inheritIssueWarnings, linkReaction } from "../domain/reactionLinking";
+import {
+  linkReaction,
+  type ReactionIssue,
+  reactionIssueWarnings,
+  reportsEvent,
+} from "../domain/reactionLinking";
 import { effectiveSpawnConfig } from "../domain/reactions";
 import { serializeGraph } from "../domain/serialize";
 import { runtimeSpawnAction } from "../domain/spawnActions";
@@ -97,10 +102,10 @@ export class SceneEmitters implements SceneApplier {
   // Entities hand-posed while the caret is parked. Held at base until the dispatcher clears them on
   // the next frame entry.
   private readonly manualPoses = new Set<string>();
-  // The death reactions as wired between views, re-made on every sync (cheap: a listener each),
-  // and what each leaves its births at defaults for, by reaction id.
+  // The reactions as wired between views, re-made on every sync (cheap: a listener each), and what
+  // each misses, by reaction id.
   private reactionLinks: (() => void)[] = [];
-  private inheritIssuesByReaction: ReadonlyMap<string, readonly InheritIssue[]> = new Map();
+  private reactionIssuesByReaction: ReadonlyMap<string, readonly ReactionIssue[]> = new Map();
   private sceneDepthRead = false;
   // The link failures of every view as last checked, by view id, to tell when they change.
   private programLinkFailuresSeen = new Map<string, ProgramLinkFailures>();
@@ -120,8 +125,8 @@ export class SceneEmitters implements SceneApplier {
     scene.add(this.vfxGroup);
   }
 
-  public get inheritIssues(): ReadonlyMap<string, readonly InheritIssue[]> {
-    return this.inheritIssuesByReaction;
+  public get reactionIssues(): ReadonlyMap<string, readonly ReactionIssue[]> {
+    return this.reactionIssuesByReaction;
   }
   public get effects(): Object3D {
     return this.vfxGroup;
@@ -166,7 +171,7 @@ export class SceneEmitters implements SceneApplier {
       }
     }
     this.wireReactions(scene);
-    active = active === undefined ? undefined : this.withInheritWarnings(active, scene);
+    active = active === undefined ? undefined : this.withReactionWarnings(active, scene);
     this.applySceneTransforms(scene, this.currentTime());
     this.refreshSceneDepthRead();
     this.highlightSelected();
@@ -334,15 +339,19 @@ export class SceneEmitters implements SceneApplier {
    */
   public wireReactions(scene: SceneModel): void {
     this.unwireReactions();
-    const issues = new Map<string, readonly InheritIssue[]>();
+    const issues = new Map<string, readonly ReactionIssue[]>();
     for (const emitter of scene.emitters) {
       const target = this.views.get(emitter.id);
       for (const reaction of emitter.reactions) {
         const source = this.views.get(reaction.source);
         if (target !== undefined && source !== undefined) {
-          const link = linkReaction(source.reactionSource, reaction.on, target.inheritEntries);
+          const reactionSource = source.reactionSource;
+          const link = linkReaction(reactionSource, reaction.on, target.inheritEntries);
           if (link.issues.length > 0) {
             issues.set(reaction.id, link.issues);
+          }
+          if (reactionSource !== undefined && !reportsEvent(reactionSource, reaction.on)) {
+            continue;
           }
           this.reactionLinks.push(
             connectReaction(source, reaction.on, target, runtimeSpawnAction(reaction), link.copies),
@@ -350,7 +359,7 @@ export class SceneEmitters implements SceneApplier {
         }
       }
     }
-    this.inheritIssuesByReaction = issues;
+    this.reactionIssuesByReaction = issues;
   }
 
   /**
@@ -443,13 +452,13 @@ export class SceneEmitters implements SceneApplier {
     );
   }
 
-  private withInheritWarnings(result: SceneApplyResult, scene: SceneModel): SceneApplyResult {
+  private withReactionWarnings(result: SceneApplyResult, scene: SceneModel): SceneApplyResult {
     const target = scene.emitters.find((emitter) => emitter.id === scene.activeEmitterId);
     const status = result.behaviorStatus;
     if (target === undefined || status.status === "invalid") {
       return result;
     }
-    const warnings = inheritIssueWarnings(target, scene.emitters, this.inheritIssuesByReaction);
+    const warnings = reactionIssueWarnings(target, scene.emitters, this.reactionIssuesByReaction);
     if (warnings.length === 0) {
       return result;
     }

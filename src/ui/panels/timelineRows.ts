@@ -3,6 +3,7 @@
  * cells. Pure factories - drag/selection come in as callbacks, decoupled from the panel's state.
  */
 
+import { type ParticleEventKind, particleEventKind } from "../../domain/particleEvents";
 import { t, type TKey } from "../../i18n";
 import type { EmitterDoc, Keyframe, Reaction } from "../../model/editorState";
 import { emitterEntity, type SceneEntity } from "../../model/entity";
@@ -23,6 +24,13 @@ import {
 } from "./timelineFormat";
 import { beginRename, rowActionButton, timelineIcon } from "./timelineRowLabel";
 import type { ItemPointerHandler, ItemRef, Marker } from "./timelineTypes";
+
+/** The icon of a reaction's row, by the particle event it fires on. */
+const REACTION_ICONS: Readonly<Record<ParticleEventKind, string>> = {
+  birth: timelineIcons.reactionBirth,
+  death: timelineIcons.reaction,
+  signal: timelineIcons.reactionSignal,
+};
 
 /** The i18n key for each transform channel label (rotation is edited/displayed as Euler degrees). */
 export const CHANNEL_LABEL: Record<TransformChannel, TKey> = {
@@ -270,9 +278,7 @@ export function buildReactionLabel(
     onSelectSource();
   });
   const event = createElement("span", { className: "timeline-reaction__event" });
-  event.append(
-    icon(reaction.on === "birth" ? timelineIcons.reactionBirth : timelineIcons.reaction),
-  );
+  event.append(icon(REACTION_ICONS[particleEventKind(reaction.on)]));
   const label = createElement(
     "div",
     { className: "timeline-row__label timeline-track__label timeline-reaction__label" },

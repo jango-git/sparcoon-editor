@@ -1,19 +1,20 @@
 /**
  * Timeline agent edits: the scene-wide length and frame rate, each emitter's spawn events and
- * reactions to other emitters' particle births and deaths, and (from {@link KeyframeEdits})
+ * reactions to other emitters' particle births, deaths and signals, and (from {@link KeyframeEdits})
  * keyframes. An emitter spawns nothing until an event fires, so these are what make a capture show
  * particles. Times and durations snap to the frame grid, as they do in the editor.
  */
 
-import type { FXEmissionBasis, FXParticleEventKind } from "sparcoon";
+import type { FXEmissionBasis, FXParticleEventType } from "sparcoon";
 import {
   asEmissionBasis,
-  asParticleEventKind,
+  asParticleEventType,
   FX_EMISSION_BASES,
   FX_PARTICLE_EVENT_KINDS,
 } from "sparcoon/editor";
 
 import { canReact } from "../domain/reactions";
+import { graphSignals } from "../domain/sinkMeta";
 import { normalizeRateCurve } from "../domain/spawnActions";
 import type { FXCurveData } from "../engine/core/nodes/FXParamSpec";
 import {
@@ -103,6 +104,22 @@ export interface TimelineEdits extends KeyframeEdits {
   /** Emits `rate` particles per second for `duration` seconds (above 0) on `emitterId` from where
    *  each of `sourceId`'s particles was born. See {@link addBurstOnBirth}. */
   addPlayOnBirth(emitterId: string, sourceId: string, rate: number, duration: number): string;
+  /**
+   * Spawns `count` particles on `emitterId` wherever a particle of `sourceId` raises `signal`, one
+   * frame later. `signal` must be declared on `sourceId`'s behavior graph (`addSignal`). Otherwise
+   * as {@link addBurstOnDeath}.
+   */
+  addBurstOnSignal(emitterId: string, sourceId: string, signal: string, count: number): string;
+  /** Emits `rate` particles per second for `duration` seconds (above 0) on `emitterId` from where
+   *  a particle of `sourceId` raised `signal`. See {@link addBurstOnSignal}. */
+  addPlayOnSignal(
+    emitterId: string,
+    sourceId: string,
+    signal: string,
+    rate: number,
+    duration: number,
+  ): string;
+  /** Patches a reaction's fields, a play's `rateCurve` as {@link updateEvent} takes it. */
   updateReaction(emitterId: string, reactionId: string, patch: ReactionPatch): void;
   removeReaction(emitterId: string, reactionId: string): void;
 }
@@ -275,16 +292,33 @@ function cycleError(emitterId: string, sourceId: string): AgentError {
   );
 }
 
-/** A reaction's `on`: one of the runtime's {@link FX_PARTICLE_EVENT_KINDS}. */
-function requireParticleEvent(value: unknown): FXParticleEventKind {
-  const kind = asParticleEventKind(value);
-  if (kind === undefined) {
+/**
+ * A reaction's `on`: one of the runtime's {@link FX_PARTICLE_EVENT_KINDS}, or `{ signal: name }`
+ * for a signal `sourceId` declares.
+ */
+function requireParticleEvent(
+  source: SourceState,
+  sourceId: string,
+  value: unknown,
+): FXParticleEventType {
+  const type = asParticleEventType(value);
+  if (type === undefined) {
     throw new AgentError(
       "invalid_argument",
-      `on must be one of ${FX_PARTICLE_EVENT_KINDS.map((candidate) => `"${candidate}"`).join(", ")}.`,
+      `on must be one of ${FX_PARTICLE_EVENT_KINDS.map((candidate) => `"${candidate}"`).join(", ")}, or { signal: name }.`,
     );
   }
-  return kind;
+  if (typeof type !== "string") {
+    const emitter = source.scene.emitters.find((candidate) => candidate.id === sourceId);
+    const signals = emitter === undefined ? [] : graphSignals(emitter.behaviorGraph);
+    if (!signals.includes(type.signal)) {
+      throw new AgentError(
+        "invalid_argument",
+        `"${sourceId}" raises no signal "${type.signal}" (its signals: ${signals.join(", ") || "none"}); declare it with addSignal on its behavior graph.`,
+      );
+    }
+  }
+  return type;
 }
 
 /** A reaction's burst of `count`, its argument checked. */
@@ -321,6 +355,7 @@ function requireReactionPatch(
   reaction: Reaction,
   patch: ReactionPatch,
 ): ReactionPatch {
+  let on: FXParticleEventType | undefined;
   for (const [key, value] of Object.entries(patch)) {
     if (!REACTION_FIELDS[reaction.kind].includes(key)) {
       throw new AgentError(
@@ -334,21 +369,25 @@ function requireReactionPatch(
         throw cycleError(emitterId, sourceId);
       }
     } else if (key === "on") {
-      requireParticleEvent(value);
+      const sourceId = typeof patch.source === "string" ? patch.source : reaction.source;
+      on = requireParticleEvent(source, sourceId, value);
     } else if (key === "duration") {
       requirePositiveDuration(value);
     } else if (key !== "rateCurve") {
       requireFiniteNumber(key, value);
     }
   }
-  return patch;
+  if (typeof patch.source === "string" && patch.on === undefined) {
+    requireParticleEvent(source, patch.source, reaction.on);
+  }
+  return withRequiredRateCurve(on === undefined ? patch : { ...patch, on });
 }
 
 export function createTimelineEdits(session: EditSession): TimelineEdits {
   // Adds a reaction firing `on` a particle event, or explains why the command refused it. `action`
   // checks its own arguments, after the emitters'.
   const addOn = (
-    on: FXParticleEventKind,
+    on: FXParticleEventType,
     emitterId: string,
     sourceId: string,
     action: () => SpawnAction,
@@ -357,7 +396,8 @@ export function createTimelineEdits(session: EditSession): TimelineEdits {
       const source = store.getSource();
       const target = requireEmitter(source, emitterId);
       const from = requireSourceEmitter(source, sourceId);
-      const id = addReaction(store, target, from, on, action());
+      const event = requireParticleEvent(source, from, on);
+      const id = addReaction(store, target, from, event, action());
       if (id === undefined) {
         throw cycleError(target, from);
       }
@@ -433,6 +473,10 @@ export function createTimelineEdits(session: EditSession): TimelineEdits {
       addOn("birth", emitterId, sourceId, () => burstAction(count)),
     addPlayOnBirth: (emitterId, sourceId, rate, duration) =>
       addOn("birth", emitterId, sourceId, () => playAction(rate, duration)),
+    addBurstOnSignal: (emitterId, sourceId, signal, count) =>
+      addOn({ signal }, emitterId, sourceId, () => burstAction(count)),
+    addPlayOnSignal: (emitterId, sourceId, signal, rate, duration) =>
+      addOn({ signal }, emitterId, sourceId, () => playAction(rate, duration)),
 
     updateReaction: (emitterId, reactionId, patch) =>
       session.mutate((store) => {

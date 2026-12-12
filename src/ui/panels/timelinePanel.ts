@@ -3,11 +3,10 @@
  * label row + time lane, under one playhead. The transport is transient; length/fps are authored.
  */
 
-import { FX_PARTICLE_EVENT_KINDS } from "sparcoon/editor";
-
 import type { EditorGraph } from "../../domain/graphModel";
 import { isKeyframeValue } from "../../domain/graphModel";
 import { isTimelineValueType } from "../../domain/nodePalette";
+import { particleEventsOf } from "../../domain/particleEvents";
 import { reactingEmitters, reactionSourceCandidates } from "../../domain/reactions";
 import { t } from "../../i18n";
 import {
@@ -465,14 +464,15 @@ export function createTimelinePanel(context: EditorContext): HTMLElement {
     });
   }
 
-  /** "Burst / Play on birth / death of <source>" for every emitter `emitter` may react to. */
+  /** "Burst / Play on birth / death / a signal of <source>" for every emitter `emitter` may react
+   *  to. */
   function reactionMenuItems(emitter: EmitterDoc): ContextMenuItem[] {
     const sources = reactionSourceCandidates(store.getSource().scene.emitters, emitter.id);
     if (sources.length === 0) {
       return [{ label: t("timeline.noReactionSource"), run: (): void => undefined }];
     }
     return sources.flatMap((source) =>
-      FX_PARTICLE_EVENT_KINDS.flatMap((on) =>
+      particleEventsOf(source).flatMap((on) =>
         (["burst", "play"] as const).map((kind) => ({
           label: addReactionLabel(on, kind, source.name),
           run: (): void => {

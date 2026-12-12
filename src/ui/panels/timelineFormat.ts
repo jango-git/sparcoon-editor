@@ -3,8 +3,9 @@
  * strings. Rotation is always surfaced as Euler degrees (the key stores a quaternion).
  */
 
-import type { FXEmissionBasis, FXParticleEventKind } from "sparcoon";
+import type { FXEmissionBasis, FXParticleEventType } from "sparcoon";
 
+import { type ParticleEventKind, particleEventKind } from "../../domain/particleEvents";
 import { t, type TKey } from "../../i18n";
 import type { PlayAction, Reaction, SpawnAction, TimelineEvent } from "../../model/editorState";
 import type { TransformChannel } from "../../model/transform";
@@ -70,11 +71,11 @@ export function describeEvent(event: TimelineEvent): string {
   });
 }
 
-/** A reaction's strings by the event it fires on and its action: its title, the menu item adding
- *  one, and its tooltip. */
+/** A reaction's strings by the kind of event it fires on and its action: its title, the menu item
+ *  adding one, and its tooltip. A signal's take its name as `{signal}`. */
 const REACTION_TEXT: Readonly<
   Record<
-    FXParticleEventKind,
+    ParticleEventKind,
     Readonly<Record<SpawnAction["kind"], { title: TKey; add: TKey; tooltip: TKey }>>
   >
 > = {
@@ -102,29 +103,55 @@ const REACTION_TEXT: Readonly<
       tooltip: "timeline.playOnDeathTooltip",
     },
   },
+  signal: {
+    burst: {
+      title: "timeline.burstOnSignal",
+      add: "timeline.addBurstOnSignal",
+      tooltip: "timeline.burstOnSignalTooltip",
+    },
+    play: {
+      title: "timeline.playOnSignal",
+      add: "timeline.addPlayOnSignal",
+      tooltip: "timeline.playOnSignalTooltip",
+    },
+  },
 };
 
-/** A reaction's title: "Burst on birth", "Play on death"... */
+function reactionText(
+  on: FXParticleEventType,
+  kind: SpawnAction["kind"],
+): { title: TKey; add: TKey; tooltip: TKey } {
+  return REACTION_TEXT[particleEventKind(on)][kind];
+}
+
+/** The `{signal}` parameter of a reaction's strings. */
+function signalParameter(on: FXParticleEventType): { signal?: string } {
+  return typeof on === "string" ? {} : { signal: on.signal };
+}
+
+/** A reaction's title: "Burst on birth", "Play on death", "Burst on hit"... */
 export function reactionTitle(reaction: Reaction): string {
-  return t(REACTION_TEXT[reaction.on][reaction.kind].title);
+  return t(reactionText(reaction.on, reaction.kind).title, signalParameter(reaction.on));
 }
 
 /** The menu item adding a `kind` reaction firing `on` a particle event of `sourceName`. */
 export function addReactionLabel(
-  on: FXParticleEventKind,
+  on: FXParticleEventType,
   kind: SpawnAction["kind"],
   sourceName: string,
 ): string {
-  return t(REACTION_TEXT[on][kind].add, { source: sourceName });
+  return t(reactionText(on, kind).add, { source: sourceName, ...signalParameter(on) });
 }
 
-/** A reaction's tooltip: what it spawns at each birth or death of `sourceName`'s particles. */
+/** A reaction's tooltip: what it spawns at each event of `sourceName`'s particles. */
 export function describeReaction(reaction: Reaction, sourceName: string): string {
-  const key = REACTION_TEXT[reaction.on][reaction.kind].tooltip;
+  const key = reactionText(reaction.on, reaction.kind).tooltip;
+  const signal = signalParameter(reaction.on);
   if (reaction.kind === "burst") {
-    return t(key, { source: sourceName, count: String(reaction.count) });
+    return t(key, { source: sourceName, count: String(reaction.count), ...signal });
   }
   return t(key, {
+    ...signal,
     source: sourceName,
     rate: rateText(reaction),
     duration: trimNumber(reaction.duration),

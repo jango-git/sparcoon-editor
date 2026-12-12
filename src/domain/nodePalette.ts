@@ -22,6 +22,7 @@ import {
   DEFAULT_RENDER_HOST,
   isSinkType,
   type RenderHost,
+  signalNamesOf,
   sinkMeta,
 } from "./sinkMeta";
 
@@ -386,6 +387,7 @@ export function metaForNode(
       renderMode: coerceRenderMode(node.parameters["renderMode"]),
       renderHost: host,
       attributes,
+      signals: signalNamesOf(node.parameters),
       meshAssetNames,
       variants: coerceGeometrySource(node.parameters, host).kind === "variants",
     });

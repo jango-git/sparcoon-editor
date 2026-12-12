@@ -9,7 +9,7 @@
 import type { FXGeometrySource, FXRenderMode } from "sparcoon";
 import { FX_RUNTIME_VERSION } from "sparcoon/editor";
 
-import { linkReaction, reactionSourceOf } from "../domain/reactionLinking";
+import { linkReaction, reactionSourceOf, reportsEvent } from "../domain/reactionLinking";
 import { effectiveSpawnConfig } from "../domain/reactions";
 import { STRIP_GEOMETRY } from "../domain/stripChecks";
 import type { FXJSHelperName } from "../engine/core/ir/FXHelpers.Internal";
@@ -186,9 +186,14 @@ export function emitProjectModule(source: SourceState, options: EmitProjectOptio
     for (const kind of FX_ASSET_KIND_LIST) {
       ir.sampledAssets[kind].forEach((name) => externalAssetNames[kind].add(name));
     }
+    /* A reaction on a signal its source does not raise never fires, and the runtime refuses it. */
+    const raised = emitter.reactions.filter((reaction) => {
+      const from = reactionSources.get(reaction.source);
+      return from === undefined || reportsEvent(from, reaction.on);
+    });
     emitterSpecs.push(
       emitterSpecLiteral(
-        emitter,
+        { ...emitter, reactions: raised },
         names,
         behaviorName,
         ir,

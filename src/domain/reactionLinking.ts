@@ -5,7 +5,7 @@
  * source cannot supply keeps the reacting emitter's default and is reported.
  */
 
-import { FX_CORE_LIFECYCLE, type FXParticleEventKind } from "sparcoon";
+import { FX_CORE_LIFECYCLE, type FXParticleEventType } from "sparcoon";
 import { type FXSlotLayout, slotLayout } from "sparcoon/editor";
 
 import type { FXCompiledKernel } from "../engine/behavior/FXCompiledKernel";
@@ -20,11 +20,18 @@ import type { EmitterDoc } from "../model/editorState";
 import { kernelWrittenBuffers } from "./attributeChecks";
 import type { AttributeTypeName } from "./graphModel";
 
-/** What a source emitter's particles hand out at birth and at death: their slot, and which of its
- *  fields are written by then - by the spawn alone at birth, by the spawn or an update at death. */
+/** What a source emitter's particles hand out at birth, death and signals: their slot, which of
+ *  its fields are written by then - by the spawn alone at birth, by the spawn or an update at a
+ *  death or a signal - and the signals its update raises. */
 export interface ReactionSource {
   readonly slot: FXSlotLayout;
-  readonly written: Readonly<Record<FXParticleEventKind, ReadonlySet<string>>>;
+  readonly written: Readonly<Record<"birth" | "later", ReadonlySet<string>>>;
+  readonly signals: readonly string[];
+}
+
+/** Whether `source` reports `on`: a birth or a death always, a signal its update raises. */
+export function reportsEvent(source: ReactionSource, on: FXParticleEventType): boolean {
+  return typeof on === "string" || source.signals.includes(on.signal);
 }
 
 /** A source as its compiled behavior lays its particles out (as the runtime's `particleSlot`). */
@@ -35,26 +42,32 @@ export function reactionSourceOf(kernel: FXCompiledKernel): ReactionSource {
     ),
     written: {
       birth: new Set(kernel.spawn?.writtenBuffers ?? []),
-      death: kernelWrittenBuffers(kernel),
+      later: kernelWrittenBuffers(kernel),
     },
+    signals: (kernel.update.signals ?? []).map((signal) => signal.name),
   };
 }
 
-/** Why an inherited value keeps its default: the source has no such attribute, has it at another
- *  type, never writes it, or writes it only in its update while the reaction fires at birth. */
-export interface InheritIssue {
-  readonly kind: "missing" | "mistyped" | "unwritten" | "late";
+/**
+ * What a reaction misses. An inherited value keeps its default when the source has no such
+ * attribute, has it at another type, never writes it, or writes it only in its update while the
+ * reaction fires at birth. The reaction never fires (`unraised`) when it is on a signal the
+ * source's update does not raise.
+ */
+export interface ReactionIssue {
+  readonly kind: "missing" | "mistyped" | "unwritten" | "late" | "unraised";
+  /** The attribute, or the signal (`unraised`). */
   readonly name: string;
-  /** The type the reacting emitter reads it as. */
+  /** The type the reacting emitter reads it as (empty for `unraised`). */
   readonly expected: string;
   /** The type the source holds it as (`mistyped` only). */
   readonly found?: string;
 }
 
-/** A reaction's copies (the runtime's `FXInheritCopies`) and what they leave at defaults. */
+/** A reaction's copies (the runtime's `FXInheritCopies`), and what it misses. */
 export interface ReactionLink {
   readonly copies: readonly number[];
-  readonly issues: readonly InheritIssue[];
+  readonly issues: readonly ReactionIssue[];
 }
 
 const TYPE_OF_COMPONENTS: readonly AttributeTypeName[] = ["float", "vec2", "vec3", "vec4"];
@@ -70,15 +83,18 @@ function typeOfComponents(components: number): string {
  */
 export function linkReaction(
   source: ReactionSource | undefined,
-  on: FXParticleEventKind,
+  on: FXParticleEventType,
   inherits: readonly FXInheritEntry[],
 ): ReactionLink {
   if (source === undefined) {
     return { copies: [], issues: [] };
   }
+  if (typeof on !== "string" && !reportsEvent(source, on)) {
+    return { copies: [], issues: [{ kind: "unraised", name: on.signal, expected: "" }] };
+  }
   const fields = new Map(source.slot.fields.map((field) => [field.name, field]));
   const copies: number[] = [];
-  const issues: InheritIssue[] = [];
+  const issues: ReactionIssue[] = [];
   for (const entry of inherits) {
     const { source: from, type } = entry.request;
     if (from.kind === "builtin") {
@@ -99,9 +115,9 @@ export function linkReaction(
         expected: type.id,
         found: typeOfComponents(field.components),
       });
-    } else if (!source.written.death.has(from.name)) {
+    } else if (!source.written.later.has(from.name)) {
       issues.push({ kind: "unwritten", name, expected: type.id });
-    } else if (!source.written[on].has(from.name)) {
+    } else if (!source.written[on === "birth" ? "birth" : "later"].has(from.name)) {
       issues.push({ kind: "late", name, expected: type.id });
     } else {
       copies.push(field.offset, entry.offset, field.components);
@@ -146,13 +162,13 @@ export function inheritCandidates(
 
 /**
  * `target`'s reactions' issues (by reaction id, as {@link linkReaction} found them) as warnings on
- * its graph: one per issue and source emitter, attributed to the first `inherited-attribute` node
- * reading that attribute (by id, so stable).
+ * its graph: one per issue and source emitter, an attribute's attributed to the first
+ * `inherited-attribute` node reading it (by id, so stable).
  */
-export function inheritIssueWarnings(
+export function reactionIssueWarnings(
   target: EmitterDoc,
   emitters: readonly EmitterDoc[],
-  issuesByReaction: ReadonlyMap<string, readonly InheritIssue[]>,
+  issuesByReaction: ReadonlyMap<string, readonly ReactionIssue[]>,
 ): readonly FXCompilerError[] {
   const readerOf = (name: string): string | undefined =>
     Object.values(target.behaviorGraph.nodes)
@@ -169,7 +185,7 @@ export function inheritIssueWarnings(
   for (const reaction of target.reactions) {
     const sourceName = emitters.find((emitter) => emitter.id === reaction.source)?.name ?? "";
     for (const issue of issuesByReaction.get(reaction.id) ?? []) {
-      const nodeId = readerOf(issue.name);
+      const nodeId = issue.kind === "unraised" ? undefined : readerOf(issue.name);
       const params = {
         name: issue.name,
         source: sourceName,
@@ -177,7 +193,7 @@ export function inheritIssueWarnings(
         ...(issue.found === undefined ? {} : { found: issue.found }),
       };
       warnings.push({
-        code: `inherit-${issue.kind}`,
+        code: issue.kind === "unraised" ? "reaction-signal-unraised" : `inherit-${issue.kind}`,
         message: INHERIT_ISSUE_MESSAGES[issue.kind](params),
         ...(nodeId === undefined ? {} : { nodeId }),
         params,
@@ -189,7 +205,7 @@ export function inheritIssueWarnings(
 
 const INHERIT_ISSUE_MESSAGES: Readonly<
   Record<
-    InheritIssue["kind"],
+    ReactionIssue["kind"],
     (params: { name: string; source: string; expected: string; found?: string }) => string
   >
 > = {
@@ -201,4 +217,6 @@ const INHERIT_ISSUE_MESSAGES: Readonly<
     `emitter "${source}" never writes "${name}" - births reacting to it read the default`,
   late: ({ name, source }) =>
     `emitter "${source}" writes "${name}" only after a particle's birth - births reacting to its births read the default`,
+  unraised: ({ name, source }) =>
+    `emitter "${source}" does not raise signal "${name}" - reactions on it never fire`,
 };

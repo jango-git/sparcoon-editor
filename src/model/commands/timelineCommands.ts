@@ -1,8 +1,10 @@
 /** Timeline edits. All are view edits, since none reaches the compiler. */
 
-import type { FXEmissionBasis, FXKeyEase, FXParticleEventKind } from "sparcoon";
+import type { FXEmissionBasis, FXKeyEase, FXParticleEventType } from "sparcoon";
 
+import { particleEventKey } from "../../domain/particleEvents";
 import { canReact } from "../../domain/reactions";
+import { graphSignals } from "../../domain/sinkMeta";
 import type { FXCurveData } from "../../engine/core/nodes/FXParamSpec";
 import { sameElements } from "../../util/arrays";
 import {
@@ -402,7 +404,7 @@ function patchEvent(event: TimelineEvent, patch: EventPatch): TimelineEvent {
  */
 export interface ReactionPatch extends SpawnActionPatch {
   readonly source?: string;
-  readonly on?: FXParticleEventKind;
+  readonly on?: FXParticleEventType;
 }
 
 /** The action a new event or reaction of `kind` carries until the author edits it. */
@@ -421,7 +423,7 @@ export function addReaction(
   store: Store,
   id: string,
   sourceId: string,
-  on: FXParticleEventKind,
+  on: FXParticleEventType,
   action: SpawnAction = defaultSpawnAction("burst"),
 ): string | undefined {
   const source = store.getSource();
@@ -480,13 +482,34 @@ export function updateReaction(
           ...reactionAction(source, reaction, patch),
           ...(patch.on === undefined ? {} : { on: patch.on }),
         };
-        return patch.source !== undefined &&
-          canReact(source.scene.emitters, id, patch.source, reactionId)
-          ? { ...next, source: patch.source }
-          : next;
+        if (
+          patch.source === undefined ||
+          !canReact(source.scene.emitters, id, patch.source, reactionId)
+        ) {
+          return next;
+        }
+        return { ...next, source: patch.source, on: eventOf(source, patch.source, next.on) };
       }),
     live,
   );
+}
+
+/**
+ * `on` for a reaction moved to emitter `sourceId`: a death in place of a signal that emitter does
+ * not declare.
+ */
+function eventOf(
+  source: SourceState,
+  sourceId: string,
+  on: FXParticleEventType,
+): FXParticleEventType {
+  if (typeof on === "string") {
+    return on;
+  }
+  const emitter = source.scene.emitters.find((candidate) => candidate.id === sourceId);
+  return emitter !== undefined && graphSignals(emitter.behaviorGraph).includes(on.signal)
+    ? on
+    : "death";
 }
 
 export function removeReaction(store: Store, id: string, reactionId: string): void {
@@ -521,7 +544,8 @@ function updateReactions(
     candidate === emitter ? { ...emitter, reactions } : candidate,
   );
   const next = { ...source, scene: { ...source.scene, emitters } };
-  const linkOf = (reaction: Reaction): string => `${reaction.id}|${reaction.source}|${reaction.on}`;
+  const linkOf = (reaction: Reaction): string =>
+    `${reaction.id}|${reaction.source}|${particleEventKey(reaction.on)}`;
   const kind = sameElements(emitter.reactions.map(linkOf), reactions.map(linkOf))
     ? "view"
     : "structural";

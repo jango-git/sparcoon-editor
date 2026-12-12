@@ -16,6 +16,7 @@ import type { FXFusedProgramStandard } from "../behavior/FXKernelBuildStandard.I
 import {
   kernelResourceFields,
   resourceFieldsOf,
+  signalsField,
   SPAWN_KERNEL_PARAMETERS,
   UPDATE_KERNEL_PARAMETERS,
 } from "../behavior/FXKernelShared.Internal";
@@ -287,6 +288,9 @@ export function behaviorArtifactBody(kernel: FXCompiledKernel, baseIndent = ""):
     ...(kernel.inherit === undefined
       ? []
       : [`${inner}inherit: ${JSON.stringify(kernel.inherit.layout)},`]),
+    ...Object.entries(signalsField(kernel)).map(
+      ([key, names]) => `${inner}${key}: ${JSON.stringify(names)},`,
+    ),
   ];
   if (kernel.spawn !== undefined) {
     lines.push(`${inner}spawn(${SPAWN_KERNEL_PARAMETERS.join(", ")}) {`);

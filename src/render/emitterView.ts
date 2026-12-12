@@ -16,9 +16,9 @@ import type {
   FXApplyValues,
   FXEmitterBurstOptions,
   FXEmitterPlayOptions,
-  FXParticleEventKind,
   FXParticleEventListener,
   FXParticleEventSource,
+  FXParticleEventType,
   FXSlotLayout,
   FXSpawnTarget,
 } from "sparcoon/editor";
@@ -37,6 +37,7 @@ import {
   type SpawnSinkConfig,
   toArtifactGeometrySource,
 } from "../domain/nodePalette";
+import { particleEventKey } from "../domain/particleEvents";
 import { type ReactionSource, reactionSourceOf } from "../domain/reactionLinking";
 import {
   emitterRenderBudgetFindings,
@@ -191,12 +192,9 @@ export class EmitterView implements GraphApplier, FXSpawnTarget, FXParticleEvent
   private readonly behaviorLive: FXLiveGraph<FXBehaviorNode, FXCompiledBehaviorBundle>;
   private readonly liveStrips: Partial<Record<StripName, EmitterStrip>> = {};
   private emitter: FXEmitter | undefined = undefined;
-  // Listeners of particle births and deaths, fed from the running emitter. Re-subscribed on every
-  // rebuild.
-  private readonly events: Readonly<Record<FXParticleEventKind, ParticleEventForward>> = {
-    birth: new ParticleEventForward("birth"),
-    death: new ParticleEventForward("death"),
-  };
+  // Listeners of particle events by event key, fed from the running emitter. Re-subscribed on
+  // every rebuild.
+  private readonly events = new Map<string, ParticleEventForward>();
 
   private shader: FXCompiledShader | undefined = undefined;
   private kernel: FXCompiledKernel | undefined = undefined;
@@ -618,7 +616,7 @@ export class EmitterView implements GraphApplier, FXSpawnTarget, FXParticleEvent
   public destroy(): void {
     this.marker.object.removeFromParent();
     this.marker.dispose();
-    for (const forward of Object.values(this.events)) {
+    for (const forward of this.events.values()) {
       forward.clear();
     }
     this.emitter?.destroy();
@@ -674,11 +672,17 @@ export class EmitterView implements GraphApplier, FXSpawnTarget, FXParticleEvent
   }
 
   /**
-   * Listens to `kind` events across rebuilds. Silent while the running emitter cannot report events
-   * (GPU-driven).
+   * Listens to `type` events across rebuilds. Silent while the running emitter cannot report them
+   * (GPU-driven, or a signal its behavior does not raise).
    */
-  public onParticleEvent(kind: FXParticleEventKind, listener: FXParticleEventListener): () => void {
-    return this.events[kind].listen(listener, this.emitter);
+  public onParticleEvent(type: FXParticleEventType, listener: FXParticleEventListener): () => void {
+    const key = particleEventKey(type);
+    let forward = this.events.get(key);
+    if (forward === undefined) {
+      forward = new ParticleEventForward(type);
+      this.events.set(key, forward);
+    }
+    return forward.listen(listener, this.emitter);
   }
 
   public loopTimeline(): void {
@@ -1126,7 +1130,7 @@ export class EmitterView implements GraphApplier, FXSpawnTarget, FXParticleEvent
     });
     this.emitter?.destroy();
     this.emitter = next;
-    for (const forward of Object.values(this.events)) {
+    for (const forward of this.events.values()) {
       forward.follow(next);
     }
     this.overflowAtReset = 0;

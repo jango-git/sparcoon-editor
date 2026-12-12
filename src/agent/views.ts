@@ -10,6 +10,7 @@ import type { FXKeyEase, FXQualityLevel } from "sparcoon";
 import { bindingSinkId } from "../domain/graphEdges";
 import type { AttributeTypeName, GraphComment, GraphPosition } from "../domain/graphModel";
 import { isSinkType } from "../domain/nodePalette";
+import { graphSignals } from "../domain/sinkMeta";
 import type {
   AnimationTrack,
   LiveApplyStatus,
@@ -79,8 +80,8 @@ export interface EmitterView extends AnimatedView {
   readonly events: readonly TimelineEvent[];
   /** The events play in the editor only; the export ships none (`timeline.setEventsExcluded`). */
   readonly eventsExcluded: boolean;
-  /** What it spawns at every birth or death of another emitter's particles
-   *  (`timeline.addBurstOnBirth`, `timeline.addBurstOnDeath`). */
+  /** What it spawns at every birth, death or signal of another emitter's particles
+   *  (`timeline.addBurstOnBirth`, `timeline.addBurstOnDeath`, `timeline.addBurstOnSignal`). */
   readonly reactions: readonly Reaction[];
   /** Whether the emitter draws a trail - its `"trail"` graph exists (`scene.setTrail`). */
   readonly trail: boolean;
@@ -139,6 +140,8 @@ export interface GraphView {
   readonly nodes: readonly NodeView[];
   readonly edges: readonly EdgeView[];
   readonly attributes: readonly { readonly name: string; readonly type: AttributeTypeName }[];
+  /** The signals its particles raise (behavior graph only, empty on the others). */
+  readonly signals: readonly string[];
   readonly comments: readonly GraphComment[];
 }
 
@@ -317,6 +320,7 @@ export function graphView(source: SourceState, target: GraphTarget): GraphView {
     })),
     edges: [...connections, ...bindings],
     attributes: authored.attributes,
+    signals: target.name === "behavior" ? graphSignals(authored) : [],
     comments: authored.comments,
   });
 }

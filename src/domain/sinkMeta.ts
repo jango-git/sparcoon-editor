@@ -10,7 +10,7 @@ import type { FXRibbonUV, FXStripKind, FXStripOptions } from "sparcoon/editor";
 import { FX_STRIP_KINDS, FX_TRAIL_MAX_FRAMES } from "sparcoon/editor";
 import { fxAcquireVariantGeometry } from "sparcoon/helpers";
 
-import { killSlotOutput } from "../engine/behavior/FXKernelLifecycle.Internal";
+import { killSlotOutput, signalSlot } from "../engine/behavior/FXKernelLifecycle.Internal";
 import {
   attributeSlot,
   buildParticleBehaviorTargets,
@@ -26,6 +26,8 @@ import {
 import type { FXTarget } from "../engine/render/target/FXTarget";
 import { isRecord } from "../util/guards";
 import type { EditorAttribute, EditorGraph } from "./graphModel";
+
+export { signalNameOf, signalSlot } from "../engine/behavior/FXKernelLifecycle.Internal";
 
 /**
  * Reserved sink nodes. Wiring into a sink input authors an {@link EditorGraph.outputBindings}
@@ -324,6 +326,39 @@ function renderSinkInputsFor(
 
 function attributeSocket(attribute: EditorAttribute): FXSocketMeta {
   return { key: attributeSlot(attribute.name), type: attribute.type, label: attribute.name };
+}
+
+/**
+ * The update sink's parameter naming the signals its particles raise: one `signal:<name>` slot
+ * each, raising the signal on an update whose value is above 0.5.
+ */
+export const UPDATE_SIGNALS_PARAM = "signals";
+
+/** The signal names an update sink's parameters declare, each once, in their order. */
+export function signalNamesOf(parameters: Readonly<Record<string, unknown>>): readonly string[] {
+  const value = parameters[UPDATE_SIGNALS_PARAM];
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  const names = value.filter(
+    (name): name is string => typeof name === "string" && isValidSignalName(name),
+  );
+  return [...new Set(names)];
+}
+
+/** The signals a behavior graph declares on its update sink. */
+export function graphSignals(graph: EditorGraph): readonly string[] {
+  const sink = graph.nodes[UPDATE_SINK_ID];
+  return sink === undefined ? [] : signalNamesOf(sink.parameters);
+}
+
+/** Whether `name` can name a signal: a letter, then letters, digits or underscores. */
+export function isValidSignalName(name: string): boolean {
+  return /^[A-Za-z][A-Za-z0-9_]*$/.test(name);
+}
+
+function signalSocket(name: string): FXSocketMeta {
+  return { key: signalSlot(name), type: "float", required: false, label: name };
 }
 
 /** The render sink's geometry selector: a built-in primitive, variants for a particle emitter,
@@ -729,6 +764,8 @@ export interface SinkMetaOptions {
   readonly renderHost?: RenderHost;
   /** Behavior sinks only: the graph's declared attributes, appended as `attr:<name>` slots. */
   readonly attributes?: readonly EditorAttribute[];
+  /** Update sink only: its declared signals, appended as `signal:<name>` slots. */
+  readonly signals?: readonly string[];
   /** Surface sink only: the content library's current mesh asset names, appended to the Geometry
    *  parameter's options as `"mesh:<name>"` choices. @defaultValue `[]` */
   readonly meshAssetNames?: readonly string[];
@@ -759,7 +796,11 @@ export function sinkMeta(type: string, options: SinkMetaOptions = {}): FXNodeMet
       type,
       category: "spawn",
       domain: "behavior",
-      inputs: [...UPDATE_SINK_BUILTINS, ...attributeSockets],
+      inputs: [
+        ...UPDATE_SINK_BUILTINS,
+        ...attributeSockets,
+        ...(options.signals ?? []).map(signalSocket),
+      ],
       outputs: [],
       params: {},
       reads: [],

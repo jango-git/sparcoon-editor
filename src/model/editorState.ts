@@ -9,7 +9,7 @@
 import type {
   FXEmissionBasis,
   FXKeyEase,
-  FXParticleEventKind,
+  FXParticleEventType,
   FXQualityLevel,
   FXSpawnAction,
 } from "sparcoon";
@@ -101,14 +101,14 @@ export type TimelineEvent = BurstEvent | PlayEvent;
  *  particle events fires it. */
 interface ReactionTrigger {
   readonly id: string;
-  /** The id of the emitter whose particles' births or deaths fire it. */
+  /** The id of the emitter whose particles' births, deaths or signals fire it. */
   readonly source: string;
-  readonly on: FXParticleEventKind;
+  readonly on: FXParticleEventType;
 }
 
 /**
- * A **reaction** on one emitter: its action, fired at every birth or death of the `source`
- * emitter's particles, from where the particle was born or died (the runtime's `connectReaction`).
+ * A **reaction** on one emitter: its action, fired at every birth, death or signal of the `source`
+ * emitter's particles, from where the particle was then (the runtime's `connectReaction`).
  * Not on the time axis. A play here always has a finite duration, and the reactions of a scene
  * never form a cycle, whatever events they fire on (see domain/reactions.ts).
  */

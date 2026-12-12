@@ -27,6 +27,37 @@ export function killStatementJS(kill: string): string {
   return `if (${kill} > ${FX_KILL_THRESHOLD.toString()}) { ${age} = Math.max(${age}, ${lifetime}); }`;
 }
 
+/** What a signal slot's name starts with: `signal:<name>`, one per signal the update raises. */
+export const FX_SIGNAL_SLOT_PREFIX = "signal:";
+
+/** The update kernel's parameter receiving its signals (`FXSignalReporter`). */
+export const SIGNAL_PARAMETER = "signal";
+
+/** The update slot raising the signal `name`. */
+export function signalSlot(name: string): string {
+  return `${FX_SIGNAL_SLOT_PREFIX}${name}`;
+}
+
+/** The signal a slot raises, `undefined` for a slot that is no signal. */
+export function signalNameOf(slot: string): string | undefined {
+  return slot.startsWith(FX_SIGNAL_SLOT_PREFIX)
+    ? slot.slice(FX_SIGNAL_SLOT_PREFIX.length)
+    : undefined;
+}
+
+/** A signal slot as the update binds it: a float, raising above {@link FX_KILL_THRESHOLD}. */
+export function signalSlotOutput(slot: string): FXValidatableOutput {
+  return { slot, type: FX_VALUE_TYPES.float, required: false };
+}
+
+/**
+ * The JS statement reporting the signal at `index` of the current particle when `value` (a float
+ * expression) is above the threshold and the runtime listens (`signal` is given).
+ */
+export function signalStatementJS(value: string, index: number): string {
+  return `if (${SIGNAL_PARAMETER} !== undefined && ${value} > ${FX_KILL_THRESHOLD.toString()}) ${SIGNAL_PARAMETER}(i, ${index.toString()});`;
+}
+
 /**
  * The JS test of a dead current particle: `age >= lifetime`, which a never-born slot's zeroed
  * lifecycle passes too. The same test as {@link deadSlotGLSL}.

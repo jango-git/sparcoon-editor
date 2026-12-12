@@ -1,10 +1,10 @@
 /**
- * One kind of particle event of an `EmitterView`, forwarded from whichever emitter runs it now:
- * the view's own listeners stay across rebuilds, and the running emitter is listened to only while
- * there are any and it can report events.
+ * One particle event type of an `EmitterView`, forwarded from whichever emitter runs it now: the
+ * view's own listeners stay across rebuilds, and the running emitter is listened to only while
+ * there are any and it can report the event.
  */
 
-import type { FXEmitter, FXParticleEventKind, FXParticleEventListener } from "sparcoon/editor";
+import type { FXEmitter, FXParticleEventListener, FXParticleEventType } from "sparcoon/editor";
 
 export class ParticleEventForward {
   private readonly listeners = new Set<FXParticleEventListener>();
@@ -13,7 +13,7 @@ export class ParticleEventForward {
   private snapshot: readonly FXParticleEventListener[] | undefined = undefined;
   private detach: (() => void) | undefined = undefined;
 
-  constructor(private readonly kind: FXParticleEventKind) {}
+  constructor(private readonly type: FXParticleEventType) {}
 
   /**
    * Attaches `listener`, listening to `emitter` (the running one) if this is the first.
@@ -47,11 +47,12 @@ export class ParticleEventForward {
     if (
       this.detach !== undefined ||
       this.listeners.size === 0 ||
-      emitter?.reportsParticleEvents !== true
+      emitter?.reportsParticleEvents !== true ||
+      (typeof this.type !== "string" && !emitter.particleSignals.includes(this.type.signal))
     ) {
       return;
     }
-    this.detach = emitter.onParticleEvent(this.kind, this.forward);
+    this.detach = emitter.onParticleEvent(this.type, this.forward);
   }
 
   private readonly forward: FXParticleEventListener = (event) => {

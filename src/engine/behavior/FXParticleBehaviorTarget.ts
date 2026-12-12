@@ -106,6 +106,11 @@ export interface FXKernelTarget {
    * the core `lifecycle` buffer.
    */
   readonly killSlot?: string;
+  /**
+   * Whether the graph may bind signal slots (`signal:<name>`), each a float raising its signal
+   * above `FX_KILL_THRESHOLD`. Not outputs - they write no storage. Update targets only.
+   */
+  readonly signals?: boolean;
   /** What the newborns inherit, its values read by the inputs with an `inheritOffset`; absent
    *  when nothing. Spawn targets only. */
   readonly inherit?: FXInheritPlan;
@@ -426,6 +431,7 @@ export function buildParticleBehaviorTargets(
     outputs: [...writeOutputs(false), ...attributeSlotEntries],
     // No integration: motion is an `integrate-motion` node.
     killSlot: FX_KILL_SLOT,
+    signals: true,
     simulationSpace,
   };
   return { spawn, update, tryGpuSimulation };

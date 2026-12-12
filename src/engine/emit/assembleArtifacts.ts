@@ -16,7 +16,11 @@ import {
   fusedVertexSource,
   type FXFusedProgramStandard,
 } from "../behavior/FXKernelBuildStandard.Internal";
-import { kernelResourceFields, resourceFieldsOf } from "../behavior/FXKernelShared.Internal";
+import {
+  kernelResourceFields,
+  resourceFieldsOf,
+  signalsField,
+} from "../behavior/FXKernelShared.Internal";
 import {
   buildParticleSpawnKernel,
   buildParticleUpdateKernel,
@@ -136,6 +140,7 @@ export function assembleBehaviorArtifact(kernel: FXCompiledKernel): FXBehaviorAr
             defaults: [...kernel.inherit.layout.defaults],
           },
         }),
+    ...signalsField(kernel),
     update: buildParticleUpdateKernel(kernel),
   };
   return kernel.spawn === undefined ? base : { ...base, spawn: buildParticleSpawnKernel(kernel) };

@@ -4,7 +4,7 @@
  * can never crash startup - it falls back to a fresh document instead.
  */
 
-import { asEmissionBasis, asKeyEase, asParticleEventKind } from "sparcoon/editor";
+import { asEmissionBasis, asKeyEase, asParticleEventType } from "sparcoon/editor";
 
 import { createEmptyGraph, type EditorGraph, type GraphNode } from "../domain/graphModel";
 import {
@@ -769,7 +769,7 @@ function normalizeReactions(raw: unknown): readonly Reaction[] {
       continue;
     }
     const source = value["source"];
-    const on = value["on"] === undefined ? "death" : asParticleEventKind(value["on"]);
+    const on = value["on"] === undefined ? "death" : asParticleEventType(value["on"]);
     const action = normalizeSpawnAction(value);
     if (
       typeof source === "string" &&
