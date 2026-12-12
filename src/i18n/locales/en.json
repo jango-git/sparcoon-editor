@@ -313,7 +313,7 @@
   "content": {
     "title": "CONTENT",
     "uploadAsset": "Upload asset",
-    "uploadTip": "Add images, HDRIs or GLB meshes to the library. A GLB dropped on Scenes becomes a scene.",
+    "uploadTip": "Add images (TGA and TIFF too), HDRIs or GLB meshes to the library. A GLB dropped on Scenes becomes a scene.",
     "uploadScene": "Upload scene",
     "uploadSceneTip": "Add a GLB scene to draw around the effect in place of the studio ground. It is not exported.",
     "close": "Close",

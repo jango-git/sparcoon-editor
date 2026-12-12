@@ -11,6 +11,8 @@ an exported effect needs from the game are in the
 
 - A play with a duration can have a rate curve, switched on in the timeline inspector. It
   multiplies the rate from the play's start to its end. See [Timeline](README.md#timeline).
+- TGA and TIFF images load into the library and are converted to PNG. See
+  [Assets and preview](README.md#assets-and-preview).
 - The agent API's `timeline.updateEvent` and `timeline.updateReaction` take a play's `rateCurve`.
 
 ## 0.9.0 - 2026-12-07

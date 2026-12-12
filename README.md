@@ -195,6 +195,9 @@ it at High again.
 ## Assets and preview
 
 - Images become textures, `.glb` and `.gltf` become meshes, `.hdr` becomes a preview environment.
+  TGA and TIFF images are converted to PNG on import. A TIFF loads with 8 or 16 bits a channel,
+  compressed with LZW, Deflate or PackBits or not at all, in grayscale, RGB or a palette. A TIFF with
+  JPEG compression, floating-point channels or CMYK color does not load, and neither does BigTIFF.
 - An image holds color by default and is read as sRGB. An image of normals, masks or noise is
   marked as data in its row and read as it is. The exported module tells the game's programmer
   which textures hold data.

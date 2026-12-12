@@ -14,6 +14,7 @@
 import { t } from "../i18n";
 import type { MeshAsset } from "../model/editorState";
 import { selectTextureAssetUsage } from "../model/selectors";
+import { DECODED_IMAGE_EXTENSIONS } from "../util/imageFiles";
 import {
   HDRI_EXTENSIONS,
   ingestFiles,
@@ -53,7 +54,7 @@ export function createAssetsModal(context: EditorContext): AssetsModal {
     t("content.uploadAsset"),
     t("content.uploadTip"),
     "content-sheet__upload",
-    ["image/*", ...HDRI_EXTENSIONS, ...MESH_EXTENSIONS],
+    ["image/*", ...DECODED_IMAGE_EXTENSIONS, ...HDRI_EXTENSIONS, ...MESH_EXTENSIONS],
     ingest,
   );
 

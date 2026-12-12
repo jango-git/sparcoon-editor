@@ -5,6 +5,7 @@
 
 import { Mesh } from "three";
 
+import { uniqueAssetName } from "../domain/assetNames";
 import {
   addEnvironmentAsset,
   addMeshAsset,
@@ -22,13 +23,7 @@ import type { Store } from "../model/store";
 import { geometryPayloadBytes } from "../persistence/payloadCodec";
 import { createGltfLoader } from "../render/gltfLoader";
 import { bakeMeshArrays } from "../render/meshGeometryBaking";
-
-/** Loaded image bytes plus intrinsic size - everything a texture asset needs beyond its name. */
-interface LoadedImage {
-  readonly dataUrl: string;
-  readonly width: number;
-  readonly height: number;
-}
+import { convertedImageFile, type ImageFileData, isDecodedImageFile } from "../util/imageFiles";
 
 /** A file routed to the HDRI library by extension, and to the mesh library likewise. */
 export const HDRI_EXTENSIONS = [".hdr"];
@@ -51,8 +46,10 @@ export async function ingestFiles(files: FileList | undefined, store: Store): Pr
         await ingestEnvironment(file, store);
       } else if (hasExtension(file.name, MESH_EXTENSIONS)) {
         await ingestMesh(file, store);
+      } else if (isDecodedImageFile(file.name)) {
+        addImage(file.name, await decodeImage(file), store);
       } else if (file.type.startsWith("image/")) {
-        await ingestImage(file, store);
+        addImage(file.name, await loadImage(file), store);
       }
     } catch (error) {
       console.warn(`Failed to load asset "${file.name}"`, error);
@@ -85,12 +82,11 @@ export async function ingestSceneFiles(files: FileList | undefined, store: Store
   }
 }
 
-async function ingestImage(file: File, store: Store): Promise<void> {
-  const image = await loadImage(file);
+function addImage(fileName: string, image: ImageFileData, store: Store): void {
   const existing = selectTextureAssets(store).map((asset) => asset.name);
   addTextureAsset(store, {
-    name: uniqueAssetName(file.name, existing),
-    label: file.name,
+    name: uniqueAssetName(fileName, existing),
+    label: fileName,
     dataUrl: image.dataUrl,
     width: image.width,
     height: image.height,
@@ -149,8 +145,13 @@ function readDataUrl(file: File): Promise<string> {
   });
 }
 
+/** A TGA or TIFF file as a PNG image. */
+async function decodeImage(file: File): Promise<ImageFileData> {
+  return convertedImageFile(file.name, new Uint8Array(await file.arrayBuffer()));
+}
+
 /** Reads a file to a base64 data URL and decodes its intrinsic dimensions. */
-async function loadImage(file: File): Promise<LoadedImage> {
+async function loadImage(file: File): Promise<ImageFileData> {
   const dataUrl = await readDataUrl(file);
   return new Promise((resolve, reject) => {
     const image = new Image();
@@ -159,30 +160,4 @@ async function loadImage(file: File): Promise<LoadedImage> {
       resolve({ dataUrl, width: image.naturalWidth, height: image.naturalHeight });
     image.src = dataUrl;
   });
-}
-
-/**
- * Derives a valid, unique asset name (`^[a-z][A-Za-z0-9]*`) from a file name: strips the extension
- * and any non-alphanumeric characters, lowercases the first letter, and falls back to `texture` when
- * nothing usable remains. A collision is resolved by a numeric suffix so a second `spark.png` becomes
- * `spark2`. Textures need this because it derives their uniform slot; the other kinds only need a
- * unique key, and share the same rule for consistency.
- */
-function uniqueAssetName(fileName: string, existing: readonly string[]): string {
-  const base = fileName.replace(/\.[^.]+$/, "").replace(/[^A-Za-z0-9]/g, "");
-  const sanitized = /^[a-z]/.test(base)
-    ? base
-    : /^[A-Za-z]/.test(base)
-      ? base.charAt(0).toLowerCase() + base.slice(1)
-      : `texture${base}`;
-  const taken = new Set(existing);
-  if (!taken.has(sanitized)) {
-    return sanitized;
-  }
-  for (let index = 2; ; index += 1) {
-    const candidate = `${sanitized}${index.toString()}`;
-    if (!taken.has(candidate)) {
-      return candidate;
-    }
-  }
 }
