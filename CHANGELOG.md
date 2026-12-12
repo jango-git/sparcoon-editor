@@ -14,6 +14,10 @@ an exported effect needs from the game are in the
 - TGA and TIFF images load into the library and are converted to PNG. See
   [Assets and preview](README.md#assets-and-preview).
 - The agent API's `timeline.updateEvent` and `timeline.updateReaction` take a play's `rateCurve`.
+- Particle effects import from Unity: a `.unitypackage` or a project folder. See
+  [Import from Unity](README.md#import-from-unity).
+- The agent API's `project.listParticleEffects` and `project.importParticles` import from Unity as
+  the Content screen does.
 - Named signals: a particle raises one on every update where its input on the **Update** card is
   above 0.5, and a reaction can fire on it. See
   [Reactions and inheritance](README.md#reactions-and-inheritance).

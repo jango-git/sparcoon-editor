@@ -40,6 +40,9 @@ screen and press **Load**.
 
 The editor targets effects for mobile ads and playables on old devices.
 
+Effects made with Unity's Built-in Particle System (Shuriken) can be imported, with the limits
+listed in [Import from Unity](#import-from-unity).
+
 It is not a fit if you need a 3D scene editor, WebGPU or another engine (Babylon.js, PlayCanvas,
 PixiJS).
 
@@ -256,6 +259,40 @@ Using the effect in a game is described in the
 - A project saved by a later version of the editor in a newer project format does not open.
 - When the game updates the runtime, export your effects again.
 
+## Import from Unity
+
+The **Content** screen's **Unity package** and **Unity folder** buttons list the particle effects
+of a `.unitypackage` or of a Unity project folder, such as `Assets`. A folder must keep its `.meta`
+files, since materials and textures are found through them. Each prefab with particle systems is
+one effect, and its **Load** replaces the project with it.
+
+The import carries over what an effect does, not an exact copy: where particles are born, how
+they move, look and fade, and when the effect emits. Random values and noise differ from Unity's.
+
+- Each particle system becomes an emitter, and its emission becomes events on the timeline. Birth,
+  death and collision sub-emitters become reactions, and the particles they fire take the color,
+  size, rotation and lifetime the sub-emitter inherits. A birth sub-emitter emits where its
+  particle is born, not along the particle's path. An inherited color, size or rotation is the
+  parent particle's start value, not its current one.
+- A curve over the system's duration, in Start Lifetime, Start Speed, Start Size or Gravity
+  Modifier, becomes Timeline Values keyed along each loop of the system. In a system another one
+  fires, such a curve is read as the range it covers, and a Gravity Modifier curve as its mean.
+- Collision works in the Planes mode: particles bounce off the planes, and a collision
+  sub-emitter fires where they hit. The World mode is left out, and so are Lights, Triggers,
+  Custom Data, External Forces, and trigger and manual sub-emitters. A prefab nested in another is
+  left out of it and imports on its own.
+- Trails draw behind each particle, their points recorded by time rather than by distance. Each
+  point keeps the particle's color and size from when it was recorded. A system with Render Mode
+  None draws only its trails, and one with its renderer off draws nothing.
+- A material carries over its main texture, its blend and its tint. Multiply blending is drawn as
+  alpha blending, and a custom shader is read as only these. Textures load as PNG, JPEG, TGA or
+  TIFF.
+- Noise scrolls with each particle's age rather than with the system's time. Prewarm is left out.
+- Mesh particles are drawn as billboards, and a mesh shape emits from a sphere.
+- Each emitter's behavior graph opens with a comment listing what the import left out or
+  approximated for it. The behavior and render graphs are grouped into comments, one per Unity
+  module.
+
 ## Interface
 
 The interface is in English, Russian and Ukrainian. A graph is laid out automatically with the
@@ -287,7 +324,7 @@ The editor publishes `window.sparcoon`, an API through which an agent builds an 
 - `arrange(...)`, `comment(...)` - a graph laid out as the Arrange button does, and nodes gathered
   into a comment.
 - `catalog` - a graph's nodes with their inputs, outputs and parameters.
-- `assets`, `project` - assets, projects, presets and export.
+- `assets`, `project` - assets, projects, presets, the Unity import and export.
 - `preview` - playback, frame captures, the viewport camera and the quality level.
 - `status()` - the compile result after the last edit.
 
@@ -309,3 +346,7 @@ When reporting a bug, attach a screen recording and the project `.json`.
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+Unity is a trademark or registered trademark of Unity Technologies or its affiliates in the U.S.
+and elsewhere. Sparcoon Editor is not sponsored by or affiliated with Unity Technologies or its
+affiliates.

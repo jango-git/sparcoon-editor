@@ -1,10 +1,16 @@
 /**
  * The Import/Export block of the Content sheet: full-height, borderless, grouped top-down - name,
- * JSON import/export, the TypeScript and asset zip exports, then the bundled Examples list last (the one destructive
- * action in the block, kept below the two that only ever add output).
+ * JSON import/export, the TypeScript and asset zip exports, the Unity import with the effects it
+ * found, then the bundled Examples list last.
  */
 
 import { t, type TKey } from "../i18n";
+import {
+  type ImportedProject,
+  importedSource,
+  importParticleFiles,
+  isImportFile,
+} from "../import/particleImport";
 import { setProjectName } from "../model/commands";
 import type { Store } from "../model/store";
 import { emitProjectModule } from "../persistence/exportTypeScript";
@@ -105,10 +111,14 @@ export function exportBlock(context: EditorContext): { element: HTMLElement; syn
   const zipButton = exportButton(assetIcons.upload, "content.exportZip", "content.exportZipTip");
   zipButton.addEventListener("click", () => void exportZip(store));
 
+  const imported = importedList(context);
   const form = createElement("div", { className: "content-export__form" }, [
     nameField,
     jsonRow,
     createElement("div", { className: "content-export__row" }, [typeScriptButton, zipButton]),
+    imported.title,
+    imported.row,
+    imported.list,
     presetsTitle,
     presetsList,
   ]);
@@ -217,6 +227,146 @@ function presetRow(context: EditorContext, preset: ProjectPreset): HTMLElement {
 async function applyPreset(context: EditorContext, preset: ProjectPreset): Promise<void> {
   const loaded = await loadPresetSource(preset);
   replaceDocument(context, loaded.source, loaded.camera);
+}
+
+/**
+ * The Unity import: a package and a folder button, and the list of the effects the last import
+ * found, each loaded in place of the project as a preset is.
+ */
+function importedList(context: EditorContext): {
+  title: HTMLElement;
+  row: HTMLElement;
+  list: HTMLElement;
+} {
+  const list = createElement("div", { className: "content-export__examples" });
+  const show = (projects: readonly ImportedProject[], picked: readonly File[]): void => {
+    list.replaceChildren(
+      ...(projects.length === 0
+        ? [
+            createElement("div", {
+              className: "content-export__label",
+              textContent: noEffectsText(picked),
+            }),
+          ]
+        : projects.map((project) => importedRow(context, project))),
+    );
+  };
+  const read = async (picked: readonly File[]): Promise<void> => {
+    if (picked.length === 0) {
+      return;
+    }
+    const projects = await importParticleFiles(
+      await Promise.all(
+        picked
+          .map((file) => ({ file, path: pickedPath(file) }))
+          .filter(({ path }) => isImportFile(path))
+          .map(async ({ file, path }) => ({
+            path,
+            bytes: new Uint8Array(await file.arrayBuffer()),
+          })),
+      ),
+    ).catch((error: unknown) => {
+      reportExportError("content.importUnity", error);
+      return undefined;
+    });
+    if (projects !== undefined) {
+      show(projects, picked);
+    }
+  };
+  const packageInput = hiddenFileInput(".unitypackage", (files) => void read(files));
+  const folderInput = hiddenFileInput("", (files) => void read(files));
+  folderInput.webkitdirectory = true;
+  const packageButton = exportButton(
+    assetIcons.upload,
+    "content.importUnityPackage",
+    "content.importUnityPackageTip",
+  );
+  packageButton.addEventListener("click", () => packageInput.click());
+  const folderButton = exportButton(
+    assetIcons.upload,
+    "content.importUnityFolder",
+    "content.importUnityFolderTip",
+  );
+  folderButton.addEventListener("click", () => folderInput.click());
+  return {
+    title: createElement("div", {
+      className: "content-group__title",
+      textContent: t("content.importUnity"),
+    }),
+    row: createElement("div", { className: "content-export__row" }, [
+      packageButton,
+      folderButton,
+      packageInput,
+      folderInput,
+    ]),
+    list,
+  };
+}
+
+/** A file input kept out of sight, opened by a button, that hands its picked files to `pick`. */
+function hiddenFileInput(accept: string, pick: (files: readonly File[]) => void): HTMLInputElement {
+  const input = document.createElement("input");
+  input.type = "file";
+  input.multiple = true;
+  input.accept = accept;
+  input.className = "content-sheet__file";
+  input.addEventListener("change", () => {
+    pick([...(input.files ?? [])]);
+    input.value = "";
+  });
+  return input;
+}
+
+/** One found effect: its name, how many notes the import left on it, and a guarded load. */
+function importedRow(context: EditorContext, project: ImportedProject): HTMLElement {
+  return assetRowElement({
+    label: project.name,
+    glyph: timelineIcons.burst,
+    detail: t("content.importNotes", { count: project.notes.length }),
+    className: "content-export__preset-row",
+    controls: [
+      {
+        kind: "confirm",
+        glyph: assetIcons.upload,
+        label: t("content.applyPreset"),
+        title: project.name,
+        description: t("content.applyImportedTip"),
+        clicks: PRESET_APPLY_CLICKS,
+        run: (): void => {
+          void applyImported(context, project);
+        },
+      },
+    ],
+  });
+}
+
+async function applyImported(context: EditorContext, project: ImportedProject): Promise<void> {
+  const source = await importedSource(project);
+  if (source === undefined) {
+    console.warn(`The imported effect "${project.name}" is not a readable project`);
+    return;
+  }
+  replaceDocument(context, source, undefined);
+}
+
+/** A picked file's path within the picked folder, or its name when a file was picked. */
+function pickedPath(file: File): string {
+  return file.webkitRelativePath === "" ? file.name : file.webkitRelativePath;
+}
+
+/** What to show when `picked` holds no particle effect: the file or folder picked by name. */
+function noEffectsText(picked: readonly File[]): string {
+  const [first] = picked;
+  if (first === undefined) {
+    return t("content.importNoneFiles");
+  }
+  const folder = first.webkitRelativePath.split("/")[0] ?? "";
+  if (folder !== "" && first.webkitRelativePath !== "") {
+    return t("content.importNone", { files: folder });
+  }
+  return picked.length === 1
+    ? t("content.importNone", { files: first.name })
+    : t("content.importNoneFiles");
 }
 
 /** A safe download stem from the project name: keep word characters, fall back when nothing remains. */

@@ -1,17 +1,39 @@
 /**
- * Whole-project agent calls: the project file in and out, bundled presets, the TypeScript export
- * and the asset zip. They use the same paths as the Content screen's Import/Export block.
+ * Whole-project agent calls: the project file in and out, bundled presets, particle effects of
+ * another engine, the TypeScript export and the asset zip. They use the same paths as the Content
+ * screen's Import/Export block.
  */
 
+import {
+  type ImportedProject,
+  importedSource,
+  importParticleFiles,
+} from "../import/particleImport";
 import { setProjectName } from "../model/commands";
 import { emitProjectModule } from "../persistence/exportTypeScript";
 import { loadPresetSource, PROJECT_PRESETS } from "../persistence/presets";
 import { deserializeProject, serializeProject } from "../persistence/projectFile";
 import { type DocumentReplaceTarget, replaceDocument } from "../persistence/replaceDocument";
 import { libraryZip } from "../ui/assetFiles";
-import { bytesToBase64 } from "../util/bytes";
+import { base64ToBytes, bytesToBase64 } from "../util/bytes";
 import { AgentError } from "./errors";
 import { type SceneView, sceneView } from "./views";
+
+/** A file of another engine's project, its bytes as base64. */
+export interface ImportFileView {
+  /** Its path within the package or folder, `Assets/Effects/Fire.prefab` for one. */
+  readonly path: string;
+  readonly base64: string;
+}
+
+/** A particle effect found in imported files. */
+export interface ImportedEffectView {
+  readonly name: string;
+  /** The path of the prefab it was read from, which tells apart effects of one name. */
+  readonly path: string;
+  /** What the import left out or approximated, one line each, the system named first. */
+  readonly notes: readonly string[];
+}
 
 export interface ProjectApi {
   /** The project file (`.json`) text, assets inlined. */
@@ -23,6 +45,18 @@ export interface ProjectApi {
    * in a later format is rejected.
    */
   load(json: string): Promise<SceneView>;
+  /**
+   * The particle effects in a Unity project's files, as the Content screen's Unity import lists
+   * them: the files of a `.unitypackage`, or of a project folder with their `.meta` files.
+   */
+  listParticleEffects(files: readonly ImportFileView[]): Promise<readonly ImportedEffectView[]>;
+  /**
+   * Replaces the document with the effect `effect` of `files` (one undo step), as the Content
+   * screen's Unity import loads it, and returns the loaded scene. `effect` is the effect's path, or
+   * its name when no other effect has it. The notes of `listParticleEffects` are also in each
+   * emitter's behavior graph, as a comment.
+   */
+  importParticles(files: readonly ImportFileView[], effect: string): Promise<SceneView>;
   /** Ids of the bundled starter projects. */
   presets(): readonly string[];
   /** Replaces the document with a bundled preset and returns the loaded scene. */
@@ -54,6 +88,39 @@ export function createProjectApi(target: DocumentReplaceTarget): ProjectApi {
         throw new AgentError("invalid_argument", "Not a readable project file.");
       }
       replaceDocument(target, read.source, read.camera);
+      return sceneView(target.store.getSource());
+    },
+
+    listParticleEffects: async (files): Promise<readonly ImportedEffectView[]> =>
+      (await readImportFiles(files)).map((project) => ({
+        name: project.name,
+        path: project.path,
+        notes: project.notes,
+      })),
+
+    importParticles: async (files, effect): Promise<SceneView> => {
+      const projects = await readImportFiles(files);
+      const byPath = projects.filter((candidate) => candidate.path === effect);
+      const matches =
+        byPath.length > 0 ? byPath : projects.filter((candidate) => candidate.name === effect);
+      const [project] = matches;
+      if (project === undefined) {
+        throw new AgentError(
+          "not_found",
+          `No particle effect "${effect}" in the files; found ${projects.map((each) => `"${each.path}"`).join(", ") || "none"}.`,
+        );
+      }
+      if (matches.length > 1) {
+        throw new AgentError(
+          "invalid_argument",
+          `Several effects are named "${effect}"; give one of their paths: ${matches.map((each) => `"${each.path}"`).join(", ")}.`,
+        );
+      }
+      const source = await importedSource(project);
+      if (source === undefined) {
+        throw new AgentError("rejected", `The effect "${effect}" did not load.`);
+      }
+      replaceDocument(target, source, undefined);
       return sceneView(target.store.getSource());
     },
 
@@ -90,4 +157,21 @@ export function createProjectApi(target: DocumentReplaceTarget): ProjectApi {
     exportZip: async (): Promise<string> =>
       bytesToBase64(await libraryZip(target.store.getSource())),
   };
+}
+
+async function readImportFiles(files: readonly ImportFileView[]): Promise<ImportedProject[]> {
+  if (!Array.isArray(files)) {
+    throw new AgentError("invalid_argument", "files must be an array of { path, base64 }.");
+  }
+  return importParticleFiles(
+    files.map((file, index) => {
+      if (typeof file.path !== "string" || typeof file.base64 !== "string") {
+        throw new AgentError(
+          "invalid_argument",
+          `files[${String(index)}] must be { path: string, base64: string }.`,
+        );
+      }
+      return { path: file.path, bytes: base64ToBytes(file.base64) };
+    }),
+  );
 }
