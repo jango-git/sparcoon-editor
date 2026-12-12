@@ -8,7 +8,7 @@ import type { FXEmissionBasis, FXParticleEventKind } from "sparcoon";
 import { t, type TKey } from "../../i18n";
 import type { PlayAction, Reaction, SpawnAction, TimelineEvent } from "../../model/editorState";
 import type { TransformChannel } from "../../model/transform";
-import { clamp } from "../primitives/math";
+import { clamp } from "../../util/math";
 import { channelToDisplay } from "./transformChannel";
 
 /**

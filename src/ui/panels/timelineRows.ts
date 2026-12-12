@@ -8,10 +8,10 @@ import type { EmitterDoc, Keyframe, Reaction } from "../../model/editorState";
 import { emitterEntity, type SceneEntity } from "../../model/entity";
 import { frameOf } from "../../model/frames";
 import type { TransformChannel } from "../../model/transform";
+import { clamp } from "../../util/math";
 import { attachTooltip } from "../components/tooltip";
 import { createElement } from "../dom";
 import { icon, timelineIcons, viewportIcons } from "../icons";
-import { clamp } from "../primitives/math";
 import {
   describeEvent,
   describeReaction,

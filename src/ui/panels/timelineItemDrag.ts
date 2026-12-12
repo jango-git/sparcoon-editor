@@ -15,8 +15,8 @@ import {
 import { entityKey, type SceneEntity } from "../../model/entity";
 import { snapTimeToFrame } from "../../model/frames";
 import type { Store } from "../../model/store";
+import { clamp } from "../../util/math";
 import { beginPointerDrag } from "../primitives/drag";
-import { clamp } from "../primitives/math";
 import { fraction, rangeSpan, spanFraction } from "./timelineFormat";
 import { emitterIdOf, findEvent, itemTime } from "./timelineQueries";
 import { DRAG_THRESHOLD, type ItemRef, type Marker, selectionKey } from "./timelineTypes";

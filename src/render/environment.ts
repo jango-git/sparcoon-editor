@@ -32,7 +32,7 @@ import {
 import { LightProbeGenerator } from "three/addons/lights/LightProbeGenerator.js";
 
 import type { PreviewSettings } from "../settings/previewSettings";
-import type { Rgba } from "../ui/components/color";
+import type { Rgba } from "../util/color";
 import { AXIS_COLORS } from "./axisColors";
 import { markEditorGizmo, markEditorOverlay } from "./editorOverlay";
 import type { DecodedEnvironment } from "./environmentTexture";

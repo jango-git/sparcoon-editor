@@ -6,12 +6,6 @@
 
 import { t } from "../../i18n";
 import type { PaletteSwatch } from "../../model/editorState";
-import { createElement } from "../dom";
-import { actionIcons, glyphIcons, icon } from "../icons";
-import type { ValueComponent } from "../primitives/component";
-import { beginPointerDrag } from "../primitives/drag";
-import { clamp01 } from "../primitives/math";
-import { openPopover, type PopoverHandle } from "../primitives/popover";
 import {
   cssRgba,
   hslToRgb,
@@ -23,7 +17,13 @@ import {
   rgbToHsl,
   rgbToHsv,
   srgbToLinearRgba,
-} from "./color";
+} from "../../util/color";
+import { clamp01 } from "../../util/math";
+import { createElement } from "../dom";
+import { actionIcons, glyphIcons, icon } from "../icons";
+import type { ValueComponent } from "../primitives/component";
+import { beginPointerDrag } from "../primitives/drag";
+import { openPopover, type PopoverHandle } from "../primitives/popover";
 import { attachCountdownConfirm } from "./countdownConfirm";
 import { NumberControl } from "./numberControl";
 import { createSegmentedControl } from "./segmentedControl";

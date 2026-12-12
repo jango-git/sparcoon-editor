@@ -7,7 +7,7 @@ import type { GraphNode } from "../../domain/graphModel";
 import type { FXNodeMeta, FXParamMeta, FXSocketMeta } from "../../domain/nodePalette";
 import { humanizeKey } from "../../domain/nodePalette";
 import { t } from "../../i18n";
-import type { Rgba } from "../components/color";
+import type { Rgba } from "../../util/color";
 import { ColorPicker, type PaletteAccess } from "../components/colorPicker";
 import { ColorRamp, type RampGradient } from "../components/colorRamp";
 import { type CurveData, CurveEditor } from "../components/curveEditor";

@@ -11,9 +11,9 @@
  * opposite pane disappears. Sizes live as inline styles on the panes; CSS holds the defaults.
  */
 
+import { clamp } from "../../util/math";
 import { createElement } from "../dom";
 import { attachDividerDrag } from "../primitives/dividerDrag";
-import { clamp } from "../primitives/math";
 
 /** Smallest a dragged pane may become. */
 const MIN_PANE = 140;

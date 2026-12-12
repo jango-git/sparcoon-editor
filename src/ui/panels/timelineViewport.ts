@@ -6,10 +6,10 @@
 
 import { t } from "../../i18n";
 import { frameOf } from "../../model/frames";
+import { clamp } from "../../util/math";
 import { createElement } from "../dom";
 import { beginPointerDrag } from "../primitives/drag";
 import { fractionAcross } from "../primitives/geometry";
-import { clamp } from "../primitives/math";
 import { fraction, rangeSpan, timeAtFraction, trimNumber } from "./timelineFormat";
 
 /** The visible window never shrinks below this fraction of the padded range (the max horizontal zoom). */

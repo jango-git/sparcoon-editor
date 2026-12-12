@@ -1,8 +1,8 @@
-import { deflateSync } from "node:zlib";
+import { deflateSync, inflateSync } from "node:zlib";
 
 import { describe, expect, it } from "vitest";
 
-import { decodeGrayPng, encodeGrayPng } from "../../src/util/grayPng";
+import { decodeGrayPng, encodeGrayPng, encodeRgbaPng } from "../../src/util/png";
 
 /** A PNG of `rows`, each row filtered by its own filter type, its CRCs left zero. */
 function pngOf(width: number, rows: readonly { filter: number; bytes: number[] }[]): Uint8Array {
@@ -30,7 +30,7 @@ function pngOf(width: number, rows: readonly { filter: number; bytes: number[] }
   ]);
 }
 
-describe("grayPng", () => {
+describe("png", () => {
   it("decodes what it encodes, byte for byte", async () => {
     const pixels = Uint8Array.from({ length: 37 * 19 }, (_, i) => (i * 7919 + (i >> 3)) & 0xff);
     const file = await encodeGrayPng({ width: 37, height: 19, pixels });
@@ -51,6 +51,23 @@ describe("grayPng", () => {
       ]),
     );
     expect([...image.pixels]).toEqual([10, 20, 30, 10, 20, 30, 10, 20, 30, 10, 20, 30, 10, 20, 30]);
+  });
+
+  it("encodes RGBA pixels as an 8-bit RGBA PNG, each row filtered by the pixel to its left", async () => {
+    const pixels = Uint8Array.from({ length: 5 * 3 * 4 }, (_, i) => (i * 53 + 9) & 0xff);
+    const file = await encodeRgbaPng({ width: 5, height: 3, pixels });
+    const view = new DataView(file.buffer, file.byteOffset, file.byteLength);
+    expect([view.getUint32(16), view.getUint32(20), file[24], file[25]]).toEqual([5, 3, 8, 6]);
+    const idatLength = view.getUint32(33);
+    const filtered = inflateSync(file.subarray(41, 41 + idatLength));
+    const decoded: number[] = [];
+    for (let y = 0; y < 3; y++) {
+      const row = filtered.subarray(y * 21 + 1, (y + 1) * 21);
+      row.forEach((byte, x) =>
+        decoded.push((byte + (x < 4 ? 0 : decoded[decoded.length - 4])) & 0xff),
+      );
+    }
+    expect(decoded).toEqual([...pixels]);
   });
 
   it("refuses a file that is not an 8-bit grayscale PNG", async () => {

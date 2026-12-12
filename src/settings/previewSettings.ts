@@ -3,7 +3,7 @@
  * RGBA, `0..1` per channel.
  */
 
-import { parseHex, type Rgba, srgbToLinearRgba } from "../ui/components/color";
+import { parseHex, type Rgba, srgbToLinearRgba } from "../util/color";
 import { asBoolean, asFiniteNumber, isRecord } from "../util/guards";
 import { PersistedStore } from "./persistedStore";
 

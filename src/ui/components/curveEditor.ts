@@ -4,11 +4,11 @@
  */
 
 import { t } from "../../i18n";
+import { clamp, clamp01 } from "../../util/math";
 import { createElement } from "../dom";
 import { actionIcons } from "../icons";
 import { field } from "../primitives/field";
 import { fractionAcross } from "../primitives/geometry";
-import { clamp, clamp01 } from "../primitives/math";
 import { attachCountdownConfirm } from "./countdownConfirm";
 import { HandleListEditor } from "./handleListEditor";
 import { NumberControl } from "./numberControl";

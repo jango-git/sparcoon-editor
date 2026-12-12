@@ -4,7 +4,7 @@
  * bright spot in `scene.background`.
  */
 
-import type { Rgba } from "../ui/components/color";
+import type { Rgba } from "../util/color";
 
 export interface DerivedSun {
   /** Whether the upper hemisphere has a clear enough bright spot to treat as a sun. */

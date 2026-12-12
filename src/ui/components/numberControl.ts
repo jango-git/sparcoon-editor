@@ -7,10 +7,10 @@
  * scrubbing or editing.
  */
 
+import { clamp } from "../../util/math";
 import { glyphIcons, icon } from "../icons";
 import type { ValueComponent } from "../primitives/component";
 import { beginPointerDrag } from "../primitives/drag";
-import { clamp } from "../primitives/math";
 
 type NumberControlState = "view" | "hover" | "scrubbing" | "edit";
 

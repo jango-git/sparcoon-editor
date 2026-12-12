@@ -6,8 +6,8 @@
  * on the divider returns to the fitted width. Neither is persisted, like the workspace's own splits.
  */
 
+import { clamp } from "../../util/math";
 import { attachDividerDrag } from "../primitives/dividerDrag";
-import { clamp } from "../primitives/math";
 import type { TimelineViewport } from "./timelineViewport";
 
 /** The narrowest the column gets: an object's icon, a few letters and its buttons. */

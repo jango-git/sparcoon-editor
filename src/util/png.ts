@@ -1,6 +1,7 @@
 /**
- * Encodes and decodes 8-bit grayscale PNG images, byte for byte - no color management or alpha
- * premultiplication stands between the bytes and the file, as it does through a canvas.
+ * Encodes 8-bit grayscale and RGBA PNG images and decodes grayscale ones, byte for byte - no color
+ * management or alpha premultiplication stands between the bytes and the file, as it does through a
+ * canvas.
  */
 
 import { concatBytes, crc32, pipeBytes } from "./bytes";
@@ -13,38 +14,80 @@ export interface GrayImage {
 }
 
 const SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+/** An 8-bit RGBA image, row by row from the top, four bytes a pixel, alpha not premultiplied. */
+export interface RgbaImage {
+  readonly width: number;
+  readonly height: number;
+  readonly pixels: Uint8Array<ArrayBuffer>;
+}
+
+/** What a PNG file's base64 text follows in a data URL. */
+export const PNG_DATA_URL_PREFIX = "data:image/png;base64,";
+
 const COLOR_TYPE_GRAY = 0;
+const COLOR_TYPE_RGBA = 6;
 const FILTER_SUB = 1;
 
 function chunk(type: string, data: Uint8Array): Uint8Array {
   const out = new Uint8Array(12 + data.length);
   const view = new DataView(out.buffer);
   view.setUint32(0, data.length);
-  for (let i = 0; i < 4; i++) {
-    out[4 + i] = type.charCodeAt(i);
+  for (let index = 0; index < 4; index++) {
+    out[4 + index] = type.charCodeAt(index);
   }
   out.set(data, 8);
   view.setUint32(8 + data.length, crc32(out.subarray(4, 8 + data.length)));
   return out;
 }
 
+/** The size of the PNG `file` from its header chunk, or `undefined` when it is not a PNG. */
+export function pngSize(file: Uint8Array): { width: number; height: number } | undefined {
+  if (file.length < 24 || !isPng(file)) {
+    return undefined;
+  }
+  const view = new DataView(file.buffer, file.byteOffset, file.byteLength);
+  return { width: view.getUint32(16), height: view.getUint32(20) };
+}
+
+function isPng(file: Uint8Array): boolean {
+  return SIGNATURE.every((byte, index) => file[index] === byte);
+}
+
 /** `image` as a PNG file. */
-export async function encodeGrayPng(image: GrayImage): Promise<Uint8Array<ArrayBuffer>> {
-  const { width, height, pixels } = image;
+export function encodeGrayPng(image: GrayImage): Promise<Uint8Array<ArrayBuffer>> {
+  return encodePng(image.width, image.height, image.pixels, COLOR_TYPE_GRAY, 1);
+}
+
+/** `image` as a PNG file. */
+export function encodeRgbaPng(image: RgbaImage): Promise<Uint8Array<ArrayBuffer>> {
+  return encodePng(image.width, image.height, image.pixels, COLOR_TYPE_RGBA, 4);
+}
+
+/**
+ * A PNG file of `pixels`, `channels` bytes a pixel of `colorType`, each row filtered by the
+ * difference from the pixel to its left.
+ */
+async function encodePng(
+  width: number,
+  height: number,
+  pixels: Uint8Array,
+  colorType: number,
+  channels: number,
+): Promise<Uint8Array<ArrayBuffer>> {
   const header = new Uint8Array(13);
   const view = new DataView(header.buffer);
   view.setUint32(0, width);
   view.setUint32(4, height);
   header[8] = 8;
-  header[9] = COLOR_TYPE_GRAY;
-  // Each row predicted from the pixel to its left - smooth images compress far better.
-  const filtered = new Uint8Array(height * (width + 1));
+  header[9] = colorType;
+  const rowBytes = width * channels;
+  const filtered = new Uint8Array(height * (rowBytes + 1));
   for (let y = 0; y < height; y++) {
-    const row = y * (width + 1);
+    const row = y * (rowBytes + 1);
     filtered[row] = FILTER_SUB;
-    for (let x = 0; x < width; x++) {
-      const at = y * width + x;
-      const left = x === 0 ? 0 : (pixels[at - 1] as number);
+    for (let x = 0; x < rowBytes; x++) {
+      const at = y * rowBytes + x;
+      const left = x < channels ? 0 : (pixels[at - channels] as number);
       filtered[row + 1 + x] = ((pixels[at] as number) - left) & 0xff;
     }
   }
@@ -74,7 +117,7 @@ function paeth(left: number, up: number, upLeft: number): number {
  * @throws When `file` is not such a PNG.
  */
 export async function decodeGrayPng(file: Uint8Array): Promise<GrayImage> {
-  if (SIGNATURE.some((byte, i) => file[i] !== byte)) {
+  if (!isPng(file)) {
     throw new Error("decodeGrayPng: not a PNG file");
   }
   const view = new DataView(file.buffer, file.byteOffset, file.byteLength);

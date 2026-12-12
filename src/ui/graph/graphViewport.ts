@@ -3,7 +3,7 @@
  * applying it its own way, so layer order and coordinates stay independent.
  */
 
-import { clamp } from "../primitives/math";
+import { clamp } from "../../util/math";
 import { GRID_SIZE } from "./grid";
 
 export interface GraphPoint {

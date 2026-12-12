@@ -6,7 +6,7 @@
  */
 
 import { bytesToBase64, dataUrlBytes } from "../util/bytes";
-import { decodeGrayPng, encodeGrayPng, type GrayImage } from "../util/grayPng";
+import { decodeGrayPng, encodeGrayPng, type GrayImage, PNG_DATA_URL_PREFIX } from "../util/png";
 
 /** A volume's size in texels - width, height, depth. */
 export type VolumeSize = readonly [number, number, number];
@@ -69,8 +69,6 @@ export function atlasToVolume(image: GrayImage, size: VolumeSize): Uint8Array<Ar
   }
   return texels;
 }
-
-const PNG_DATA_URL_PREFIX = "data:image/png;base64,";
 
 export async function volumeAtlasDataUrl(volume: VolumeTexels): Promise<string> {
   return PNG_DATA_URL_PREFIX + bytesToBase64(await encodeGrayPng(volumeToAtlas(volume)));

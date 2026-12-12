@@ -7,8 +7,8 @@
  * reason.
  */
 
+import { clamp } from "../../util/math";
 import { horizontalFrame } from "../dom";
-import { clamp } from "../primitives/math";
 import { GRID_SIZE } from "./grid";
 import { monoAdvance } from "./monoText";
 

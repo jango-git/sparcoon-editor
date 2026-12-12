@@ -3,7 +3,7 @@
  * directly.
  */
 
-import { clamp01 } from "./math";
+import { clamp01 } from "../../util/math";
 
 export interface Point2 {
   readonly x: number;

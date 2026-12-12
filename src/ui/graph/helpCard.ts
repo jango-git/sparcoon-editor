@@ -3,8 +3,8 @@
  * to a rectangle. Reads no model state.
  */
 
+import { clamp } from "../../util/math";
 import { createElement } from "../dom";
-import { clamp } from "../primitives/math";
 
 /** Gap (px) between the anchor and the card, and the viewport margin it is kept inside. */
 const GAP = 8;

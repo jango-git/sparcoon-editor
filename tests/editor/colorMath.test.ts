@@ -12,7 +12,7 @@ import {
   rgbToHsv,
   srgbToLinear,
   srgbToLinearRgba,
-} from "../../src/ui/components/color";
+} from "../../src/util/color";
 
 /**
  * Pure color-space math backing the color-picker / color-ramp controls. The controls hold

@@ -5,11 +5,11 @@
  */
 
 import { t } from "../../i18n";
+import { cssRgba, linearToSrgbRgba, type Rgba } from "../../util/color";
+import { clamp01 } from "../../util/math";
 import { createElement } from "../dom";
 import { glyphIcons, icon } from "../icons";
 import { fractionAcross } from "../primitives/geometry";
-import { clamp01 } from "../primitives/math";
-import { cssRgba, linearToSrgbRgba, type Rgba } from "./color";
 import { ColorPicker, type PaletteAccess } from "./colorPicker";
 import { HandleListEditor } from "./handleListEditor";
 import { NumberControl } from "./numberControl";
