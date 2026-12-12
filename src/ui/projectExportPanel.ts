@@ -1,7 +1,7 @@
 /**
  * The Import/Export block of the Content sheet: full-height, borderless, grouped top-down - name,
- * JSON import/export, the TypeScript and asset zip exports, the Unity import with the effects it
- * found, then the bundled Examples list last.
+ * JSON import/export, the TypeScript and asset zip exports, the Unity and Cocos Creator import with
+ * the effects it found, then the bundled Examples list last.
  */
 
 import { t, type TKey } from "../i18n";
@@ -230,8 +230,9 @@ async function applyPreset(context: EditorContext, preset: ProjectPreset): Promi
 }
 
 /**
- * The Unity import: a package and a folder button, and the list of the effects the last import
- * found, each loaded in place of the project as a preset is.
+ * The particle import: a Unity package button, a project folder button that reads Unity and Cocos
+ * Creator folders, and the list of the effects the last import found, each loaded in place of the
+ * project as a preset is.
  */
 function importedList(context: EditorContext): {
   title: HTMLElement;
@@ -266,7 +267,7 @@ function importedList(context: EditorContext): {
           })),
       ),
     ).catch((error: unknown) => {
-      reportExportError("content.importUnity", error);
+      reportExportError("content.importParticles", error);
       return undefined;
     });
     if (projects !== undefined) {
@@ -284,14 +285,14 @@ function importedList(context: EditorContext): {
   packageButton.addEventListener("click", () => packageInput.click());
   const folderButton = exportButton(
     assetIcons.upload,
-    "content.importUnityFolder",
-    "content.importUnityFolderTip",
+    "content.importFolder",
+    "content.importFolderTip",
   );
   folderButton.addEventListener("click", () => folderInput.click());
   return {
     title: createElement("div", {
       className: "content-group__title",
-      textContent: t("content.importUnity"),
+      textContent: t("content.importParticles"),
     }),
     row: createElement("div", { className: "content-export__row" }, [
       packageButton,

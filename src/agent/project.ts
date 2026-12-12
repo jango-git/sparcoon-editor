@@ -46,13 +46,14 @@ export interface ProjectApi {
    */
   load(json: string): Promise<SceneView>;
   /**
-   * The particle effects in a Unity project's files, as the Content screen's Unity import lists
-   * them: the files of a `.unitypackage`, or of a project folder with their `.meta` files.
+   * The particle effects in a Unity or Cocos Creator project's files, as the Content screen's
+   * import lists them: the files of a `.unitypackage`, or of a project folder with their `.meta`
+   * files.
    */
   listParticleEffects(files: readonly ImportFileView[]): Promise<readonly ImportedEffectView[]>;
   /**
    * Replaces the document with the effect `effect` of `files` (one undo step), as the Content
-   * screen's Unity import loads it, and returns the loaded scene. `effect` is the effect's path, or
+   * screen's import loads it, and returns the loaded scene. `effect` is the effect's path, or
    * its name when no other effect has it. The notes of `listParticleEffects` are also in each
    * emitter's behavior graph, as a comment.
    */

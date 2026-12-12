@@ -1,12 +1,15 @@
 /**
  * Particle effects made in another engine, read from its files into editor projects: one project
- * per effect found. Reads Unity: a `.unitypackage`, or the files of a project folder with their
- * `.meta` files.
+ * per effect found. Reads Unity, a `.unitypackage` or the files of a project folder, and Cocos
+ * Creator, the files of a project folder. A folder keeps its `.meta` files, which tell the two
+ * engines apart.
  */
 
 import type { SourceState } from "../model/editorState";
 import { readStoredSource } from "../persistence/loadState";
 import { unwrapProject, wrapProject } from "../persistence/projectEnvelope";
+import { importCocos } from "./cocos/cocosImport";
+import { cocosFolderFiles, isCocosProject, isReadCocosFile } from "./cocos/cocosProject";
 import { type EffectProject, effectProject } from "./effectProject";
 import type { ProjectFile } from "./projectFiles";
 import type { ProjectImport } from "./projectImport";
@@ -22,7 +25,7 @@ export interface ImportedProject extends EffectProject {
 
 /** Whether an import reads the file at `path`, so that other files need not be read at all. */
 export function isImportFile(path: string): boolean {
-  return isPackage(path) || isReadUnityFile(path);
+  return isPackage(path) || isReadUnityFile(path) || isReadCocosFile(path);
 }
 
 /** The effects in `files`, each as a project. Empty when the files hold no particle effect. */
@@ -35,7 +38,11 @@ export async function importParticleFiles(
   );
   const loose = files.filter((file) => !packages.includes(file));
   if (loose.length > 0) {
-    imports.push(importUnity(unityFolderFiles(loose)));
+    imports.push(
+      isCocosProject(loose)
+        ? importCocos(cocosFolderFiles(loose))
+        : importUnity(unityFolderFiles(loose)),
+    );
   }
   const projects: ImportedProject[] = [];
   for (const { effects, textures } of await Promise.all(imports)) {

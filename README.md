@@ -40,8 +40,9 @@ screen and press **Load**.
 
 The editor targets effects for mobile ads and playables on old devices.
 
-Effects made with Unity's Built-in Particle System (Shuriken) can be imported, with the limits
-listed in [Import from Unity](#import-from-unity).
+Effects made with Unity's Built-in Particle System (Shuriken) or Cocos Creator's 3D particle system
+can be imported, with the limits listed in
+[Import from Unity and Cocos Creator](#import-from-unity-and-cocos-creator).
 
 It is not a fit if you need a 3D scene editor, WebGPU or another engine (Babylon.js, PlayCanvas,
 PixiJS).
@@ -259,19 +260,33 @@ Using the effect in a game is described in the
 - A project saved by a later version of the editor in a newer project format does not open.
 - When the game updates the runtime, export your effects again.
 
-## Import from Unity
+## Import from Unity and Cocos Creator
 
-The **Content** screen's **Unity package** and **Unity folder** buttons list the particle effects
-of a `.unitypackage` or of a Unity project folder, such as `Assets`. A folder must keep its `.meta`
-files, since materials and textures are found through them. Each prefab with particle systems is
-one effect, and its **Load** replaces the project with it.
+The **Content** screen's **Unity package** and **Project folder** buttons list the particle effects
+of a `.unitypackage`, or of a Unity or Cocos Creator project folder, such as `Assets` or `assets`. A
+folder must keep its `.meta` files, since materials and textures are found through them. Each
+prefab with particle systems is one effect, and its **Load** replaces the project with it.
 
 The import carries over what an effect does, not an exact copy: where particles are born, how
-they move, look and fade, and when the effect emits. Random values and noise differ from Unity's.
+they move, look and fade, and when the effect emits. Random values and noise differ from the
+source engine's.
 
-- Each particle system becomes an emitter, and its emission becomes events on the timeline. Birth,
-  death and collision sub-emitters become reactions, and the particles they fire take the color,
-  size, rotation and lifetime the sub-emitter inherits. A birth sub-emitter emits where its
+- Each particle system becomes an emitter, and its emission becomes events on the timeline. A
+  prefab nested in another is left out of it and imports on its own.
+- Trails draw behind each particle, their points recorded by time rather than by distance. Each
+  point keeps the particle's color and size from when it was recorded.
+- A material carries over its main texture with its tiling and offset, its blend and its tint.
+  Multiply blending is drawn as alpha blending. Textures load as PNG, JPEG, TGA or TIFF.
+- Noise scrolls with each particle's age rather than with the system's time. Prewarm is left out.
+- Mesh particles are drawn as billboards.
+- Each emitter's behavior graph opens with a comment listing what the import left out or
+  approximated for it. The behavior and render graphs are grouped into comments, one per module of
+  the source engine.
+
+### Unity
+
+- Birth, death and collision sub-emitters become reactions, and the particles they fire take the
+  color, size, rotation and lifetime the sub-emitter inherits. A birth sub-emitter emits where its
   particle is born, not along the particle's path. An inherited color, size or rotation is the
   parent particle's start value, not its current one.
 - A curve over the system's duration, in Start Lifetime, Start Speed, Start Size or Gravity
@@ -279,19 +294,33 @@ they move, look and fade, and when the effect emits. Random values and noise dif
   fires, such a curve is read as the range it covers, and a Gravity Modifier curve as its mean.
 - Collision works in the Planes mode: particles bounce off the planes, and a collision
   sub-emitter fires where they hit. The World mode is left out, and so are Lights, Triggers,
-  Custom Data, External Forces, and trigger and manual sub-emitters. A prefab nested in another is
-  left out of it and imports on its own.
-- Trails draw behind each particle, their points recorded by time rather than by distance. Each
-  point keeps the particle's color and size from when it was recorded. A system with Render Mode
-  None draws only its trails, and one with its renderer off draws nothing.
-- A material carries over its main texture, its blend and its tint. Multiply blending is drawn as
-  alpha blending, and a custom shader is read as only these. Textures load as PNG, JPEG, TGA or
-  TIFF.
-- Noise scrolls with each particle's age rather than with the system's time. Prewarm is left out.
-- Mesh particles are drawn as billboards, and a mesh shape emits from a sphere.
-- Each emitter's behavior graph opens with a comment listing what the import left out or
-  approximated for it. The behavior and render graphs are grouped into comments, one per Unity
-  module.
+  Custom Data, External Forces, and trigger and manual sub-emitters.
+- A system with Render Mode None draws only its trails, and one with its renderer off draws
+  nothing.
+- A custom shader is read as its texture, blend and tint only. A mesh shape emits from a sphere.
+
+### Cocos Creator
+
+- The import reads the 3D Particle System of Cocos Creator 3.x, in the format Cocos Creator 3.8
+  saves. 2D particles are not read.
+- Velocity, Force and Limit Velocity play in the system's Simulation Space, as Cocos Creator plays
+  them on the CPU. A system with Use GPU plays them in the space each one names and leaves out
+  Limit Velocity, Noise, Trails and gravity, as Cocos Creator does.
+- Cocos Creator draws all start values of a particle with one random number, so its longest-lived
+  particles are also its largest and fastest. The import draws each start value on its own.
+- A Gravity Modifier curve runs over the system's duration, not over the particle's life.
+- A Limit Velocity Dampen of 1 or more holds the speed at the limit at once. A smaller Dampen is
+  read as a share of the speed over the limit, not of the whole speed.
+- Noise is smooth, at the strongest axis's strength, where Cocos Creator moves each particle by a
+  new random amount every frame.
+- A stretched particle is drawn centered on its position, not trailing back from it.
+- A Random Color start color picks one of the gradient's keys with the alpha key at the same place,
+  where Cocos Creator picks the alpha key on its own.
+- A system without a material draws with Cocos Creator's default additive material and its
+  renderer's texture. Cocos Creator's own materials, which no project holds, draw a soft round
+  particle. A material of a project effect blends as the built-in technique of the same name.
+- A particle's size is scaled by the scale of every node above the system, whatever its Scale
+  Space.
 
 ## Interface
 
@@ -324,7 +353,7 @@ The editor publishes `window.sparcoon`, an API through which an agent builds an 
 - `arrange(...)`, `comment(...)` - a graph laid out as the Arrange button does, and nodes gathered
   into a comment.
 - `catalog` - a graph's nodes with their inputs, outputs and parameters.
-- `assets`, `project` - assets, projects, presets, the Unity import and export.
+- `assets`, `project` - assets, projects, presets, the Unity and Cocos Creator import and export.
 - `preview` - playback, frame captures, the viewport camera and the quality level.
 - `status()` - the compile result after the last edit.
 
@@ -350,3 +379,6 @@ MIT. See [LICENSE](LICENSE).
 Unity is a trademark or registered trademark of Unity Technologies or its affiliates in the U.S.
 and elsewhere. Sparcoon Editor is not sponsored by or affiliated with Unity Technologies or its
 affiliates.
+
+Cocos is a trademark of Xiamen Yaji Software Co., Ltd. Sparcoon Editor is not sponsored by or
+affiliated with Xiamen Yaji Software Co., Ltd.
