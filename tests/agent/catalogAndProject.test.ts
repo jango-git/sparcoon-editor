@@ -9,6 +9,7 @@ import { Store } from "../../src/model/store";
 import { DEFAULT_VIEWPORT_VIEW, type ViewportView } from "../../src/model/viewportView";
 import { serializeProject } from "../../src/persistence/projectFile";
 import type { DocumentReplaceTarget } from "../../src/persistence/replaceDocument";
+import { AssetDecodes } from "../../src/render/assetDecodes";
 import { ViewportCamera } from "../../src/ui/viewportCamera";
 import { readZip } from "../helpers/zip";
 
@@ -153,7 +154,7 @@ describe("agent status", () => {
       return 0;
     });
 
-    const status = await readStatus(store, "emitter_b");
+    const status = await readStatus(store, new AssetDecodes(), "emitter_b");
     expect(store.getSource().scene.activeEmitterId).toBe("emitter_b");
     expect(status.ownerId).toBe("emitter_b");
     expect(status.render).toEqual({
@@ -162,7 +163,7 @@ describe("agent status", () => {
       warnings: [],
       errors: [],
     });
-    await expect(readStatus(store, "emitter_x")).rejects.toThrow(/not_found/);
+    await expect(readStatus(store, new AssetDecodes(), "emitter_x")).rejects.toThrow(/not_found/);
   });
 
   it("answers reads in flight at once each for its own owner", async () => {
@@ -182,9 +183,9 @@ describe("agent status", () => {
     });
 
     const [first, missing, second] = await Promise.allSettled([
-      readStatus(store, "emitter_a"),
-      readStatus(store, "emitter_x"),
-      readStatus(store, "emitter_b"),
+      readStatus(store, new AssetDecodes(), "emitter_a"),
+      readStatus(store, new AssetDecodes(), "emitter_x"),
+      readStatus(store, new AssetDecodes(), "emitter_b"),
     ]);
     expect(first.status === "fulfilled" && first.value.ownerId).toBe("emitter_a");
     expect(missing.status).toBe("rejected");
@@ -208,7 +209,7 @@ describe("agent status", () => {
     });
     store.commit({ ...store.getSource(), name: "Edited" }, "view");
 
-    await readStatus(store, "emitter_b");
+    await readStatus(store, new AssetDecodes(), "emitter_b");
     expect(store.getSource().scene.activeEmitterId).toBe("emitter_b");
     store.undo();
     expect(store.getSource().name).toBe("");

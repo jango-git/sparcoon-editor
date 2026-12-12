@@ -20,6 +20,7 @@ import type { Object3D } from "three";
 import type { SceneEntity } from "../model/entity";
 import type { Store } from "../model/store";
 import type { TransportStore } from "../model/transport";
+import type { AssetDecodes } from "../render/assetDecodes";
 import type { SceneCoordinator } from "../render/sceneCoordinator";
 import type { GizmoSettingsStore } from "../settings/gizmoSettings";
 import type { PreviewSettingsStore } from "../settings/previewSettings";
@@ -54,8 +55,8 @@ export interface SparcoonAgentApi extends EditApi {
   redo(): boolean;
   /**
    * Compile status of the active owner, or of `ownerId` after focusing it. Waits for the
-   * recompute the last edit scheduled, so await it: a Promise inside a returned object serializes
-   * to `{}`. A VFX mesh reports no `behavior`.
+   * recompute the last edit scheduled and the asset decodes, so await it, since a Promise inside a
+   * returned object serializes to `{}`. A VFX mesh reports no `behavior`.
    */
   status(ownerId?: string): Promise<StatusView>;
   /**
@@ -98,6 +99,8 @@ export interface AgentApiDependencies {
   readonly entityObject: (entity: SceneEntity) => Object3D | undefined;
   /** Shows the active owner's graph `name` on the canvas. */
   readonly showGraph: ShowGraph;
+  /** The asset decodes the preview's readers wait for. */
+  readonly decodes: Pick<AssetDecodes, "idle">;
 }
 
 declare global {
@@ -107,8 +110,16 @@ declare global {
 }
 
 export function createAgentApi(dependencies: AgentApiDependencies): SparcoonAgentApi {
-  const { store, transport, coordinator, focusEntity, entityObject, showGraph, previewQuality } =
-    dependencies;
+  const {
+    store,
+    transport,
+    coordinator,
+    focusEntity,
+    entityObject,
+    showGraph,
+    previewQuality,
+    decodes,
+  } = dependencies;
   return {
     version: AGENT_API_VERSION,
     ...createEditApi(liveSession(store)),
@@ -122,6 +133,7 @@ export function createAgentApi(dependencies: AgentApiDependencies): SparcoonAgen
       focusEntity,
       entityObject,
       previewQuality,
+      decodes,
     }),
     edit: (body) => runTransaction(store, (staging) => body(createEditApi(stagedSession(staging)))),
     undo: (): boolean => {
@@ -134,7 +146,7 @@ export function createAgentApi(dependencies: AgentApiDependencies): SparcoonAgen
       store.redo();
       return available;
     },
-    status: (ownerId) => readStatus(store, ownerId),
+    status: (ownerId) => readStatus(store, decodes, ownerId),
     arrange: (ownerId, graph) => arrangeOwnerGraph(store, showGraph, ownerId, graph),
     comment: (ownerId, graph, text, members) =>
       commentOwnerGraph(store, showGraph, ownerId, graph, text, members),

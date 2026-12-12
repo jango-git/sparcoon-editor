@@ -1,3 +1,5 @@
+import type { AssetDecodes } from "./assetDecodes";
+
 /**
  * One content library's assets as the live objects the preview hands the runtime, by name: made
  * when an asset arrives, remade when it changes, disposed when it goes. The runtime never disposes
@@ -56,7 +58,8 @@ export class LibraryCache<A extends { readonly name: string }, R> {
 /**
  * A {@link LibraryCache} whose resources decode asynchronously. `get` gives `undefined` until an
  * asset's decode lands and when it gave nothing. A decode that lands after its asset changed or went
- * is disposed at once. `onLoaded` fires after each decode that is kept.
+ * is disposed at once. `onLoaded` fires after each decode that is kept. Each decode runs in
+ * `decodes` until it has landed and, when kept, `onLoaded` has fired.
  */
 export class AsyncLibraryCache<A extends { readonly name: string }, R> {
   private readonly cache: LibraryCache<A, { resource: R | undefined; dropped: boolean }>;
@@ -66,6 +69,7 @@ export class AsyncLibraryCache<A extends { readonly name: string }, R> {
     dispose: (resource: R) => void,
     changed: (previous: A, next: A) => boolean,
     onLoaded: () => void,
+    decodes: AssetDecodes,
   ) {
     this.cache = new LibraryCache(
       (asset) => {
@@ -73,17 +77,19 @@ export class AsyncLibraryCache<A extends { readonly name: string }, R> {
           resource: undefined,
           dropped: false,
         };
-        void decode(asset).then((resource) => {
-          if (resource === undefined) {
-            return;
-          }
-          if (slot.dropped) {
-            dispose(resource);
-            return;
-          }
-          slot.resource = resource;
-          onLoaded();
-        });
+        decodes.track(
+          decode(asset).then((resource) => {
+            if (resource === undefined) {
+              return;
+            }
+            if (slot.dropped) {
+              dispose(resource);
+              return;
+            }
+            slot.resource = resource;
+            onLoaded();
+          }),
+        );
         return slot;
       },
       (slot) => {

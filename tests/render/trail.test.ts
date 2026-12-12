@@ -45,6 +45,7 @@ import { compileEmitter } from "../../src/persistence/exportCompile";
 import { emitProjectModule } from "../../src/persistence/exportTypeScript";
 import { normalizeSource, readStoredSource } from "../../src/persistence/loadState";
 import { unwrapProject } from "../../src/persistence/projectEnvelope";
+import { AssetDecodes } from "../../src/render/assetDecodes";
 import { EmitterStrip } from "../../src/render/emitterStrip.Internal";
 import type { SceneEmitters } from "../../src/render/sceneEmitters";
 import { createPreview, destroyPreviews } from "../helpers/previewScene";
@@ -647,9 +648,9 @@ describe("agent API: trail graphs", () => {
       return 0;
     });
     const { store } = setup();
-    expect((await readStatus(store)).trail).toBeUndefined();
+    expect((await readStatus(store, new AssetDecodes())).trail).toBeUndefined();
     store.setDerived({ trailStatus: { status: "invalid", messages: ["broken"] } });
-    expect((await readStatus(store)).trail?.status).toBe("invalid");
+    expect((await readStatus(store, new AssetDecodes())).trail?.status).toBe("invalid");
   });
 });
 

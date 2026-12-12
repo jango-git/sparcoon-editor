@@ -1,12 +1,13 @@
 /**
  * Turns PNG atlas data URLs into R8 `Data3DTexture`s. Until decoding finishes an asset resolves to
- * a one-texel stand-in.
+ * a one-texel stand-in, and the decode runs in the registry's decodes.
  */
 
 import { Data3DTexture, RedFormat, UnsignedByteType } from "three";
 
 import { volumeFromAtlasDataUrl } from "../domain/volumeAtlas";
 import type { VolumeAsset } from "../model/editorState";
+import type { AssetDecodes } from "./assetDecodes";
 import { LibraryCache } from "./libraryCache";
 
 /** An asset's texture: the stand-in, then the decoded one. Disposed once replaced or gone. */
@@ -36,7 +37,10 @@ export class VolumeTextureRegistry {
     },
   );
 
-  constructor(private readonly onLoaded: () => void) {}
+  constructor(
+    private readonly onLoaded: () => void,
+    private readonly decodes: AssetDecodes,
+  ) {}
 
   public sync(assets: readonly VolumeAsset[]): void {
     this.cache.sync(assets);
@@ -63,7 +67,7 @@ export class VolumeTextureRegistry {
       return slot;
     }
     const [width, height, depth] = asset.size;
-    volumeFromAtlasDataUrl(asset.dataUrl, asset.size)
+    const decode = volumeFromAtlasDataUrl(asset.dataUrl, asset.size)
       .then((texels) => {
         if (slot.disposed) {
           return;
@@ -75,6 +79,7 @@ export class VolumeTextureRegistry {
       .catch((error: unknown) => {
         console.warn(`VolumeTextureRegistry: volume "${asset.name}" could not be decoded`, error);
       });
+    this.decodes.track(decode);
     return slot;
   }
 }

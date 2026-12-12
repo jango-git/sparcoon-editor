@@ -16,6 +16,7 @@ import {
 import { RGBELoader } from "three/examples/jsm/loaders/RGBELoader.js";
 
 import type { EnvironmentAsset } from "../model/editorState";
+import type { AssetDecodes } from "./assetDecodes";
 import { AsyncLibraryCache } from "./libraryCache";
 import { type DerivedSun, deriveSunFromEquirect } from "./sunFromEnvironment";
 
@@ -46,12 +47,13 @@ export class EnvironmentTextureRegistry {
   private readonly loader = new RGBELoader().setDataType(FloatType);
   private readonly cache: AsyncLibraryCache<EnvironmentAsset, DecodedEnvironment>;
 
-  constructor(onLoaded: () => void) {
+  constructor(onLoaded: () => void, decodes: AssetDecodes) {
     this.cache = new AsyncLibraryCache(
       (asset) => this.decode(asset),
       disposeDecoded,
       (previous, next) => previous.bytes !== next.bytes,
       onLoaded,
+      decodes,
     );
   }
 

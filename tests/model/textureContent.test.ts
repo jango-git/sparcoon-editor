@@ -5,6 +5,7 @@ import { addTextureAsset, setTextureContent } from "../../src/model/commands";
 import { createInitialState, type TextureAsset } from "../../src/model/editorState";
 import { Store } from "../../src/model/store";
 import { normalizeSource } from "../../src/persistence/loadState";
+import { AssetDecodes } from "../../src/render/assetDecodes";
 import { TextureRegistry } from "../../src/render/textureRegistry";
 
 const NORMAL: TextureAsset = {
@@ -51,7 +52,7 @@ describe("texture content", () => {
 
   it("previews color as sRGB and data as read, remaking the texture when content changes", () => {
     vi.spyOn(TextureLoader.prototype, "load").mockImplementation(() => new Texture());
-    const registry = new TextureRegistry(() => undefined);
+    const registry = new TextureRegistry(() => undefined, new AssetDecodes());
     registry.sync([NORMAL]);
     const color = registry.resolve("normal");
     expect(color.colorSpace).toBe(SRGBColorSpace);
@@ -62,6 +63,37 @@ describe("texture content", () => {
     expect(data).not.toBe(color);
     expect(data.colorSpace).toBe(NoColorSpace);
     expect(dispose).toHaveBeenCalledOnce();
+    registry.destroy();
+  });
+
+  it("keeps a texture's decode running until its image loaded or failed", async () => {
+    const endings: (() => void)[] = [];
+    vi.spyOn(TextureLoader.prototype, "load").mockImplementation(
+      (_url, onLoad, _onProgress, onError) => {
+        const texture = new Texture();
+        endings.push(
+          () => onLoad?.(texture),
+          () => onError?.(new Error("broken image")),
+        );
+        return texture;
+      },
+    );
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const decodes = new AssetDecodes();
+    const loaded: string[] = [];
+    const registry = new TextureRegistry(() => loaded.push("loaded"), decodes);
+    registry.sync([NORMAL, { ...NORMAL, name: "broken" }]);
+    let idle = false;
+    void decodes.idle().then(() => {
+      idle = true;
+    });
+    const [loadNormal, , , failBroken] = endings;
+    loadNormal();
+    await Promise.resolve();
+    expect(idle).toBe(false);
+    failBroken();
+    await decodes.idle();
+    expect(loaded).toEqual(["loaded"]);
     registry.destroy();
   });
 });

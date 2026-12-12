@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { LibraryCache } from "../../src/render/libraryCache";
+import { AssetDecodes } from "../../src/render/assetDecodes";
+import { AsyncLibraryCache, LibraryCache } from "../../src/render/libraryCache";
 
 interface Asset {
   readonly name: string;
@@ -32,5 +33,35 @@ describe("LibraryCache", () => {
     expect(Object.keys(cache.all())).toEqual(["b"]);
     cache.destroy();
     expect(disposed).toEqual(["2", "1", "3"]);
+  });
+});
+
+describe("AsyncLibraryCache", () => {
+  it("runs each decode in its decodes until the result is kept and announced", async () => {
+    const decodes = new AssetDecodes();
+    const finish: ((resource: { of: string }) => void)[] = [];
+    const loaded: string[] = [];
+    const cache = new AsyncLibraryCache<Asset, { of: string }>(
+      () =>
+        new Promise((resolve) => {
+          finish.push(resolve);
+        }),
+      () => undefined,
+      (previous, next) => previous.data !== next.data,
+      () => loaded.push("loaded"),
+      decodes,
+    );
+    cache.sync([{ name: "a", data: "1" }]);
+    let idle = false;
+    void decodes.idle().then(() => {
+      idle = true;
+    });
+    await Promise.resolve();
+    expect(idle).toBe(false);
+    finish[0]?.({ of: "1" });
+    await decodes.idle();
+    expect(loaded).toEqual(["loaded"]);
+    expect(cache.get("a")).toEqual({ of: "1" });
+    cache.destroy();
   });
 });

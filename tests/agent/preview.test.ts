@@ -6,6 +6,7 @@ import { createDefaultEmitter, createInitialState } from "../../src/model/editor
 import { Store } from "../../src/model/store";
 import { TransportStore } from "../../src/model/transport";
 import { DEFAULT_VIEWPORT_VIEW } from "../../src/model/viewportView";
+import { AssetDecodes } from "../../src/render/assetDecodes";
 import type { OverdrawStats } from "../../src/render/overdrawPass";
 import type {
   CaptureShot,
@@ -41,6 +42,7 @@ function previewWithRecorder() {
   const counted: { count: string; shot: CaptureShot; parts: readonly Object3D[] }[] = [];
   const views: Parameters<SceneCoordinator["setView"]>[0][] = [];
   const quality = new PreviewQualityState();
+  const decodes = new AssetDecodes();
   // 10x10 frames: the first part draws 30 fragments, the second 120.
   const stats = (fragments: number, max: number): OverdrawStats => ({
     width: 10,
@@ -68,8 +70,9 @@ function previewWithRecorder() {
     focusEntity: () => {},
     entityObject: (entity) => (entity.kind === "emitter" ? objects.get(entity.id) : undefined),
     previewQuality: quality,
+    decodes,
   });
-  return { preview, transport, requests, steps, bolt, counted, objects, views, quality };
+  return { preview, transport, requests, steps, bolt, counted, objects, views, quality, decodes };
 }
 
 describe("agent preview viewport camera", () => {
@@ -207,9 +210,25 @@ describe("agent preview captures", () => {
       focusEntity: () => {},
       entityObject: () => undefined,
       previewQuality: new PreviewQualityState(),
+      decodes: new AssetDecodes(),
     });
     await expect(failing.capture({ time: 0.2 })).rejects.toThrow(/GPU lost/);
     expect(transport.isPlaying()).toBe(false);
+  });
+
+  it("shoots only once every running asset decode has ended", async () => {
+    const { preview, requests, decodes } = previewWithRecorder();
+    const endTexture = decodes.begin();
+    const shot = preview.capture({ time: 0.1 });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(requests).toHaveLength(0);
+    const endScene = decodes.begin();
+    endTexture();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(requests).toHaveLength(0);
+    endScene();
+    await shot;
+    expect(requests).toHaveLength(1);
   });
 });
 

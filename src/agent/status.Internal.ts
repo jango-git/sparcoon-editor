@@ -6,6 +6,7 @@
 
 import { resolveGraphOwner } from "../model/editorState";
 import type { Store } from "../model/store";
+import type { AssetDecodes } from "../render/assetDecodes";
 import { focusOwner, resolveOwner } from "./address.Internal";
 import { settle } from "./settle.Internal";
 import { runUnrecorded } from "./transaction.Internal";
@@ -20,21 +21,29 @@ const lastRead = new WeakMap<Store, Promise<unknown>>();
  * queued, each one focuses and reads before the next begins. A failed read does not hold up the
  * ones after it.
  */
-export function readStatus(store: Store, ownerId?: string): Promise<StatusView> {
+export function readStatus(
+  store: Store,
+  decodes: Pick<AssetDecodes, "idle">,
+  ownerId?: string,
+): Promise<StatusView> {
   const read = (lastRead.get(store) ?? Promise.resolve())
     .catch(() => undefined)
-    .then(() => readStatusNow(store, ownerId));
+    .then(() => readStatusNow(store, decodes, ownerId));
   lastRead.set(store, read);
   return read;
 }
 
-async function readStatusNow(store: Store, ownerId: string | undefined): Promise<StatusView> {
+async function readStatusNow(
+  store: Store,
+  decodes: Pick<AssetDecodes, "idle">,
+  ownerId: string | undefined,
+): Promise<StatusView> {
   if (ownerId !== undefined) {
     runUnrecorded(store, (staging) =>
       focusOwner(staging, resolveOwner(staging.getSource(), ownerId)),
     );
   }
-  await settle();
+  await settle(decodes);
   const owner = resolveGraphOwner(store.getSource().scene);
   const derived = store.getState().derived;
   return {

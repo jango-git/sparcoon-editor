@@ -1,9 +1,11 @@
 /**
- * Waiting for the editor to catch up with an edit. A commit schedules the recompute on the next
- * animation frame; waiting two covers it and the rebind that follows. A texture still decoding is
- * not awaited (the registry offers nothing to wait on): it rebinds whenever its decode lands, which
- * for an image `assets.add` just decoded once is normally within these frames.
+ * Waiting for the preview to show the document as it stands. A commit schedules the recompute on
+ * the next animation frame, and the libraries start decoding the assets it names. A decode that
+ * lands schedules another recompute, so after the decodes end two more frames cover it and the
+ * rebind that follows.
  */
+
+import type { AssetDecodes } from "../render/assetDecodes";
 
 export function nextFrame(): Promise<void> {
   return new Promise((resolve) => {
@@ -11,7 +13,9 @@ export function nextFrame(): Promise<void> {
   });
 }
 
-export async function settle(): Promise<void> {
+export async function settle(decodes: Pick<AssetDecodes, "idle">): Promise<void> {
+  await nextFrame();
+  await decodes.idle();
   await nextFrame();
   await nextFrame();
 }

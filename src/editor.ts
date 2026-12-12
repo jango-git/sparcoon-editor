@@ -19,6 +19,7 @@ import { createAutosave } from "./persistence/autosave";
 import { loadInitialState } from "./persistence/loadState";
 import { saveSource } from "./persistence/localStore";
 import { DEFAULT_PROJECT_PRESET, loadPresetSource } from "./persistence/presets";
+import { AssetDecodes } from "./render/assetDecodes";
 import { type DecodedEnvironment, EnvironmentTextureRegistry } from "./render/environmentTexture";
 import { MeshAssetScene } from "./render/meshAssetScene";
 import { SceneAssetRegistry } from "./render/sceneAssetRegistry";
@@ -155,9 +156,10 @@ export async function startEditor(root: HTMLElement): Promise<void> {
   applyInputMode();
   coordinator.setOverdrawReadout(shell.reportOverdraw);
   viewMode.onChange((mode) => coordinator.setViewMode(mode));
+  const decodes = new AssetDecodes();
   // The texture registry turns the asset library's data-URL images into live GPU textures
   // the preview binds into its Texture slots. A finished async decode rebinds.
-  const textures = new TextureRegistry(() => pipeline.scheduleRecompute());
+  const textures = new TextureRegistry(() => pipeline.scheduleRecompute(), decodes);
   // HDRI decode drives the viewport background and light probe. `derivedSunFor` re-derives the Sun
   // once per activation, so a manual Sun edit under an HDRI is not overwritten.
   let derivedSunFor: DecodedEnvironment | undefined;
@@ -177,7 +179,7 @@ export async function startEditor(root: HTMLElement): Promise<void> {
     }
     coordinator.setActiveEnvironment(decoded);
   }
-  const environments = new EnvironmentTextureRegistry(applyActiveEnvironment);
+  const environments = new EnvironmentTextureRegistry(applyActiveEnvironment, decodes);
   /** Shows the active scene. An uploaded scene still decoding leaves the one shown before it. */
   function applyActiveScene(): void {
     const name = store.getSource().activeSceneName;
@@ -190,11 +192,11 @@ export async function startEditor(root: HTMLElement): Promise<void> {
       coordinator.setPreviewScene({ kind: "asset", root });
     }
   }
-  const scenes = new SceneAssetRegistry(applyActiveScene);
+  const scenes = new SceneAssetRegistry(applyActiveScene, decodes);
   // Synchronous, unlike TextureRegistry: no load callback.
   const meshAssets = new MeshAssetScene(coordinator.scene);
   coordinator.setBeforeRender(() => meshAssets.pose(poseTime()));
-  const volumes = new VolumeTextureRegistry(() => pipeline.scheduleRecompute());
+  const volumes = new VolumeTextureRegistry(() => pipeline.scheduleRecompute(), decodes);
   const sceneEmitters = new SceneEmitters(
     coordinator.scene,
     (name) => textures.resolve(name),
@@ -382,6 +384,7 @@ export async function startEditor(root: HTMLElement): Promise<void> {
     focusEntity,
     entityObject: (entity) => sceneEmitters.entityObject(entity),
     showGraph: shell.showGraph,
+    decodes,
   });
 
   textures.sync(store.getSource().assets);

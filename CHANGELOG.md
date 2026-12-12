@@ -15,6 +15,14 @@ an exported effect needs from the game are in the
   [Assets and preview](README.md#assets-and-preview).
 - The agent API's `timeline.updateEvent` and `timeline.updateReaction` take a play's `rateCurve`.
 
+### Fixed
+
+- The agent API's preview captures, overdraw counts and `status()` wait until the images, HDRI
+  environments, scenes and volumes of the project have decoded. A capture right after
+  `project.load` could show particles without their texture.
+- In an agent `preview.captureSequence`, an emitter simulated on the GPU no longer stops moving
+  after the first frame.
+
 ## 0.9.0 - 2026-12-07
 
 ### Added

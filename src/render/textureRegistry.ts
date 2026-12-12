@@ -1,12 +1,14 @@
 /**
  * Turns data-URL images into Three textures. Owns their disposal, as the runtime never disposes
- * external textures. `resolve` falls back to a 1x1 transparent texture.
+ * external textures. `resolve` falls back to a 1x1 transparent texture. A texture is resolved at
+ * once and shows its image once it has decoded, which runs in the registry's decodes until then.
  */
 
 import type { ColorSpace, Texture } from "three";
 import { DataTexture, NoColorSpace, SRGBColorSpace, TextureLoader } from "three";
 
 import { type TextureAsset, type TextureContent, textureContentOf } from "../model/editorState";
+import type { AssetDecodes } from "./assetDecodes";
 import { LibraryCache } from "./libraryCache";
 
 export class TextureRegistry {
@@ -19,7 +21,10 @@ export class TextureRegistry {
   );
   private readonly fallback = createTransparentTexture();
 
-  constructor(private readonly onLoaded: () => void) {}
+  constructor(
+    private readonly onLoaded: () => void,
+    private readonly decodes: AssetDecodes,
+  ) {}
 
   public sync(assets: readonly TextureAsset[]): void {
     this.cache.sync(assets);
@@ -35,7 +40,22 @@ export class TextureRegistry {
   }
 
   private load(asset: TextureAsset): Texture {
-    const texture = this.loader.load(asset.dataUrl, () => this.onLoaded());
+    const ended = this.decodes.begin();
+    const texture = this.loader.load(
+      asset.dataUrl,
+      () => {
+        try {
+          this.onLoaded();
+        } finally {
+          ended();
+        }
+      },
+      undefined,
+      () => {
+        console.warn(`TextureRegistry: texture "${asset.name}" could not be decoded`);
+        ended();
+      },
+    );
     texture.colorSpace = colorSpaceOf(textureContentOf(asset));
     return texture;
   }

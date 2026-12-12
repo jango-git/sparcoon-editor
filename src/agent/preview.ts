@@ -16,6 +16,7 @@ import { VFX_ENTITY } from "../model/entity";
 import type { Store } from "../model/store";
 import type { TransportStore } from "../model/transport";
 import { isViewportFov, type ViewportView } from "../model/viewportView";
+import type { AssetDecodes } from "../render/assetDecodes";
 import type { OverdrawStats } from "../render/overdrawPass";
 import type { OverdrawCount } from "../render/overdrawShader";
 import type {
@@ -170,6 +171,8 @@ export interface PreviewDependencies {
   readonly previewQuality: Pick<PreviewQualityState, "level" | "setLevel">;
   /** The live viewport object of an entity, for framing a capture on it and counting it alone. */
   readonly entityObject: (entity: SceneEntity) => Object3D | undefined;
+  /** The asset decodes a capture waits for. */
+  readonly decodes: Pick<AssetDecodes, "idle">;
 }
 
 /** The fixed simulation step a timed capture replays with (the live loop's nominal rate). */
@@ -323,7 +326,8 @@ function composeSheet(
 }
 
 export function createPreviewApi(dependencies: PreviewDependencies): PreviewApi {
-  const { store, transport, coordinator, focusEntity, entityObject, previewQuality } = dependencies;
+  const { store, transport, coordinator, focusEntity, entityObject, previewQuality, decodes } =
+    dependencies;
 
   const requireTime = (name: string, value: unknown): number => {
     const time = requireFiniteNumber(name, value);
@@ -339,8 +343,9 @@ export function createPreviewApi(dependencies: PreviewDependencies): PreviewApi 
     times: readonly number[],
     take: () => T,
   ): Promise<{ readonly time: number; readonly value: T }[]> => {
-    // Let a pending recompute land first, so its restart-on-rebuild can't rewind mid-replay.
-    await settle();
+    // Let a pending recompute and the asset decodes land first, so a rebuild can't rewind
+    // mid-replay and every texture shows.
+    await settle(decodes);
     // Stop rewinds and lets the dispatcher clear live particles; play arms event dispatch.
     transport.stop();
     transport.play();
@@ -363,10 +368,10 @@ export function createPreviewApi(dependencies: PreviewDependencies): PreviewApi 
     return taken;
   };
 
-  /** At `time`, or now when it is omitted, after any pending recompute lands. */
+  /** At `time`, or now when it is omitted, after any pending recompute and asset decode land. */
   const at = async <T>(time: number | undefined, take: () => T): Promise<T> => {
     if (time === undefined) {
-      await settle();
+      await settle(decodes);
       return take();
     }
     const [taken] = await replay([requireTime("time", time)], take);
@@ -466,7 +471,7 @@ export function createPreviewApi(dependencies: PreviewDependencies): PreviewApi 
 
     setQuality: async (level): Promise<void> => {
       previewQuality.setLevel(requireQualityLevel("level", level));
-      await settle();
+      await settle(decodes);
     },
   };
 }

@@ -6,6 +6,7 @@
 import { type Material, Mesh, type Object3D, Texture } from "three";
 
 import type { SceneAsset } from "../model/editorState";
+import type { AssetDecodes } from "./assetDecodes";
 import { createGltfLoader } from "./gltfLoader";
 import { AsyncLibraryCache } from "./libraryCache";
 
@@ -13,12 +14,13 @@ export class SceneAssetRegistry {
   private readonly loader = createGltfLoader();
   private readonly cache: AsyncLibraryCache<SceneAsset, Object3D>;
 
-  constructor(onLoaded: () => void) {
+  constructor(onLoaded: () => void, decodes: AssetDecodes) {
     this.cache = new AsyncLibraryCache(
       (asset) => this.decode(asset),
       disposeTree,
       (previous, next) => previous.bytes !== next.bytes,
       onLoaded,
+      decodes,
     );
   }
 
