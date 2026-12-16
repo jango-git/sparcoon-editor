@@ -58,6 +58,7 @@ export function classifyRates(
       case "bin":
       case "un":
       case "swizzle":
+      case "ramp":
       case "column":
       case "construct":
       case "select":

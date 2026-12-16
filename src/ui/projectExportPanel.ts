@@ -1,7 +1,7 @@
 /**
  * The Import/Export block of the Content sheet: full-height, borderless, grouped top-down - name,
- * JSON import/export, the TypeScript and asset zip exports, the Unity and Cocos Creator import with
- * the effects it found, then the bundled Examples list last.
+ * JSON import/export, the TypeScript and asset zip exports, the shared programs switch, the Unity
+ * and Cocos Creator import with the effects it found, then the bundled Examples list last.
  */
 
 import { t, type TKey } from "../i18n";
@@ -11,8 +11,10 @@ import {
   importParticleFiles,
   isImportFile,
 } from "../import/particleImport";
-import { setProjectName } from "../model/commands";
+import { setProjectName, setSharedPrograms } from "../model/commands";
+import type { SourceState } from "../model/editorState";
 import type { Store } from "../model/store";
+import { compileProject, projectUniformUsage } from "../persistence/exportCompile";
 import { emitProjectModule } from "../persistence/exportTypeScript";
 import {
   EFFECT_PRESETS,
@@ -26,6 +28,7 @@ import { deserializeProject, serializeProject } from "../persistence/projectFile
 import { replaceDocument } from "../persistence/replaceDocument";
 import { libraryZip } from "./assetFiles";
 import { assetRowElement } from "./assetRows";
+import { createSwitchControl } from "./components/switchControl";
 import { createElement } from "./dom";
 import { downloadFile } from "./download";
 import type { EditorContext } from "./editorContext";
@@ -111,11 +114,13 @@ export function exportBlock(context: EditorContext): { element: HTMLElement; syn
   const zipButton = exportButton(assetIcons.upload, "content.exportZip", "content.exportZipTip");
   zipButton.addEventListener("click", () => void exportZip(store));
 
+  const shared = sharedProgramsField(store);
   const imported = importedList(context);
   const form = createElement("div", { className: "content-export__form" }, [
     nameField,
     jsonRow,
     createElement("div", { className: "content-export__row" }, [typeScriptButton, zipButton]),
+    shared.element,
     imported.title,
     imported.row,
     imported.list,
@@ -127,9 +132,60 @@ export function exportBlock(context: EditorContext): { element: HTMLElement; syn
     if (document.activeElement !== nameInput) {
       nameInput.value = store.getSource().name;
     }
+    shared.sync();
   };
 
   return { element: createElement("div", { className: "content-export" }, [title, form]), sync };
+}
+
+/**
+ * The shared programs switch and, while it is on, how much of the GPU's uniform limit the fullest
+ * program of the export takes. The project is compiled for that only when the document changed.
+ */
+function sharedProgramsField(store: Store): { element: HTMLElement; sync: () => void } {
+  const usage = createElement("span", { className: "content-export__label" });
+  const control = createSwitchControl({
+    title: t("content.sharedPrograms"),
+    description: t("content.sharedProgramsTip"),
+    value: store.getSource().sharedPrograms === true,
+    onChange: (on) => {
+      setSharedPrograms(store, on);
+      sync();
+    },
+  });
+  let shown: SourceState | undefined;
+  const sync = (): void => {
+    const source = store.getSource();
+    if (source === shown) {
+      return;
+    }
+    shown = source;
+    control.set(source.sharedPrograms === true);
+    const text = source.sharedPrograms === true ? uniformUsageText(source) : "";
+    usage.textContent = text;
+    usage.hidden = text === "";
+  };
+  const element = createElement("div", { className: "content-export__field" }, [
+    createElement("div", { className: "content-export__switch" }, [
+      createElement("span", {
+        className: "content-export__label",
+        textContent: t("content.sharedPrograms"),
+      }),
+      control.element,
+    ]),
+    usage,
+  ]);
+  return { element, sync };
+}
+
+/** The fullest program's usage, or why the project does not export. */
+function uniformUsageText(source: SourceState): string {
+  try {
+    const usage = projectUniformUsage(compileProject(source));
+    return usage === undefined ? "" : t("content.sharedProgramsUsage", { ...usage });
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
 }
 
 /** A button of the block. */

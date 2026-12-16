@@ -1,3 +1,4 @@
+import type { FXConstantStorage } from "../core/codegen/constantStorage.Internal";
 import type { FXGraph } from "../core/FXGraph";
 import type { FXBehaviorNode } from "./FXBehaviorNode";
 import type { FXCompiledKernel } from "./FXCompiledKernel";
@@ -36,16 +37,18 @@ function tryCompileFamily<TArtifact>(
   }
 }
 
-/** Compiles the JS kernel, then tries each opted-in family independently. */
+/** Compiles the JS kernel, then tries each opted-in family independently. `constants` is where a GPU
+ *  program keeps the numbers the author set. */
 export function compileBehaviorBundle(
   graph: FXGraph<FXBehaviorNode>,
   targets: FXBehaviorTargets,
+  constants: FXConstantStorage = "code",
 ): FXCompiledBehaviorBundle {
   const kernel = compileBehavior(graph, targets);
   const standardProgram =
     targets.tryGpuSimulation === true
       ? tryCompileFamily("standard", () =>
-          assembleTransformFeedbackProgram(compileBehaviorStandard(graph, targets)),
+          assembleTransformFeedbackProgram(compileBehaviorStandard(graph, targets, constants)),
         )
       : undefined;
   return standardProgram === undefined ? { kernel } : { kernel, standardProgram };

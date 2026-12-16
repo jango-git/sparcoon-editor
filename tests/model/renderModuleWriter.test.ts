@@ -14,6 +14,7 @@ function shader(vertex: readonly string[], fragment: readonly string[]): FXCompi
   const stage = (body: readonly string[]) => ({
     uniformDeclarations: [],
     helpers: [HELPER] as const,
+    functions: [],
     body,
     targetReads: [],
   });

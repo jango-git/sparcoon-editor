@@ -1,5 +1,6 @@
 import { fxExternalSampleFunction } from "sparcoon/editor";
 
+import type { FXConstantStorage } from "../../core/codegen/constantStorage.Internal";
 import type { FXTypedLocal } from "../../core/codegen/drawStage.Internal";
 import { localsOperationCount } from "../../core/codegen/operations.Internal";
 import { componentIndices } from "../../core/codegen/projectComponents.Internal";
@@ -20,6 +21,7 @@ import type {
 } from "./FXCompiledShader";
 import { zeroValue } from "./FXCompiledShader";
 import type { FXGLSLRenderTier } from "./FXRenderCompilers";
+import { canonicalProgram, printSharedStage } from "./FXRenderSharedProgram.Internal";
 import type { FXPlacedProgram } from "./FXRenderStagePlacement.Internal";
 import { placeRenderStages } from "./FXRenderStagePlacement.Internal";
 
@@ -91,6 +93,8 @@ export function shadowRoots(
  *  uniforms so far, and how it names, carries and prints. */
 export interface FXRenderTierFinish<L extends FXTypedLocal> {
   readonly tier: FXGLSLRenderTier;
+  /** Where its programs keep the numbers the author set. */
+  readonly constants: FXConstantStorage;
   readonly vertex: readonly L[];
   readonly fragment: readonly L[];
   readonly uniforms: FXRenderUniforms;
@@ -100,7 +104,7 @@ export interface FXRenderTierFinish<L extends FXTypedLocal> {
   /** Whether a value crossing between the stages rides a `flat` varying. */
   isFlat(local: L, perPrimitive: boolean): boolean;
   /** `locals` as a stage's body, reading each local in `carried` through its varying. */
-  printStage(locals: readonly L[], carried: ReadonlyMap<string, string>): FXPrintedStage;
+  printStage(locals: readonly L[], carried: ReadonlyMap<string, string>): FXPrintedLocals;
 }
 
 /**
@@ -140,9 +144,11 @@ export function finalizeRenderPrograms<L extends FXTypedLocal>(
       declareDrawUniform: (type) => tier.uniforms.allocate({ type, value: zeroValue(type) }).name,
     },
   );
+  const sharing = tier.constants === "uniforms";
   const finish = (
     placed: FXPlacedProgram<L>,
     programSlots: ReadonlyMap<string, FXSlotValue>,
+    programName: string,
   ): FXCompiledProgram => {
     const varyings = [...tier.nodeVaryings];
     const carried = new Map<string, string>();
@@ -157,24 +163,44 @@ export function finalizeRenderPrograms<L extends FXTypedLocal>(
       carried.set(local.name, name);
       writes.push(`${name} = ${local.name};`);
     }
-    const { vertex, fragment, outputs } = finishRenderStages(
-      {
-        vertex: tier.printStage(placed.vertex, new Map()),
-        fragment: tier.printStage(placed.fragment, carried),
-        varyingWrites: writes,
-        carried,
-        renamed: placement.renamed,
-      },
-      programSlots,
-      tier.uniforms.handles,
-    );
-    return { varyings, vertex, fragment, outputs };
+    const printStage = (
+      stage: FXShaderStage,
+      reads: ReadonlyMap<string, string>,
+    ): FXPrintedStage => {
+      const vertex = stage === FXShaderStage.VERTEX;
+      const locals = vertex ? placed.vertex : placed.fragment;
+      if (!sharing) {
+        return { ...tier.printStage(locals, reads), functions: [] };
+      }
+      const slotReads = [...programSlots.values()]
+        .filter((slot) => slot.stage === stage)
+        .map((slot) => placement.renamed.get(slot.value) ?? slot.value);
+      const roots = vertex
+        ? [...slotReads, ...placed.crossing.map(({ local }) => local.name)]
+        : slotReads;
+      return printSharedStage(tier, `${programName}${vertex ? "V" : "F"}`, locals, roots, reads);
+    };
+    const program = {
+      varyings,
+      ...finishRenderStages(
+        {
+          vertex: printStage(FXShaderStage.VERTEX, new Map()),
+          fragment: printStage(FXShaderStage.FRAGMENT, carried),
+          varyingWrites: writes,
+          carried,
+          renamed: placement.renamed,
+        },
+        programSlots,
+        tier.uniforms.handles,
+      ),
+    };
+    return sharing ? canonicalProgram(program) : program;
   };
-  const colorProgram = finish(placement.color, color);
+  const colorProgram = finish(placement.color, color, "C");
   const shadow =
     placement.shadow === undefined
       ? undefined
-      : finish(placement.shadow.program, placement.shadow.slots);
+      : finish(placement.shadow.program, placement.shadow.slots, "S");
   return {
     uniforms: tier.uniforms.record(),
     color: colorProgram,
@@ -193,6 +219,9 @@ export function finalizeRenderPrograms<L extends FXTypedLocal>(
 
 /** A stage as a tier printed it, before its uniform declarations are known. */
 export type FXPrintedStage = Omit<FXCompiledStage, "uniformDeclarations">;
+
+/** A stage's locals as a tier printed them. */
+export type FXPrintedLocals = Omit<FXPrintedStage, "functions">;
 
 /** One render compile's uniforms, by name, in declaration order. */
 export class FXRenderUniforms {
@@ -233,7 +262,12 @@ export class FXRenderUniforms {
               value: descriptor.value,
               external: descriptor.name,
             }
-          : { name: descriptor.name, type: descriptor.type, value: descriptor.value };
+          : {
+              name: descriptor.name,
+              type: descriptor.type,
+              value: descriptor.value,
+              ...(descriptor.length === undefined ? {} : { length: descriptor.length }),
+            };
       this.byName.set(descriptor.name, handle);
       return handle;
     }
@@ -285,6 +319,7 @@ export function finishRenderStages(
     ...printed,
     uniformDeclarations: stageUniformDeclarations(uniforms, [
       ...printed.helpers.map(glslHelperSource),
+      ...printed.functions,
       ...printed.body,
       ...outputsOf(stage),
     ]),
@@ -300,11 +335,12 @@ export function finishRenderStages(
 }
 
 /**
- * The `uniform <type> <name>;` declarations of each of `uniforms` that one stage's printed
- * `code` - its helpers, body and outputs - reads, in declaration order: the runtime declares in a
- * stage only what it reads there, so it charges a stage nothing for what only the other one uses
- * (a sampler the vertex stage never reads costs it no texture unit). An external sampler is read
- * through its runtime-defined sampling function. Both GLSL tiers declare a uniform alike.
+ * The `uniform <type> <name>;` declarations (an array's with its length) of each of `uniforms`
+ * that one stage's printed `code` - its helpers, body and outputs - reads, in declaration order: the
+ * runtime declares in a stage only what it reads there, so it charges a stage nothing for what only
+ * the other one uses (a sampler the vertex stage never reads costs it no texture unit). An external
+ * sampler is read through its runtime-defined sampling function. Both GLSL tiers declare a uniform
+ * alike.
  */
 export function stageUniformDeclarations(
   uniforms: Iterable<FXUniformHandle>,
@@ -317,7 +353,8 @@ export function stageUniformDeclarations(
       identifiers.has(handle.name) ||
       (handle.external !== undefined && identifiers.has(fxExternalSampleFunction(handle.name)));
     if (read) {
-      declarations.push(`uniform ${handle.type.glslTypeName} ${handle.name};`);
+      const length = handle.length === undefined ? "" : `[${String(handle.length)}]`;
+      declarations.push(`uniform ${handle.type.glslTypeName} ${handle.name}${length};`);
     }
   }
   return declarations;

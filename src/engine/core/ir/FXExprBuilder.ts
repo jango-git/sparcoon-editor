@@ -8,7 +8,7 @@ import {
   matrixDimension,
   resolveValueType,
 } from "../socket/FXValueType";
-import type { FXBinOp, FXExpr, FXRefKind, FXUnOp } from "./FXExpr";
+import type { FXBinOp, FXExpr, FXRampSegment, FXRefKind, FXUnOp } from "./FXExpr";
 
 /**
  * Typed constructors for {@link FXExpr} - the only sanctioned way to build the IR. Each
@@ -207,6 +207,38 @@ export function litVec(...values: number[]): FXExpr {
     type: vectorTypeForComponents(values.length, "litVec"),
     values: values.slice(),
   };
+}
+
+/** A float or vector literal, by the number of components, of numbers the effect's author set (see
+ *  the IR's `lit.authored`). */
+export function authoredLit(...values: number[]): FXExpr {
+  return {
+    kind: "lit",
+    type: vectorTypeForComponents(values.length, "authoredLit"),
+    values: values.slice(),
+    authored: true,
+  };
+}
+
+/**
+ * A piecewise-linear ramp of the scalar `t` through the author's numbers (see the IR's `ramp`):
+ * `start` is as wide as each segment's value. One with no segment is `start` itself.
+ */
+export function ramp(
+  t: FXExpr,
+  start: readonly number[],
+  segments: readonly FXRampSegment[],
+): FXExpr {
+  if (!isFloat(t.type)) {
+    fail("ir-arithmetic-bad-operand-type", `ramp expects a float operand, got ${t.type.id}`, {
+      op: "ramp",
+      aType: t.type.id,
+      bType: "float",
+    });
+  }
+  return segments.length === 0
+    ? authoredLit(...start)
+    : { kind: "ramp", type: vectorTypeForComponents(start.length, "ramp"), t, start, segments };
 }
 
 /** A named reference; how it prints is decided by {@link FXRefKind}. */
@@ -558,6 +590,8 @@ const pureExprBuilders = {
   lit,
   litInt,
   litVec,
+  authoredLit,
+  ramp,
   ref,
   add,
   sub,

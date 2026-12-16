@@ -23,6 +23,7 @@ import {
 import { assembleKernelBody } from "../behavior/FXParticleBehaviorKernel.Internal";
 import type { FXCompiledDrawStage } from "../core/codegen/drawStage.Internal";
 import { DRAW_COMPUTE_PARAMETERS } from "../core/codegen/drawStageBuild.Internal";
+import { shortestFloat32 } from "../core/codegen/float32.Internal";
 import {
   FX_VARIANT_GEOMETRY_HELPER,
   type FXGLSLHelperName,
@@ -59,7 +60,7 @@ function attributeDecls(attributes: readonly FXAttributeRequest[]): string {
 export function stageSource(stage: FXCompiledStage): FXShaderStageSource {
   return {
     uniformDeclarations: [...stage.uniformDeclarations],
-    helperFunctions: stage.helpers.map(glslHelperSource),
+    helperFunctions: [...stage.helpers.map(glslHelperSource), ...stage.functions],
     body: [...stage.body],
     particleReads: particleReadsOf(stage.targetReads),
   };
@@ -103,7 +104,7 @@ function stageLiteral(
       : "";
   return (
     `{ uniformDeclarations: ${JSON.stringify(stage.uniformDeclarations)}, ` +
-    `helperFunctions: [${stage.helpers.join(", ")}], ` +
+    `helperFunctions: [${[...stage.helpers, ...stage.functions.map((code) => JSON.stringify(code))].join(", ")}], ` +
     `body: ${printer.body(path, stage.body)}, ` +
     `particleReads: ${JSON.stringify(particleReadsOf(stage.targetReads))}${surface} }`
   );
@@ -230,7 +231,7 @@ function serializeBindingValue(value: number | Float32Array): string {
   if (typeof value === "number") {
     return String(value);
   }
-  return `new Float32Array([${[...value].join(", ")}])`;
+  return `new Float32Array([${[...value].map(shortestFloat32).join(", ")}])`;
 }
 
 /** The `bindings` record both phases share. A same-named binding carrying a different value

@@ -110,6 +110,16 @@ describe("agent project", () => {
     expect(() => project.setName(3 as never)).toThrow(/invalid_argument/);
   });
 
+  it("switches the shared programs of the TypeScript export", () => {
+    const store = new Store(createInitialState());
+    const project = createProjectApi(replaceTarget(store));
+    project.setSharedPrograms(true);
+    expect(store.getSource().sharedPrograms).toBe(true);
+    project.setSharedPrograms(false);
+    expect(store.getSource()).not.toHaveProperty("sharedPrograms");
+    expect(() => project.setSharedPrograms("yes" as never)).toThrow(/invalid_argument/);
+  });
+
   it("exports the library zip as base64", async () => {
     const state = createInitialState();
     state.source = {

@@ -9,7 +9,7 @@ import {
   importedSource,
   importParticleFiles,
 } from "../import/particleImport";
-import { setProjectName } from "../model/commands";
+import { setProjectName, setSharedPrograms } from "../model/commands";
 import { emitProjectModule } from "../persistence/exportTypeScript";
 import { loadPresetSource, PROJECT_PRESETS } from "../persistence/presets";
 import { deserializeProject, serializeProject } from "../persistence/projectFile";
@@ -67,6 +67,12 @@ export interface ProjectApi {
    * the file stem; blank falls back to "Effect".
    */
   setName(name: string): void;
+  /**
+   * Whether the TypeScript export shares GPU programs (one undo step): numbers and curves set in
+   * the graphs then ship as data, and emitters of the same structure, of this effect or another
+   * exported the same way, run one program on WebGL2. Off in a new project.
+   */
+  setSharedPrograms(shared: boolean): void;
   /** The self-contained TypeScript effect module the editor exports. */
   exportTypeScript(): string;
   /** The zip of the library's images, meshes and volumes the editor exports, as base64. */
@@ -142,6 +148,13 @@ export function createProjectApi(target: DocumentReplaceTarget): ProjectApi {
         throw new AgentError("invalid_argument", "name must be a string.");
       }
       setProjectName(target.store, name);
+    },
+
+    setSharedPrograms: (shared): void => {
+      if (typeof shared !== "boolean") {
+        throw new AgentError("invalid_argument", "shared must be a boolean.");
+      }
+      setSharedPrograms(target.store, shared);
     },
 
     exportTypeScript: (): string => {

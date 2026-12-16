@@ -51,6 +51,7 @@ function fold(expr: FXExpr): FXExpr {
     case "ref":
     case "call":
     case "swizzle":
+    case "ramp":
     case "column":
     case "construct":
     case "raw":

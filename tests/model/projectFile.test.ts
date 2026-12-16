@@ -113,6 +113,13 @@ describe("projectFile: serialize/deserialize round-trip", () => {
     expect(restored?.palette).toEqual(source.palette);
   });
 
+  it("preserves shared programs, and leaves the setting out of a project without it", async () => {
+    const base = createInitialState().source;
+    const saved = await serializeProject({ ...base, sharedPrograms: true }, DEFAULT_VIEWPORT_VIEW);
+    expect((await loadedProject(saved))?.sharedPrograms).toBe(true);
+    expect(await serializeProject(base, DEFAULT_VIEWPORT_VIEW)).not.toContain("sharedPrograms");
+  });
+
   it("tolerates a bare source with no envelope", async () => {
     const source = sourceWithAsset();
     expect((await loadedProject(JSON.stringify(source)))?.name).toBe("my-effect");

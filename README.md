@@ -248,6 +248,25 @@ it at High again.
 - **Zip** - the library's images, meshes as `.glb` and volumes as PNGs of their slices, in one
   archive. Files are named as in the library. HDRIs and scenes are not included.
 
+### Shared programs
+
+A GPU builds a separate program for every emitter whose shader code differs, which takes time when
+the game loads. Normally the numbers and curves of a graph are part of that code. With **Shared
+programs** on, the TypeScript export ships them as data, and emitters that differ only in them run
+one program. Emitters of different effects share programs too, if each effect was exported this way.
+
+- It works on WebGL2. WebGL1 shaders and CPU simulation are exported as without it.
+- Emitters share a program when their graphs hold the same nodes, connections and node settings.
+  Textures must also have the same names.
+- Curves share a program while their total length stays in the same range, so a much more complex
+  curve can still need a program of its own.
+- The GPU limits how much data a program takes. The panel shows how much the fullest one uses, and an
+  effect over the limit does not export.
+- The exported module is larger, and each drawn emitter takes slightly more CPU time every frame.
+- The setting is saved in the project.
+
+### In a game
+
 Using the effect in a game is described in the
 [runtime's README](https://github.com/jango-git/sparcoon#readme).
 

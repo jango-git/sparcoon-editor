@@ -4,39 +4,22 @@ import { defineNode } from "../../core/nodes/defineNode";
 import type { FXGradientData } from "../../core/nodes/FXParamSpec";
 import { DEFAULT_GRADIENT } from "../../core/nodes/FXParamSpec";
 import { FX_VALUE_TYPES } from "../../core/socket/FXValueType";
+import { knotRamp } from "./knotRamp";
 
 /**
  * Color / gradient nodes (color-ramp, combine/split-color, hsl-adjust), shared by both backends.
- * A `gradient` param bakes inline into a piecewise `mix` chain (structural).
+ * A `gradient` param bakes inline into a piecewise-linear ramp (structural).
  */
 
-/**
- * Evaluates a color gradient at scalar `t` as a piecewise-linear `mix` chain (positions are
- * compile-time constants, only `t` is runtime); a zero-width segment collapses to a hard edge.
- */
+/** `gradient` at `t`, through its stops; a zero-width segment collapses to a hard edge. */
 function evalGradient(gradient: FXGradientData, t: FXExpr, fn: FXExprBuilderApi): FXExpr {
-  const stops = [...gradient.stops].sort((a, b) => a.position - b.position);
-  const colorLit = (components: readonly number[]): FXExpr =>
-    fn.litVec(components[0] ?? 0, components[1] ?? 0, components[2] ?? 0, components[3] ?? 1);
-  const firstStop = stops[0];
-  let rgba: FXExpr = firstStop !== undefined ? colorLit(firstStop.color) : fn.litVec(1, 1, 1, 1);
-  for (let i = 0; i < stops.length - 1; i++) {
-    const currentStop = stops[i];
-    const nextStop = stops[i + 1];
-    if (currentStop === undefined || nextStop === undefined) {
-      throw new Error("gradient stop index out of bounds");
-    }
-    const span = nextStop.position - currentStop.position;
-    const inverseSpan = span > 1e-6 ? 1 / span : 1e6;
-    const localT = fn.call(
-      "clamp",
-      fn.mul(fn.sub(t, fn.lit(currentStop.position)), fn.lit(inverseSpan)),
-      fn.lit(0),
-      fn.lit(1),
-    );
-    rgba = fn.call("mix", rgba, colorLit(nextStop.color), localT);
-  }
-  return rgba;
+  const knots = [...gradient.stops]
+    .sort((a, b) => a.position - b.position)
+    .map(({ position, color }: { position: number; color: readonly number[] }) => ({
+      position,
+      value: [color[0] ?? 0, color[1] ?? 0, color[2] ?? 0, color[3] ?? 1],
+    }));
+  return knotRamp(t, knots, [1, 1, 1, 1], { minimumSpan: 1e-6, inverseSpan: 1e6 }, fn);
 }
 
 /**

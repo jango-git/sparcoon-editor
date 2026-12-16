@@ -1,5 +1,6 @@
 import type { FXExpr } from "../ir/FXExpr";
 import { FX_FUNCTIONS } from "../ir/FXFunctions.Internal";
+import { rampArithmetic } from "../ir/rampArithmetic.Internal";
 import type { FXValueType } from "../socket/FXValueType";
 import { FX_VALUE_TYPES, isMatrixType, matrixDimension } from "../socket/FXValueType";
 
@@ -53,6 +54,8 @@ export function scalarize(expression: FXExpr): readonly FXExpr[] {
         at(source, SWIZZLE_CHANNELS.indexOf(channel)),
       );
     }
+    case "ramp":
+      return scalarize(rampArithmetic(expression));
     case "column": {
       // Column `index` of a matrix is its contiguous column-major slice (`col*n .. col*n + n`).
       const source = scalarize(expression.a);

@@ -4,6 +4,7 @@ import { FXCompilerErrorException } from "../compiler/FXCompilerError";
 import type { FXBinOp, FXExpr } from "../ir/FXExpr";
 import type { FXFunctionDef } from "../ir/FXFunctions.Internal";
 import { collectGLSLHelper, type FXGLSLHelperName } from "../ir/FXHelpers.Internal";
+import { rampArithmetic } from "../ir/rampArithmetic.Internal";
 import { isIntType } from "../socket/FXValueType";
 import { shortestFloat32 } from "./float32.Internal";
 
@@ -90,6 +91,8 @@ export function printGLSL(
       }
       case "swizzle":
         return `(${print(node.a)}).${node.channels}`;
+      case "ramp":
+        return print(rampArithmetic(node));
       case "column":
         // GLSL indexes a matrix natively; column `i` is a vecN.
         return `(${print(node.a)})[${node.index.toString()}]`;

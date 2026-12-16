@@ -261,10 +261,10 @@ export function liftDrawStage<L extends FXTypedLocal>(
 
 /** Whether the CPU can compute `expr`: every call has a JS form, every read is a local already
  *  lifted or one `policy` gives the CPU - no GLSL `raw`, no impure call, no integer value. */
-function computesOnCPU(
+export function computesOnCPU(
   expr: FXExpr,
   lifted: ReadonlySet<string>,
-  policy: FXDrawStagePolicy,
+  policy: Pick<FXDrawStagePolicy, "readsOnCPU">,
 ): boolean {
   // JS numbers divide and wrap as floats: an integer value anywhere inside stays on the GPU.
   if (isIntType(expr.type)) {
@@ -291,6 +291,7 @@ function computesOnCPU(
     case "bin":
     case "un":
     case "swizzle":
+    case "ramp":
     case "column":
     case "construct":
     case "select":

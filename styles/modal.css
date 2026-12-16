@@ -221,6 +221,14 @@ input.content-export__input {
   gap: 8px;
 }
 
+/* A caption and its switch on one line. */
+.content-export__switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 /* Both buttons share the row width. */
 .content-export__row .content-export__button {
   flex: 1;

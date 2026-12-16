@@ -40,6 +40,10 @@ describe("renderBudgetFindings", () => {
     expect(renderBudgetFindings(budget(), budget())).toEqual({
       errors: [],
       warnings: [],
+      uniforms: [
+        { used: 64, limit: 256 },
+        { used: 32, limit: 224 },
+      ],
     });
   });
 
@@ -118,7 +122,7 @@ describe("emitterRenderBudgetFindings", () => {
       emitterRenderBudgetFindings(bothTiers(reading(decls)), kernelSlot(decls), {
         castShadow: false,
       }),
-    ).toEqual({ errors: [], warnings: [] });
+    ).toMatchObject({ errors: [], warnings: [] });
   });
 
   it("errs on the JS mesh when the emitter has no GPU kernel", () => {
@@ -209,7 +213,7 @@ describe("each tier's artifact, counted on its own", () => {
       kernelSlot([]),
       { castShadow: false },
     );
-    expect(findings).toEqual({ errors: [], warnings: [] });
+    expect(findings).toMatchObject({ errors: [], warnings: [] });
   });
 
   it("errs on what Standard runs and warns on what Baseline does", () => {
@@ -282,11 +286,13 @@ describe("stripRenderBudgetFindings", () => {
 
   it("finds nothing for a light trail on either backend", () => {
     const light = bothTiers(unlitArtifact());
-    expect(stripRenderBudgetFindings("trail", light, kernelSlot([]), kernelSlot([]))).toEqual({
-      errors: [],
-      warnings: [],
-    });
-    expect(stripRenderBudgetFindings("trail", light, kernelSlot([]), undefined)).toEqual({
+    expect(stripRenderBudgetFindings("trail", light, kernelSlot([]), kernelSlot([]))).toMatchObject(
+      {
+        errors: [],
+        warnings: [],
+      },
+    );
+    expect(stripRenderBudgetFindings("trail", light, kernelSlot([]), undefined)).toMatchObject({
       errors: [],
       warnings: [],
     });

@@ -4,41 +4,17 @@ import { defineNode } from "../../core/nodes/defineNode";
 import { bakedCurveKnots } from "../../core/nodes/FXCurveSampling";
 import type { FXCurveData } from "../../core/nodes/FXParamSpec";
 import { DEFAULT_CURVE } from "../../core/nodes/FXParamSpec";
+import { knotRamp } from "./knotRamp";
 
 /**
- * Bakes a `curve` param into a piecewise-linear `mix` chain at compile time, so it runs in GLSL and
- * JS alike. Also holds the `ramp` node.
+ * The `ramp` node: an editable scalar curve, pre-sampled at adaptively placed knots and evaluated as
+ * a piecewise-linear ramp in GLSL and JS alike - no LUT, no texture.
  */
 
-/**
- * Bakes an editable scalar curve into an IR expression: pre-sampled in JS at adaptively placed
- * knots, then emitted as a piecewise-linear `mix` chain over those literals (the float twin of
- * the gradient evaluator in `shared/color.ts`) - no LUT, no texture.
- */
+/** `curve` at `t`, through its baked knots. A zero-width segment is skipped. */
 function evalCurve(curve: FXCurveData, t: FXExpr, fn: FXExprBuilderApi): FXExpr {
-  const knots = bakedCurveKnots(curve);
-  const firstKnot = knots[0];
-  if (firstKnot === undefined) {
-    return fn.lit(0);
-  }
-  let value: FXExpr = fn.lit(firstKnot.value);
-  for (let i = 0; i < knots.length - 1; i++) {
-    const segmentStart = knots[i];
-    const segmentEnd = knots[i + 1];
-    if (segmentStart === undefined || segmentEnd === undefined) {
-      continue;
-    }
-    const span = segmentEnd.position - segmentStart.position;
-    const inverseSpan = span > 1e-9 ? 1 / span : 0;
-    const localT = fn.call(
-      "clamp",
-      fn.mul(fn.sub(t, fn.lit(segmentStart.position)), fn.lit(inverseSpan)),
-      fn.lit(0),
-      fn.lit(1),
-    );
-    value = fn.call("mix", value, fn.lit(segmentEnd.value), localT);
-  }
-  return value;
+  const knots = bakedCurveKnots(curve).map(({ position, value }) => ({ position, value: [value] }));
+  return knotRamp(t, knots, [0], { minimumSpan: 1e-9, inverseSpan: 0 }, fn);
 }
 
 /**

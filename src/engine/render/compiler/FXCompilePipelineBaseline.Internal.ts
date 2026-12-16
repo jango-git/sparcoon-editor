@@ -37,7 +37,7 @@ import type {
 } from "./FXCompiledShader";
 import {
   finalizeRenderPrograms,
-  type FXPrintedStage,
+  type FXPrintedLocals,
   FXRenderUniforms,
   type FXSlotValue,
 } from "./FXRenderCompileShared.Internal";
@@ -238,6 +238,7 @@ class FXCompileState {
   ): FXCompiledShader {
     return finalizeRenderPrograms(target, slots, capabilities, hash, {
       tier: "baseline",
+      constants: "code",
       vertex: this.locals[FXShaderStage.VERTEX],
       fragment: this.locals[FXShaderStage.FRAGMENT],
       uniforms: this.uniforms,
@@ -253,7 +254,7 @@ class FXCompileState {
   private printStage(
     locals: readonly FXStageLocal[],
     carried: ReadonlyMap<string, string>,
-  ): FXPrintedStage {
+  ): FXPrintedLocals {
     const helpers = new Set<FXGLSLHelperName>();
     const targetReads = new Set<string>();
     const body: string[] = [];

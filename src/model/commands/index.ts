@@ -67,7 +67,7 @@ export {
   setVfxMeshMinQuality,
   toggleVfxMeshHidden,
 } from "./meshCommands";
-export { importProject, setProjectName } from "./projectCommands";
+export { importProject, setProjectName, setSharedPrograms } from "./projectCommands";
 export {
   addOutputBinding,
   dissolveRoute,

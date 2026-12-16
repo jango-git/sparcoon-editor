@@ -10,7 +10,6 @@ import type { FXGeometrySource, FXRenderMode } from "sparcoon";
 import { FX_RUNTIME_VERSION } from "sparcoon/editor";
 
 import { linkReaction, reactionSourceOf, reportsEvent } from "../domain/reactionLinking";
-import { effectiveSpawnConfig } from "../domain/reactions";
 import { STRIP_GEOMETRY } from "../domain/stripChecks";
 import type { FXJSHelperName } from "../engine/core/ir/FXHelpers.Internal";
 import { FX_ASSET_KIND_LIST, mapAssetKinds } from "../engine/core/nodes/FXAssetKind";
@@ -26,9 +25,8 @@ import { FXKernelModuleWriter } from "../engine/emit/FXKernelModuleWriter";
 import { FXRenderModuleWriter } from "../engine/emit/FXRenderModuleWriter";
 import { type Reaction, type SourceState, textureContentOf } from "../model/editorState";
 import { STRIP_NAMES, type StripName } from "../model/graphSlots";
-import { libraryAssetNames } from "../model/selectors";
 import type { CompiledShadersByGLSLTier } from "./exportCompile";
-import { compileEmitter, compileMesh, externalParamNames } from "./exportCompile";
+import { compileProject, externalParamNames } from "./exportCompile";
 import {
   assertUniqueLiveNames,
   assetsInterface,
@@ -114,14 +112,7 @@ export function emitProjectModule(source: SourceState, options: EmitProjectOptio
 
   const emitterIndex = new Map(source.scene.emitters.map((emitter, index) => [emitter.id, index]));
   // Compiled first, then linked: a reaction copies what its source's compiled slot holds.
-  const compiled = source.scene.emitters.map((emitter) => ({
-    emitter,
-    ir: compileEmitter(
-      emitter,
-      effectiveSpawnConfig(emitter, source.scene),
-      libraryAssetNames(source),
-    ),
-  }));
+  const { emitters: compiled, meshes: compiledMeshes } = compileProject(source);
   const reactionSources = new Map(
     compiled.map(({ emitter, ir }) => [emitter.id, reactionSourceOf(ir.kernel)]),
   );
@@ -205,8 +196,7 @@ export function emitProjectModule(source: SourceState, options: EmitProjectOptio
     );
   });
 
-  source.scene.meshes.forEach((mesh, index) => {
-    const ir = compileMesh(mesh);
+  compiledMeshes.forEach(({ mesh, ir }, index) => {
     const renderNames = tierNames(`meshRender${String(index)}`);
     pushRenderArtifacts(renderNames, ir.shaders, ir.geometry, [], ir.renderMode);
     const slots = externalParamNames(ir.shaders.baseline);

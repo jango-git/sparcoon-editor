@@ -20,6 +20,8 @@ export interface FXUniformDescriptor {
   /** Marks an **external** sampler (a Texture): declared but carrying no baked value - the host
    *  supplies the texture by slot name at load / via `applyValues`. */
   readonly external?: boolean;
+  /** Makes it an array of this many `type`s, its value their numbers one after another. */
+  readonly length?: number;
 }
 
 export interface FXUniformHandle {
@@ -31,6 +33,8 @@ export interface FXUniformHandle {
   value: unknown;
   /** Present iff this is an external sampler (a Texture): the app-supplied slot name. */
   readonly external?: string;
+  /** Present iff this is an array: how many `type`s it holds. */
+  readonly length?: number;
 }
 
 export interface FXVarying {
@@ -47,6 +51,8 @@ export interface FXCompiledStage {
   readonly uniformDeclarations: readonly string[];
   /** The helpers this stage's code calls, each behind the ones it calls. */
   readonly helpers: readonly FXGLSLHelperName[];
+  /** The GLSL functions written for this stage alone, which its code calls. */
+  readonly functions: readonly string[];
   /** Ordered statements to splice into this stage's main body. */
   readonly body: readonly string[];
   /** The target inputs this stage's code reads (sorted, each once), recorded as it is printed. */

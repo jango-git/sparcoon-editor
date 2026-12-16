@@ -5,6 +5,16 @@ Every notable change to the Sparcoon Editor, as it affects someone making effect
 an exported effect needs from the game are in the
 [runtime's changelog](https://github.com/jango-git/sparcoon/blob/main/CHANGELOG.md).
 
+## 0.10.1 - 2026-12-16
+
+### Added
+
+- **Shared programs** on the **Content** screen: the TypeScript export ships the graphs' numbers and
+  curves as data, and on WebGL2 emitters of the same structure share one GPU program, across effects
+  too. It is off by default, and effects exported without it stay as they were. See
+  [Shared programs](README.md#shared-programs).
+- The agent API's `project.setSharedPrograms` switches it.
+
 ## 0.10.0 - 2026-12-12
 
 ### Added

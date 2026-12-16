@@ -1,7 +1,7 @@
 /**
  * Headless graph compilation for the TypeScript export: reconciles an editor graph into a real
  * engine `FXGraph`, then compiles its render graph through every registered GLSL-family render
- * compiler (`FX_GLSL_RENDER_COMPILERS` - today `baseline`/`standard`) and its behavior graph
+ * compiler (`glslRenderCompilers` - today `baseline`/`standard`) and its behavior graph
  * through the same `compileBehaviorBundle` the live preview uses. Kernel output matches what the
  * editor showed; the render side ships both tiers (the live preview only ever compiles the
  * baseline one).
@@ -28,11 +28,15 @@ import {
   timelineValueConflicts,
   toArtifactGeometrySource,
 } from "../domain/nodePalette";
+import { effectiveSpawnConfig } from "../domain/reactions";
 import {
+  type BudgetUsage,
   emitterRenderBudgetFindings,
+  fullestUsage,
   type FXRenderArtifactsByTier,
   meshRenderBudgetFindings,
   type RenderBudgetFindings,
+  simulationUniformUsage,
   stripRenderBudgetFindings,
 } from "../domain/renderBudget";
 import { cpuSceneDepthWarnings, depthFadeModeErrors } from "../domain/sceneDepthChecks";
@@ -52,6 +56,7 @@ import type { FXFusedProgramStandard } from "../engine/behavior/FXKernelBuildSta
 import { assetNamesOf, kernelResourceFields } from "../engine/behavior/FXKernelShared.Internal";
 import { particleBehaviorTargetsFor } from "../engine/behavior/FXParticleBehaviorTarget";
 import { registerManualBehaviorNodes } from "../engine/behavior/nodes/FXManualBehaviorNodes";
+import type { FXConstantStorage } from "../engine/core/codegen/constantStorage.Internal";
 import { collectAttributeRequests } from "../engine/core/compiler/collectAttributeRequests";
 import { collectRenderCapabilities } from "../engine/core/compiler/collectRenderCapabilities";
 import type { FXCompilerError } from "../engine/core/compiler/FXCompilerError";
@@ -68,7 +73,10 @@ import {
 } from "../engine/nodes-std/index";
 import { paramUniformName } from "../engine/nodes-std/paramSupport.Internal";
 import type { FXCompiledShader } from "../engine/render/compiler/FXCompiledShader";
-import { FX_GLSL_RENDER_COMPILERS } from "../engine/render/compiler/FXRenderCompilers";
+import {
+  type FXGLSLRenderTier,
+  glslRenderCompilers,
+} from "../engine/render/compiler/FXRenderCompilers";
 import type { FXRenderNode } from "../engine/render/FXRenderNode";
 import { registerManualRenderNodes } from "../engine/render/nodes/FXManualRenderNodes";
 import {
@@ -77,8 +85,14 @@ import {
   buildStripTarget,
 } from "../engine/render/target/FXParticleRenderTarget";
 import type { FXTarget } from "../engine/render/target/FXTarget";
-import { type EmitterDoc, emitterGraphs, type VfxMeshDoc } from "../model/editorState";
+import {
+  type EmitterDoc,
+  emitterGraphs,
+  type SourceState,
+  type VfxMeshDoc,
+} from "../model/editorState";
 import { stripGraphs, type StripName } from "../model/graphSlots";
+import { libraryAssetNames } from "../model/selectors";
 
 const PARAM_SLOT_PREFIX = paramUniformName("");
 
@@ -89,15 +103,16 @@ const behaviorRegistry = createBehaviorRegistry();
 
 /** A render graph compiled through every registered GLSL render compiler, by tier. The export's
  *  `render: { baseline, standard }` map mirrors it. */
-export type CompiledShadersByGLSLTier = Readonly<
-  Record<keyof typeof FX_GLSL_RENDER_COMPILERS, FXCompiledShader>
->;
+export type CompiledShadersByGLSLTier = Readonly<Record<FXGLSLRenderTier, FXCompiledShader>>;
 
+/** Every GLSL tier's shader of `renderGraph`, Standard's keeping the numbers the author set as
+ *  `constants` says. */
 function compileForEveryGLSLTier(
   renderGraph: FXGraph<FXRenderNode>,
   target: FXTarget,
+  constants: FXConstantStorage,
 ): CompiledShadersByGLSLTier {
-  const entries = Object.entries(FX_GLSL_RENDER_COMPILERS).map(
+  const entries = Object.entries(glslRenderCompilers(constants)).map(
     ([id, compiler]) => [id, compiler.compile(renderGraph, target)] as const,
   );
   return Object.fromEntries(entries) as CompiledShadersByGLSLTier;
@@ -152,6 +167,8 @@ export interface EmitterIR {
    * the render graph (domain/attributeChecks.ts). Never stops an export.
    */
   readonly warnings: readonly FXCompilerError[];
+  /** The uniform vectors each of the emitter's Standard-tier programs takes, strips' included. */
+  readonly uniforms: readonly BudgetUsage[];
 }
 
 /** An emitter's strip graph, compiled through every GLSL tier like its render graph. */
@@ -163,24 +180,32 @@ export interface StripIR<K extends StripName = StripName> {
   readonly fields: StripRuntimeFields[K];
   /** The same as {@link EmitterIR.warnings}, for the strip's graph. */
   readonly warnings: readonly FXCompilerError[];
+  readonly uniforms: readonly BudgetUsage[];
+}
+
+/** What an emitter's strip is compiled against: the emitter's own side of it. */
+interface StripSurroundings {
+  readonly sortInterval: number;
+  readonly behaviorAttributes: readonly FXAttributeRequest[];
+  readonly kernel: FXCompiledKernel;
+  /** The slot of the GPU kernel the emitter ships, if any. */
+  readonly kernelBuffers: readonly FXBufferLayout[] | undefined;
+  readonly simulationSpace: FXSimulationSpace;
+  readonly constants: FXConstantStorage;
 }
 
 /**
- * Compiles an emitter's trail or ribbon (`strip`) graph, drawn in `renderMode`, held to the same
- * checks as the live preview (domain/stripChecks.ts) and the same GPU budget
- * (domain/renderBudget.ts) - counting the GPU backend over `kernelBuffers`, the slot of the GPU
- * kernel the emitter ships, if any.
+ * Compiles an emitter's trail or ribbon (`strip`) graph, held to the same checks as the live
+ * preview (domain/stripChecks.ts) and the same GPU budget (domain/renderBudget.ts).
  */
 function compileStrip<K extends StripName>(
   strip: K,
   emitter: EmitterDoc,
   stripGraph: EditorGraph,
-  sortInterval: number,
-  behaviorAttributes: readonly FXAttributeRequest[],
-  kernel: FXCompiledKernel,
-  kernelBuffers: readonly FXBufferLayout[] | undefined,
-  simulationSpace: FXSimulationSpace,
+  surroundings: StripSurroundings,
 ): StripIR<K> {
+  const { sortInterval, behaviorAttributes, kernel, kernelBuffers, simulationSpace, constants } =
+    surroundings;
   const fail = (message: string): never => {
     throw new Error(`exportTypeScript: ${emitter.name} (${strip}): ${message}`);
   };
@@ -206,13 +231,15 @@ function compileStrip<K extends StripName>(
   const shaders = compileForEveryGLSLTier(
     graph,
     buildStripTarget(strip, renderAttributes, simulationSpace),
+    constants,
   );
-  const [budgetError] = stripRenderBudgetFindings(
+  const { errors, uniforms } = stripRenderBudgetFindings(
     strip,
     assembleForEveryGLSLTier(shaders, STRIP_GEOMETRY, renderAttributes, config.renderMode),
     kernel.update.buffers,
     kernelBuffers,
-  ).errors;
+  );
+  const [budgetError] = errors;
   if (budgetError !== undefined) {
     fail(budgetError.message);
   }
@@ -229,6 +256,7 @@ function compileStrip<K extends StripName>(
       ),
       ...stripSpawnWarnings(strip, emitter),
     ],
+    uniforms,
   };
 }
 
@@ -236,12 +264,14 @@ function compileStrip<K extends StripName>(
  * Compiles one emitter for the export. `spawnConfig` is how it runs - the export passes
  * `effectiveSpawnConfig` (a reaction source is never offered the GPU); defaults to what its spawn
  * node asks for, for an emitter compiled on its own. `library` is the content library's assets - an
- * asset the behavior samples must be one of them.
+ * asset the behavior samples must be one of them. `constants` is where the Standard tier's programs
+ * keep the numbers the author set.
  */
 export function compileEmitter(
   emitter: EmitterDoc,
   spawnConfig: SpawnSinkConfig = readSpawnSinkConfig(emitter.behaviorGraph),
   library: LibraryAssetNames = NO_LIBRARY_ASSETS,
+  constants: FXConstantStorage = "code",
 ): EmitterIR {
   // A Timeline Value declared at two types or with two defaults across the emitter's graphs.
   const [declarationConflict] = timelineValueConflicts(emitterGraphs(emitter));
@@ -284,6 +314,7 @@ export function compileEmitter(
   const shaders = compileForEveryGLSLTier(
     renderGraph,
     buildParticleTarget(renderAttributes, config.castShadow, spawnConfig.simulationSpace),
+    constants,
   );
 
   // Compiled before the budget is counted: the GPU kernel's slot layout, when there is one,
@@ -296,40 +327,48 @@ export function compileEmitter(
       behaviorAttributes,
       spawnConfig.simulationSpace,
     ),
+    constants,
   );
   const kernelBuffers = bundle.standardProgram?.buffers;
+  const uniforms: BudgetUsage[] = [];
+  if (bundle.standardProgram !== undefined) {
+    const usage = simulationUniformUsage(bundle.standardProgram.uniformVectors);
+    if (constants === "uniforms") {
+      requireSimulationWithinBudget(emitter.name, usage);
+    }
+    uniforms.push(usage);
+  }
   // Particles that are not drawn take nothing of a GPU.
   if (config.drawParticles) {
-    requireWithinRenderBudget(
-      emitter.name,
-      emitterRenderBudgetFindings(
-        assembleForEveryGLSLTier(
-          shaders,
-          toArtifactGeometrySource(config.geometry),
-          renderAttributes,
-          config.renderMode,
-        ),
-        bundle.kernel.update.buffers,
-        {
-          castShadow: config.castShadow,
-          ...(kernelBuffers === undefined
-            ? {}
-            : { gpu: { buffers: kernelBuffers, sorted: config.sortInterval > 0 } }),
-        },
+    const findings = emitterRenderBudgetFindings(
+      assembleForEveryGLSLTier(
+        shaders,
+        toArtifactGeometrySource(config.geometry),
+        renderAttributes,
+        config.renderMode,
       ),
+      bundle.kernel.update.buffers,
+      {
+        castShadow: config.castShadow,
+        ...(kernelBuffers === undefined
+          ? {}
+          : { gpu: { buffers: kernelBuffers, sorted: config.sortInterval > 0 } }),
+      },
     );
+    requireWithinRenderBudget(emitter.name, findings);
+    uniforms.push(...findings.uniforms);
   }
-  const strip = <K extends StripName>(name: K, graph: EditorGraph): StripIR<K> =>
-    compileStrip(
-      name,
-      emitter,
-      graph,
-      config.sortInterval,
+  const strips = stripGraphs(emitter).map(({ name, graph }) => ({
+    name,
+    ir: compileStrip(name, emitter, graph, {
+      sortInterval: config.sortInterval,
       behaviorAttributes,
-      bundle.kernel,
+      kernel: bundle.kernel,
       kernelBuffers,
-      spawnConfig.simulationSpace,
-    );
+      simulationSpace: spawnConfig.simulationSpace,
+      constants,
+    }),
+  }));
 
   return {
     shaders,
@@ -356,9 +395,8 @@ export function compileEmitter(
       ...cpuSceneDepthWarnings(behaviorGraph, bundle.standardProgram !== undefined),
       ...emitterDrawsNothingWarnings(emitter),
     ],
-    ...Object.fromEntries(
-      stripGraphs(emitter).map(({ name, graph }) => [name, strip(name, graph)]),
-    ),
+    uniforms: [...uniforms, ...strips.flatMap((each) => each.ir.uniforms)],
+    ...Object.fromEntries(strips.map((each) => [each.name, each.ir])),
   };
 }
 
@@ -368,35 +406,86 @@ export interface MeshIR {
   readonly renderMode: "blending" | "alphaHash" | "alphaTest" | "opaque";
   readonly castShadow: boolean;
   readonly receiveShadow: boolean;
+  readonly uniforms: readonly BudgetUsage[];
 }
 
-export function compileMesh(mesh: VfxMeshDoc): MeshIR {
+export function compileMesh(mesh: VfxMeshDoc, constants: FXConstantStorage = "code"): MeshIR {
   const renderGraph = buildRenderGraph(mesh.renderGraph);
   const config = readRenderSinkConfig(mesh.renderGraph, "mesh");
   const [depthFadeError] = depthFadeModeErrors(renderGraph, config.renderMode);
   if (depthFadeError !== undefined) {
     throw new Error(`exportTypeScript: ${mesh.name}: ${depthFadeError.message}`);
   }
-  const shaders = compileForEveryGLSLTier(renderGraph, buildMeshTarget(config.castShadow));
-  requireWithinRenderBudget(
-    mesh.name,
-    meshRenderBudgetFindings(
-      assembleForEveryGLSLTier(
-        shaders,
-        toArtifactGeometrySource(config.geometry),
-        [],
-        config.renderMode,
-      ),
-      config.castShadow,
-    ),
+  const shaders = compileForEveryGLSLTier(
+    renderGraph,
+    buildMeshTarget(config.castShadow),
+    constants,
   );
+  const findings = meshRenderBudgetFindings(
+    assembleForEveryGLSLTier(
+      shaders,
+      toArtifactGeometrySource(config.geometry),
+      [],
+      config.renderMode,
+    ),
+    config.castShadow,
+  );
+  requireWithinRenderBudget(mesh.name, findings);
   return {
+    uniforms: findings.uniforms,
     shaders,
     geometry: toArtifactGeometrySource(config.geometry),
     renderMode: config.renderMode,
     castShadow: config.castShadow,
     receiveShadow: config.receiveShadow,
   };
+}
+
+/** A project's emitters and meshes compiled as its export ships them, in the scene's order. */
+export interface ProjectIR {
+  readonly emitters: readonly { readonly emitter: EmitterDoc; readonly ir: EmitterIR }[];
+  readonly meshes: readonly { readonly mesh: VfxMeshDoc; readonly ir: MeshIR }[];
+}
+
+export function compileProject(source: SourceState): ProjectIR {
+  const constants = source.sharedPrograms === true ? "uniforms" : "code";
+  return {
+    emitters: source.scene.emitters.map((emitter) => ({
+      emitter,
+      ir: compileEmitter(
+        emitter,
+        effectiveSpawnConfig(emitter, source.scene),
+        libraryAssetNames(source),
+        constants,
+      ),
+    })),
+    meshes: source.scene.meshes.map((mesh) => ({ mesh, ir: compileMesh(mesh, constants) })),
+  };
+}
+
+/** The uniform vectors the fullest program of `project` takes, and whose it is. Absent for a
+ *  project of nothing. */
+export function projectUniformUsage(
+  project: ProjectIR,
+): (BudgetUsage & { readonly owner: string }) | undefined {
+  const owned = (
+    owner: string,
+    uniforms: readonly BudgetUsage[],
+  ): (BudgetUsage & { readonly owner: string })[] => uniforms.map((usage) => ({ ...usage, owner }));
+  return fullestUsage([
+    ...project.emitters.flatMap(({ emitter, ir }) => owned(emitter.name, ir.uniforms)),
+    ...project.meshes.flatMap(({ mesh, ir }) => owned(mesh.name, ir.uniforms)),
+  ]);
+}
+
+/** Refuses an emitter whose GPU simulation some WebGL2 GPU could not link for its shared constants. */
+function requireSimulationWithinBudget(name: string, { used, limit }: BudgetUsage): void {
+  if (used > limit) {
+    throw new Error(
+      `exportTypeScript: ${name}: the GPU simulation needs ${String(used)} uniform vectors; every ` +
+        `WebGL2 GPU guarantees ${String(limit)} - shorten its curves, or export without shared programs`,
+    );
+  }
 }
 
 /**

@@ -240,7 +240,7 @@ export const fxVariantPick = defineNode({
     );
     return {
       out: thresholds.reduce(
-        (sum, threshold) => fn.add(sum, fn.call("step", fn.lit(threshold), pick)),
+        (sum, threshold) => fn.add(sum, fn.call("step", fn.authoredLit(threshold), pick)),
         fn.lit(0),
       ),
     };

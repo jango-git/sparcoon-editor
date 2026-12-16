@@ -5,8 +5,17 @@ import type { FXValueType } from "../socket/FXValueType";
  * builders construct one and enforce type rules; printers trust the tree without re-checking.
  */
 export type FXExpr =
-  /** A literal: one component for a scalar, N for a vector. */
-  | { readonly kind: "lit"; readonly type: FXValueType; readonly values: readonly number[] }
+  /**
+   * A literal: one component for a scalar, N for a vector. `authored` marks a number the effect's
+   * author set, as against one its node's code fixes - what a program shared between effects takes
+   * as data (see `FXProgramConstants`). It changes neither the value nor how it prints.
+   */
+  | {
+      readonly kind: "lit";
+      readonly type: FXValueType;
+      readonly values: readonly number[];
+      readonly authored?: true;
+    }
   /** A reference to a named value; how it prints depends on {@link FXRefKind}. */
   | {
       readonly kind: "ref";
@@ -53,6 +62,7 @@ export type FXExpr =
       readonly a: FXExpr;
       readonly b: FXExpr;
     }
+  | FXRampExpr
   /**
    * Escape hatch for code the IR can't express; `deps` substitute into `code` as `$0`, `$1`, ...
    * The author owns `type`/`language` - the mismatched-language backend throws rather than print it.
@@ -71,6 +81,25 @@ export type FXExpr =
       /** The scalar operations the code costs, its deps aside (see `operationCount`). */
       readonly operations: number;
     };
+
+/**
+ * A piecewise-linear ramp of the scalar `t`: `start`, then each segment in order blends to its
+ * value over its span. Every number of it is the author's (a curve, a gradient).
+ */
+export interface FXRampExpr {
+  readonly kind: "ramp";
+  readonly type: FXValueType;
+  readonly t: FXExpr;
+  readonly start: readonly number[];
+  readonly segments: readonly FXRampSegment[];
+}
+
+/** One segment of a ramp: from `position` on it blends to `value`, over `1 / inverseSpan`. */
+export interface FXRampSegment {
+  readonly position: number;
+  readonly inverseSpan: number;
+  readonly value: readonly number[];
+}
 
 /** Binary operators. Arithmetic returns `T`; comparisons return `float` (0/1). */
 export type FXBinOp = "add" | "sub" | "mul" | "div" | "mod" | "lt" | "le" | "gt" | "ge" | "eq";

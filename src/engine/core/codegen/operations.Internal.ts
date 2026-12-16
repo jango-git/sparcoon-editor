@@ -1,5 +1,6 @@
 import type { FXBinOp, FXExpr } from "../ir/FXExpr";
 import type { FXFunctionDef } from "../ir/FXFunctions.Internal";
+import { rampArithmetic } from "../ir/rampArithmetic.Internal";
 import { childrenOf } from "../ir/visit.Internal";
 import type { FXValueType } from "../socket/FXValueType";
 import { isMatrixType, matrixDimension } from "../socket/FXValueType";
@@ -49,6 +50,9 @@ export function operationCount(
   expression: FXExpr,
   functions: ReadonlyMap<string, FXFunctionDef>,
 ): number {
+  if (expression.kind === "ramp") {
+    return operationCount(rampArithmetic(expression), functions);
+  }
   const own = ((): number => {
     switch (expression.kind) {
       case "bin":

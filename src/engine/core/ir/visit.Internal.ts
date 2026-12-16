@@ -19,6 +19,8 @@ export function childrenOf(expr: FXExpr): readonly FXExpr[] {
       return expr.args;
     case "swizzle":
       return [expr.a];
+    case "ramp":
+      return [expr.t];
     case "column":
       return [expr.a];
     case "construct":
@@ -44,6 +46,8 @@ export function withChildren(expr: FXExpr, children: readonly FXExpr[]): FXExpr 
       return { ...expr, args: children };
     case "swizzle":
       return { ...expr, a: childAt(children, 0) };
+    case "ramp":
+      return { ...expr, t: childAt(children, 0) };
     case "column":
       return { ...expr, a: childAt(children, 0) };
     case "construct":

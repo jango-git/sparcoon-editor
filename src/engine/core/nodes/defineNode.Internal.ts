@@ -444,14 +444,14 @@ export class FXDescriptorNode extends FXGraphNode {
     const type = specification.type === "T" ? resolvedT : resolveValueType(specification.type);
     const value = this.values.get(key);
     if (type.components === 1) {
-      return fxExprBuilders.lit(
+      return fxExprBuilders.authoredLit(
         typeof value === "number" ? value : ((value as readonly number[])[0] ?? 0),
       );
     }
     const components = Array.isArray(value)
       ? Array.from({ length: type.components }, (_, index) => (value as number[])[index] ?? 0)
       : Array.from({ length: type.components }, () => value as number);
-    return fxExprBuilders.litVec(...components);
+    return fxExprBuilders.authoredLit(...components);
   }
 
   private coerce(

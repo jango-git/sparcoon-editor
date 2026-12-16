@@ -96,20 +96,27 @@ export const SCENE_DEPTH_UNIFORMS: readonly FXKernelUniform[] = [
   { glslTypeName: "vec3", name: FX_TRANSFORM_FEEDBACK_SCENE_DEPTH_FRAME_UNIFORM },
 ];
 
+/** The uniform vectors `uniforms` take by the runtime's packing rule. A sampler takes a texture
+ *  unit, no vector. */
+export function kernelUniformVectors(uniforms: readonly FXKernelUniform[]): number {
+  const types = uniforms
+    .flatMap((uniform) => new Array<string>(uniform.length ?? 1).fill(uniform.glslTypeName))
+    .filter((type) => !type.startsWith("sampler"));
+  return packedVectors(types.map(fxPackedShape));
+}
+
 /**
  * Whether draw uniforms fit a fused transform-feedback program (WebGL2 only, a vertex shader)
  * beside its contract uniforms and `graphUniforms` (the bindings and draw uniforms both its phases
- * declare so far): against Standard's vertex uniform vectors, by the runtime's packing rule. A
- * sampler takes a texture unit, no vector.
+ * declare so far): against Standard's vertex uniform vectors.
  */
 export function transformFeedbackUniformBudget(
   graphUniforms: readonly FXKernelUniform[],
 ): (drawUniforms: readonly { readonly glslTypeName: string }[]) => boolean {
-  const declared = [...FIXED_UNIFORMS, ...graphUniforms]
-    .flatMap((uniform) => new Array<string>(uniform.length ?? 1).fill(uniform.glslTypeName))
-    .filter((type) => !type.startsWith("sampler"));
   return (drawUniforms) =>
-    packedVectors(
-      [...declared, ...drawUniforms.map((type) => type.glslTypeName)].map(fxPackedShape),
-    ) <= FX_RENDER_BUDGET_MINIMUMS.standard.vertexUniformVectors;
+    kernelUniformVectors([
+      ...FIXED_UNIFORMS,
+      ...graphUniforms,
+      ...drawUniforms.map((type) => ({ name: "", glslTypeName: type.glslTypeName })),
+    ]) <= FX_RENDER_BUDGET_MINIMUMS.standard.vertexUniformVectors;
 }

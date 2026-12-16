@@ -22,6 +22,8 @@ function exprSignature(expr: FXExpr): string {
       return `C${expr.fn}(${children})`;
     case "swizzle":
       return `S${expr.channels}(${children})`;
+    case "ramp":
+      return `P${JSON.stringify([expr.start, expr.segments])}(${children})`;
     case "column":
       return `X${expr.index.toString()}(${children})`;
     case "construct":

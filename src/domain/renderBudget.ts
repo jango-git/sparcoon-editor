@@ -21,11 +21,42 @@ import type { StripHost } from "./sinkMeta";
 /** One material's render artifact, assembled for each GLSL tier. */
 export type FXRenderArtifactsByTier = Readonly<Record<FXGLSLRenderTier, FXRenderArtifact>>;
 
+/** How much of a GPU limit something takes. */
+export interface BudgetUsage {
+  readonly used: number;
+  readonly limit: number;
+}
+
 export interface RenderBudgetFindings {
   /** Past Standard's minimums: the effect must not ship as it is. */
   readonly errors: readonly FXCompilerError[];
   /** Past Baseline's minimums only. */
   readonly warnings: readonly FXCompilerError[];
+}
+
+/** A material's findings with what it was measured to take. */
+export interface MeasuredRenderBudget extends RenderBudgetFindings {
+  /** The Standard tier's uniform vectors, by stage. */
+  readonly uniforms: readonly BudgetUsage[];
+}
+
+/** The one of `usages` nearest to its limit, the first of equals. `undefined` without any. */
+export function fullestUsage<U extends BudgetUsage>(usages: readonly U[]): U | undefined {
+  return usages.reduce<U | undefined>(
+    (fullest, usage) =>
+      fullest === undefined || usage.used / usage.limit > fullest.used / fullest.limit
+        ? usage
+        : fullest,
+    undefined,
+  );
+}
+
+/** What a GPU simulation's `uniformVectors` take of the vertex uniforms every WebGL2 GPU has. */
+export function simulationUniformUsage(uniformVectors: number): BudgetUsage {
+  return {
+    used: uniformVectors,
+    limit: FX_RENDER_BUDGET_MINIMUMS.standard.vertexUniformVectors,
+  };
 }
 
 /** One resource of a budget: its codes and wording. */
@@ -104,7 +135,7 @@ const RESOURCES: readonly FXBudgetResource[] = [
 export function renderBudgetFindings(
   budget: FXRenderBudget,
   baselineBudget: FXRenderBudget,
-): RenderBudgetFindings {
+): MeasuredRenderBudget {
   const { standard, baseline } = FX_RENDER_BUDGET_MINIMUMS;
   const errors: FXCompilerError[] = [];
   const warnings: FXCompilerError[] = [];
@@ -131,7 +162,14 @@ export function renderBudgetFindings(
       });
     }
   }
-  return { errors, warnings };
+  return {
+    errors,
+    warnings,
+    uniforms: (["vertexUniformVectors", "fragmentUniformVectors"] as const).map((key) => ({
+      used: budget[key],
+      limit: standard[key],
+    })),
+  };
 }
 
 /**
@@ -175,7 +213,7 @@ export function emitterRenderBudgetFindings(
   renders: FXRenderArtifactsByTier,
   behaviorBuffers: readonly FXBufferLayout[],
   options: { readonly castShadow: boolean; readonly gpu?: EmitterGPUMesh },
-): RenderBudgetFindings {
+): MeasuredRenderBudget {
   const { castShadow, gpu } = options;
   return renderBudgetFindings(
     gpu === undefined
@@ -196,7 +234,7 @@ export function stripRenderBudgetFindings(
   renders: FXRenderArtifactsByTier,
   behaviorBuffers: readonly FXBufferLayout[],
   kernelBuffers: readonly FXBufferLayout[] | undefined,
-): RenderBudgetFindings {
+): MeasuredRenderBudget {
   return renderBudgetFindings(
     kernelBuffers === undefined
       ? fxStripRenderBudget(strip, renders.standard, behaviorBuffers)
@@ -209,7 +247,7 @@ export function stripRenderBudgetFindings(
 export function meshRenderBudgetFindings(
   renders: FXRenderArtifactsByTier,
   castShadow: boolean,
-): RenderBudgetFindings {
+): MeasuredRenderBudget {
   return renderBudgetFindings(
     fxMeshRenderBudget(renders.standard, { castShadow }),
     fxMeshRenderBudget(renders.baseline, { castShadow }),

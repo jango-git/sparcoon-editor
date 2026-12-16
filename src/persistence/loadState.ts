@@ -229,6 +229,7 @@ export function normalizeSource(raw: unknown): SourceState | undefined {
   const scenes = normalizeScenes(raw["scenes"]);
   return {
     name: typeof raw["name"] === "string" ? raw["name"] : "",
+    ...(raw["sharedPrograms"] === true ? { sharedPrograms: true } : {}),
     scene: {
       vfx: normalizeVfx(scene["vfx"]),
       emitters,

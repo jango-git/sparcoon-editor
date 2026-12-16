@@ -2,7 +2,7 @@ import type { FXBinOp, FXExpr } from "../ir/FXExpr";
 import type { FXFunctionDef } from "../ir/FXFunctions.Internal";
 import type { FXJSHelperName } from "../ir/FXHelpers.Internal";
 import { shortestFloat32 } from "./float32.Internal";
-import type { FXRefResolver } from "./printGLSL.Internal";
+import { type FXRefResolver, REF_BY_NAME } from "./printGLSL.Internal";
 
 /**
  * Mirrors `printGLSLBaseline` but only ever sees scalarized (float-only) trees - `scalarize` has
@@ -13,8 +13,6 @@ export interface FXJSPrintResult {
   /** The helpers the code may call. */
   readonly helpers: ReadonlySet<FXJSHelperName>;
 }
-
-const REF_BY_NAME: FXRefResolver = (ref) => ref.name;
 
 export function printJS(
   expression: FXExpr,
@@ -99,6 +97,7 @@ export function printJS(
         return `(${print(node.cond)} !== 0 ? ${print(node.a)} : ${print(node.b)})`;
       case "swizzle":
       case "construct":
+      case "ramp":
       case "column":
         throw new Error(`sparcoon IR: ${node.kind} reached the JS printer un-scalarized`);
       case "raw": {

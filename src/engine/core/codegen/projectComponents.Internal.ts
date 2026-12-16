@@ -226,7 +226,7 @@ function projectParts(expr: FXExpr, channels: readonly number[], resolve: FXLoca
   switch (expr.kind) {
     case "lit":
       return {
-        kind: "lit",
+        ...expr,
         type: width,
         values: channels.map((channel) => expr.values[channel] ?? 0),
       };
@@ -262,6 +262,17 @@ function projectParts(expr: FXExpr, channels: readonly number[], resolve: FXLoca
         type: width,
         args: expr.args.map((arg) => elementwiseOperand(arg, channels, resolve)),
       };
+    case "ramp": {
+      const pick = (values: readonly number[]): number[] =>
+        channels.map((channel) => values[channel] ?? 0);
+      return {
+        ...expr,
+        type: width,
+        t: project(expr.t, [0], resolve),
+        start: pick(expr.start),
+        segments: expr.segments.map((segment) => ({ ...segment, value: pick(segment.value) })),
+      };
+    }
     case "select":
       return {
         ...expr,

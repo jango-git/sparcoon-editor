@@ -23,3 +23,12 @@ export function setProjectName(store: Store, name: string): void {
   }
   store.commit({ ...source, name }, "view");
 }
+
+/** Whether the TypeScript export shares GPU programs (see `SourceState.sharedPrograms`). */
+export function setSharedPrograms(store: Store, shared: boolean): void {
+  const { sharedPrograms, ...source } = store.getSource();
+  if ((sharedPrograms === true) === shared) {
+    return;
+  }
+  store.commit(shared ? { ...source, sharedPrograms: true } : source, "view");
+}

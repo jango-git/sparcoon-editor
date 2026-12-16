@@ -1,3 +1,4 @@
+import type { FXConstantStorage } from "../../core/codegen/constantStorage.Internal";
 import { prepareCompile, throwIfInvalid } from "../../core/compiler/compileDriver.Internal";
 import type { FXValidationResult } from "../../core/compiler/FXCompilerError";
 import { structuralHash } from "../../core/compiler/FXStructuralHash.Internal";
@@ -23,6 +24,9 @@ import {
  * (including `standardOnly`).
  */
 export class FXCompilerStandard {
+  /** `constants` is where its programs keep the numbers the author set. */
+  constructor(private readonly constants: FXConstantStorage = "code") {}
+
   public validate(graph: FXGraph<FXRenderNode>, target: FXTarget): FXValidationResult {
     const shapeErrors = renderTargetShapeErrors(target);
     if (shapeErrors.length > 0) {
@@ -56,6 +60,6 @@ export class FXCompilerStandard {
    */
   public compile(graph: FXGraph<FXRenderNode>, target: FXTarget): FXCompiledShader {
     throwIfInvalid(this.validate(graph, target));
-    return compileGraphStandard(graph, target);
+    return compileGraphStandard(graph, target, this.constants);
   }
 }

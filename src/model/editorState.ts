@@ -507,6 +507,9 @@ export const VOLUME_DESCRIPTION_KEYS = [
 export interface SourceState {
   /** The project's display name; the export filename derives from it, and it round-trips in the file. */
   readonly name: string;
+  /** Present when the TypeScript export keeps the author's numbers and curves out of the Standard
+   *  tier's shader code, so that emitters of the same structure share one GPU program. */
+  readonly sharedPrograms?: true;
   readonly scene: SceneModel;
   /** The texture library (raster images), addressable by Texture nodes. */
   readonly assets: readonly TextureAsset[];

@@ -1,6 +1,7 @@
+import type { FXConstantStorage } from "../../core/codegen/constantStorage.Internal";
 import { printGLSLStandard } from "../../core/codegen/printGLSLStandard.Internal";
 import type { FXRatedLocal } from "../../core/codegen/rates.Internal";
-import { FXGLSLNames } from "../../core/codegen/uniqueName.Internal";
+import { type FXProgramNames, programNames } from "../../core/codegen/uniqueName.Internal";
 import type { FXRenderCapabilities } from "../../core/compiler/collectRenderCapabilities";
 import { collectRenderCapabilities } from "../../core/compiler/collectRenderCapabilities";
 import { buildNodes, prepareCompile } from "../../core/compiler/compileDriver.Internal";
@@ -38,7 +39,7 @@ import type {
 } from "./FXCompiledShader";
 import {
   finalizeRenderPrograms,
-  type FXPrintedStage,
+  type FXPrintedLocals,
   FXRenderUniforms,
   type FXSlotValue,
 } from "./FXRenderCompileShared.Internal";
@@ -196,9 +197,8 @@ interface FXStageLocal extends FXRatedLocal {
 /** Mutable accumulator for one compilation (identifiers, uniforms, varyings, helpers, per-stage
  *  locals). Nodes never see this directly - only through {@link FXNodeCompilerContext}. */
 class FXCompileState {
-  private readonly names = new FXGLSLNames();
-
-  private readonly uniforms = new FXRenderUniforms(() => this.uniqueName());
+  private readonly names: FXProgramNames;
+  private readonly uniforms: FXRenderUniforms;
   private readonly varyingList: FXVarying[] = [];
   /** Each stage's locals as their nodes emitted them, until {@link finalize} places and prints them. */
   private readonly locals: Record<FXShaderStage, FXStageLocal[]> = {
@@ -208,9 +208,15 @@ class FXCompileState {
   /** The helpers each node links: they go wherever its locals end up. */
   private readonly ownerHelpers = new Map<string, FXGLSLHelperName[]>();
 
-  /** Allocates a collision-free, compact GLSL identifier (see {@link FXGLSLNames}). */
+  /** `constants` is where the programs keep the numbers the author set. */
+  constructor(private readonly constants: FXConstantStorage) {
+    this.names = programNames(constants);
+    this.uniforms = new FXRenderUniforms(() => this.names.uniforms.next());
+  }
+
+  /** Allocates a collision-free, compact GLSL identifier (see `FXGLSLNames`). */
   public uniqueName(): string {
-    return this.names.next();
+    return this.names.code.next();
   }
 
   /** Adds a local to a stage - where its node runs; {@link finalize} may still move it. */
@@ -250,6 +256,7 @@ class FXCompileState {
   ): FXCompiledShader {
     return finalizeRenderPrograms(target, slots, capabilities, hash, {
       tier: "standard",
+      constants: this.constants,
       vertex: this.locals[FXShaderStage.VERTEX],
       fragment: this.locals[FXShaderStage.FRAGMENT],
       uniforms: this.uniforms,
@@ -265,7 +272,7 @@ class FXCompileState {
   private printStage(
     locals: readonly FXStageLocal[],
     carried: ReadonlyMap<string, string>,
-  ): FXPrintedStage {
+  ): FXPrintedLocals {
     const helpers = new Set<FXGLSLHelperName>();
     const targetReads = new Set<string>();
     const body: string[] = [];
@@ -495,17 +502,19 @@ function coerceSlotOutput(
   return name;
 }
 
-/** Compiles a validated graph into an FXCompiledShader for the standard tier. */
+/** Compiles a validated graph into an FXCompiledShader for the standard tier, its programs keeping
+ *  the numbers the author set as `constants` says. */
 export function compileGraphStandard(
   graph: FXGraph<FXRenderNode>,
   target: FXTarget,
+  constants: FXConstantStorage,
 ): FXCompiledShader {
   const { order, resolution } = prepareCompile(graph);
   const stages = resolvePlacementStages(graph, target, order);
   const stageOf = (id: string): FXShaderStage =>
     stages.get(id) ?? graph.getNode(id)?.stage ?? FXShaderStage.FRAGMENT;
 
-  const state = new FXCompileState();
+  const state = new FXCompileState(constants);
   const outputVariables = new Map<string, string>();
 
   buildNodes(graph, order, (node, id) => {

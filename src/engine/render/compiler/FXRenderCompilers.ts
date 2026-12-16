@@ -1,5 +1,6 @@
 import type { FXGLSLRenderTier } from "sparcoon/editor";
 
+import type { FXConstantStorage } from "../../core/codegen/constantStorage.Internal";
 import type { FXValidationResult } from "../../core/compiler/FXCompilerError";
 import type { FXGraph } from "../../core/FXGraph";
 import type { FXRenderNode } from "../FXRenderNode";
@@ -21,9 +22,12 @@ export interface FXRenderCompiler<TArtifact = FXCompiledShader> {
 export type { FXGLSLRenderTier };
 
 /** The registered GLSL render compilers by tier. The export iterates this map. */
-export const FX_GLSL_RENDER_COMPILERS: Readonly<
-  Record<FXGLSLRenderTier, FXRenderCompiler<FXCompiledShader>>
-> = {
-  baseline: new FXCompilerBaseline(),
-  standard: new FXCompilerStandard(),
-};
+export const FX_GLSL_RENDER_COMPILERS = glslRenderCompilers("code");
+
+/** The GLSL render compilers by tier, Standard's keeping the numbers the author set as `constants`
+ *  says. */
+export function glslRenderCompilers(
+  constants: FXConstantStorage,
+): Readonly<Record<FXGLSLRenderTier, FXRenderCompiler<FXCompiledShader>>> {
+  return { baseline: new FXCompilerBaseline(), standard: new FXCompilerStandard(constants) };
+}

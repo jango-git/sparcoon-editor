@@ -10,13 +10,18 @@ import {
   FX_TRANSFORM_FEEDBACK_SIMULATION_MOTION_UNIFORM,
 } from "sparcoon";
 
+import type {
+  FXConstantStorage,
+  FXStoredConstants,
+} from "../core/codegen/constantStorage.Internal";
 import type { FXCompiledDrawStage, FXTypedLocal } from "../core/codegen/drawStage.Internal";
 import { liftDrawStage } from "../core/codegen/drawStage.Internal";
 import { withoutDeadLocals } from "../core/codegen/liveness.Internal";
 import { type FXKernelOperations, localsOperationCount } from "../core/codegen/operations.Internal";
 import { printGLSLStandard } from "../core/codegen/printGLSLStandard.Internal";
+import { FXProgramConstants } from "../core/codegen/programConstants.Internal";
 import { classifyRates } from "../core/codegen/rates.Internal";
-import { FXGLSLNames } from "../core/codegen/uniqueName.Internal";
+import { type FXProgramNames, programNames } from "../core/codegen/uniqueName.Internal";
 import {
   buildNodes,
   prepareCompile,
@@ -176,6 +181,8 @@ interface FXPendingWrite {
 export interface FXCompiledKernelStandard {
   readonly spawn?: FXCompiledPhaseStandard;
   readonly update: FXCompiledPhaseStandard;
+  /** The numbers the author set, when the program reads them from uniforms: both phases'. */
+  readonly constants?: FXStoredConstants;
   readonly hash: string;
 }
 
@@ -190,18 +197,21 @@ class FXKernelStateStandard {
   private resourceReads: FXResourceReads | undefined;
   private readsSceneDepth = false;
 
-  /** `names` is the fused program's: shared with the other phase, whose uniforms sit beside
-   *  this phase's in one program. */
-  constructor(private readonly names: FXGLSLNames) {}
+  /** `names` and `constants` are the fused program's: shared with the other phase, whose uniforms
+   *  sit beside this phase's in one program. */
+  constructor(
+    private readonly names: FXProgramNames,
+    private readonly constants: FXProgramConstants | undefined,
+  ) {}
 
   /** The uniforms declared so far: the bindings, then (once placed) the draw uniforms. */
   public get declared(): readonly FXKernelUniform[] {
     return this.uniforms;
   }
 
-  /** Allocates a collision-free, compact GLSL identifier (see {@link FXGLSLNames}). */
+  /** Allocates a collision-free, compact GLSL identifier (see `FXGLSLNames`). */
   public uniqueName(): string {
-    return this.names.next();
+    return this.names.code.next();
   }
 
   /** Adds a local; {@link assemblePhase} prints it. */
@@ -222,7 +232,7 @@ class FXKernelStateStandard {
         return existing;
       }
     }
-    const name = descriptor.name ?? this.uniqueName();
+    const name = descriptor.name ?? this.names.uniforms.next();
     this.declareUniform({ name, glslTypeName: "float" });
     const handle: FXKernelBindingHandle = { name, value: descriptor.value };
     this.bindingHandles.push(handle);
@@ -233,7 +243,7 @@ class FXKernelStateStandard {
    *  it and sets the inputs beside it, not values it uploads, so no binding. Declared, with the
    *  inputs the code reads, by {@link declareResources}. */
   public allocateAsset(kind: FXAssetKind, name: string): string {
-    return this.resources.nameOf(kind, name, () => this.uniqueName());
+    return this.resources.nameOf(kind, name, () => this.names.uniforms.next());
   }
 
   /**
@@ -269,15 +279,14 @@ class FXKernelStateStandard {
     killVariable: string | undefined,
     otherUniforms: readonly FXKernelUniform[],
   ): FXCompiledPhaseStandard {
+    const roots = [
+      ...pendingWrites.map((write) => write.variable),
+      ...(killVariable === undefined ? [] : [killVariable]),
+    ];
     const drawUniforms: Record<string, FXValueType> = {};
     const lifted = liftDrawStage(
       [this.locals],
-      [
-        new Set([
-          ...pendingWrites.map((write) => write.variable),
-          ...(killVariable === undefined ? [] : [killVariable]),
-        ]),
-      ],
+      [new Set(roots)],
       classifyRates(this.locals, kernelRatePolicy(target)),
       {
         ...kernelDrawInputs(target),
@@ -286,7 +295,7 @@ class FXKernelStateStandard {
         minimumCost: [3],
         fits: transformFeedbackUniformBudget([...otherUniforms, ...this.uniforms]),
         declareUniform: (type) => {
-          const name = this.uniqueName();
+          const name = this.names.uniforms.next();
           this.declareUniform({ name, glslTypeName: type.glslTypeName });
           drawUniforms[name] = type;
           return name;
@@ -304,7 +313,7 @@ class FXKernelStateStandard {
     }));
     const kill = killVariable === undefined ? undefined : read(killVariable);
     const [locals = []] = lifted.stages;
-    const body = locals.map((local) => {
+    const body = (this.constants?.take(locals, roots.map(read)) ?? locals).map((local) => {
       const { code, helpers } = printGLSLStandard(local.expr, FX_FUNCTIONS, (candidate) =>
         resolveKernelRefStandard(target, candidate),
       );
@@ -494,10 +503,11 @@ interface FXBuiltPhaseStandard {
 function buildPhaseStandard(
   view: FXGraph<FXBehaviorNode>,
   target: FXKernelTarget,
-  names: FXGLSLNames,
+  names: FXProgramNames,
+  constants: FXProgramConstants | undefined,
 ): FXBuiltPhaseStandard {
   const { order, resolution } = prepareCompile(view);
-  const state = new FXKernelStateStandard(names);
+  const state = new FXKernelStateStandard(names, constants);
   const inherited = inheritedUniform(target.inherit?.layout.stride ?? 0);
   if (inherited !== undefined) {
     state.declareContractUniform(inherited);
@@ -589,11 +599,13 @@ function coerceOutputVariable(
 
 /**
  * Compiles both phases for the standard tier. Throws for a graph that is not GPU-compilable (for
- * example a JS-only call), so the caller can omit the GPU artifact.
+ * example a JS-only call), so the caller can omit the GPU artifact. `constants` is where the program
+ * keeps the numbers the author set.
  */
 export function compileBehaviorStandard(
   graph: FXGraph<FXBehaviorNode>,
   targets: FXBehaviorTargets,
+  constants: FXConstantStorage = "code",
 ): FXCompiledKernelStandard {
   const validation: FXValidationResult = validateBehavior(graph, targets);
   throwIfInvalid(validation);
@@ -606,19 +618,22 @@ export function compileBehaviorStandard(
   // One fused program holds both phases: both draw their names from one source, and each
   // phase's draw uniforms fit beside every uniform of the other - spawn's beside update's
   // bindings, update's beside all of spawn's.
-  const names = new FXGLSLNames();
+  const names = programNames(constants);
+  const taken = constants === "uniforms" ? new FXProgramConstants("") : undefined;
   const builtSpawn =
     targets.spawn !== undefined
       ? buildPhaseStandard(
           buildPhaseView(graph, FXBehaviorPhase.SPAWN, phaseOf),
           targets.spawn,
           names,
+          taken,
         )
       : undefined;
   const builtUpdate = buildPhaseStandard(
     buildPhaseView(graph, FXBehaviorPhase.UPDATE, phaseOf),
     targets.update,
     names,
+    taken,
   );
   const spawn = builtSpawn?.assemble(builtUpdate.uniforms);
   const update = builtUpdate.assemble(spawn?.uniforms ?? []);
@@ -630,7 +645,12 @@ export function compileBehaviorStandard(
     behaviorNodeKey(resolution.types, phases),
   );
 
-  return { ...(spawn !== undefined ? { spawn } : {}), update, hash };
+  return {
+    ...(spawn !== undefined ? { spawn } : {}),
+    update,
+    ...(taken === undefined ? {} : { constants: taken.stored }),
+    hash,
+  };
 }
 
 /** Resolves a `ref` to its GLSL access string for {@link printGLSLStandard}. */

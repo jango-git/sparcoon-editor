@@ -15,7 +15,9 @@ import {
 } from "sparcoon";
 import { floatGLSLType } from "sparcoon/editor";
 
+import type { FXStoredConstants } from "../core/codegen/constantStorage.Internal";
 import type { FXKernelOperations } from "../core/codegen/operations.Internal";
+import { canonicalNames } from "../core/codegen/uniqueName.Internal";
 import { type FXGLSLHelperName, glslHelperSource } from "../core/ir/FXHelpers.Internal";
 import type { FXValueType } from "../core/socket/FXValueType";
 import type {
@@ -30,6 +32,7 @@ import {
   FIXED_UNIFORMS,
   type FXKernelUniform,
   kernelUniformDeclaration,
+  kernelUniformVectors,
 } from "./FXKernelUniformsStandard.Internal";
 import type {
   FXCompiledKernelDrawStage,
@@ -88,9 +91,14 @@ export interface FXFusedProgramStandard extends FXKernelResourceFields {
   readonly draw?: FXCompiledKernelDrawStage;
   /** Whether a phase reads the scene depth; absent when neither does. */
   readonly sceneDepth?: true;
+  /** The uniform vectors the program takes of the vertex stage's. */
+  readonly uniformVectors: number;
   /** What each phase computes once a pass and once a particle. */
   readonly operations: { readonly spawn: FXKernelOperations; readonly update: FXKernelOperations };
 }
+
+/** Of a program that keeps every number in its code. */
+const NOTHING_STORED: FXStoredConstants = { arrays: [], functions: [] };
 
 export type FXKernelSourceLine = string | { readonly helper: FXGLSLHelperName };
 
@@ -196,10 +204,12 @@ export function assembleTransformFeedbackProgram(
   const outDeclarations = buffers.map(
     (buffer) => `out ${glslTypeForBuffer(buffer)} ${glslOutVaryingName(buffer.name)};`,
   );
-  const uniformDeclarations = [
+  const { arrays: constantArrays, functions } = compiled.constants ?? NOTHING_STORED;
+  const uniforms: readonly FXKernelUniform[] = [
     ...FIXED_UNIFORMS,
     ...mergeUniforms(spawn.uniforms, update.uniforms),
-  ].map(kernelUniformDeclaration);
+    ...constantArrays.map(({ name, length }) => ({ name, glslTypeName: "vec4", length })),
+  ];
   const helpers = [...new Set([...spawn.helpers, ...update.helpers])];
 
   const lifecycleAgeOverride = new Map([
@@ -269,7 +279,7 @@ ${inDeclarations.join("\n")}
 
 ${outDeclarations.join("\n")}
 
-${uniformDeclarations.join("\n")}
+${uniforms.map(kernelUniformDeclaration).join("\n")}
 `;
   const main = `
 void main(){
@@ -289,7 +299,8 @@ ${[...update.body.map((line) => `    ${line}`), ...updateAssignments].join("\n")
   const vertexLines: FXKernelSourceLine[] = [
     ...declarations.split("\n"),
     ...helpers.map((helper) => ({ helper })),
-    ...main.split("\n"),
+    ...functions.flatMap((code) => code.split("\n")),
+    ...(compiled.constants === undefined ? main : canonicalNames()(main)).split("\n"),
   ];
 
   const draw = fuseDrawStages([spawn.draw, update.draw]);
@@ -298,7 +309,13 @@ ${[...update.body.map((line) => `    ${line}`), ...updateAssignments].join("\n")
     fragmentSource: FX_TRANSFORM_FEEDBACK_FRAGMENT_SOURCE,
     transformFeedbackVaryings: buffers.map((buffer) => glslOutVaryingName(buffer.name)),
     buffers,
-    bindings: mergeBindings(spawn.bindings, update.bindings),
+    bindings: {
+      ...mergeBindings(spawn.bindings, update.bindings),
+      ...Object.fromEntries(
+        constantArrays.map(({ name, values }) => [name, { name, value: new Float32Array(values) }]),
+      ),
+    },
+    uniformVectors: kernelUniformVectors(uniforms),
     ...kernelResourceFields(compiled),
     ...(draw === undefined ? {} : { draw }),
     ...(spawn.sceneDepth === true || update.sceneDepth === true ? { sceneDepth: true } : {}),
