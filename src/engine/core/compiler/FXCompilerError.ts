@@ -42,7 +42,6 @@ export type FXCompilerErrorCode =
   | "integration-ref-not-target-input"
   | "integration-ref-not-scalar"
   | "integration-input-not-declared"
-  | "kill-slot-in-spawn"
   | "signals-in-spawn"
   | "kill-slot-needs-lifecycle"
   | "phase-buffer-not-in-update"

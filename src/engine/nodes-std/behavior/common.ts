@@ -1,5 +1,6 @@
 import type { FXExpr } from "../../core/ir/FXExpr";
 import type { FXExprBuilderApi } from "../../core/nodes/defineNode";
+import { FX_RANDOM_SEED_INPUT } from "../../core/socket/FXReadableBuiltins";
 
 /**
  * Shared node-authoring fragments for the standard behavior nodes: the recurring velocity/`dt`
@@ -10,6 +11,13 @@ import type { FXExprBuilderApi } from "../../core/nodes/defineNode";
  *  read. Its `velocity`/`dt` record keys are shared node-text dictionary keys (`i18n/nodeText.ts`,
  *  `nodes.en.json`) across every node that spreads this in under those same keys. */
 export const VELOCITY_INPUT = { type: "vec3", value: [0, 0, 0] } as const;
+
+/** The inputs of a node drawing a random point: the seed its draws hash, the particle's by
+ *  default, and a salt that draws apart from another such node on the same seed. */
+export const RANDOM_POINT_INPUTS = {
+  seed: { type: "vec3", default: { targetInput: FX_RANDOM_SEED_INPUT } },
+  salt: { type: "float", value: 0, step: 1 },
+} as const;
 
 /** Float `dt` input wired to the target's synthesized timestep. */
 export const DT_INPUT = {

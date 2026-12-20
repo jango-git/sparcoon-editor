@@ -5,6 +5,24 @@ Every notable change to the Sparcoon Editor, as it affects someone making effect
 an exported effect needs from the game are in the
 [runtime's changelog](https://github.com/jango-git/sparcoon/blob/main/CHANGELOG.md).
 
+## 0.11.0 - 2026-12-21
+
+### Added
+
+- **Random Depth Point** gives a birth a point on the opaque scene the camera sees, with an optional
+  filter by the surface's normal and a choice of density: even over the scene's surfaces or even
+  over the view. It works in the GPU simulation only. See
+  [Rendering and simulation](README.md#rendering-and-simulation).
+- **Kill** on the Spawn sink kills a particle at its birth. Such a particle fires no birth or death
+  reactions.
+
+### Changed
+
+- **Depth Sample** finds no surface where the scene's depth turns more than 88 degrees away from
+  the camera, such as across the gap between an object's outline and the scene behind it.
+- Exported effects are built for sparcoon 0.29. Update the game to it and re-export every effect
+  with Depth Sample.
+
 ## 0.10.1 - 2026-12-16
 
 ### Added

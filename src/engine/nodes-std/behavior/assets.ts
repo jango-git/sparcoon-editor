@@ -13,22 +13,19 @@ import {
   FX_SURFACE_VERTEX_A,
   FX_SURFACE_VERTEX_B,
 } from "sparcoon";
-import { FX_NO_SURFACE_DISTANCE } from "sparcoon/helpers";
+import { FX_NO_SURFACE_CONTACT } from "sparcoon/helpers";
 
 import type { FXExpr } from "../../core/ir/FXExpr";
 import { seedHashFunctionName } from "../../core/ir/noise/FXSeedHash.Internal";
 import type { FXExprBuilderApi, FXNodeDefinition } from "../../core/nodes/defineNode";
 import { defineNode } from "../../core/nodes/defineNode";
-import { FX_RANDOM_SEED_INPUT } from "../../core/socket/FXReadableBuiltins";
 import { FX_VALUE_TYPES } from "../../core/socket/FXValueType";
 import {
-  simulationToWorld,
-  SPACE_READS,
   VELOCITY_SPACE_READS,
   worldToSimulation,
   worldVelocityToSimulation,
 } from "../../core/space/simulationSpace";
-import { unitOrZero } from "./common";
+import { RANDOM_POINT_INPUTS, unitOrZero } from "./common";
 
 /**
  * Standard-library behavior nodes sampling a content-library asset, which the app supplies by its
@@ -40,12 +37,6 @@ const VEC3 = FX_VALUE_TYPES.vec3;
 const VEC4 = FX_VALUE_TYPES.vec4;
 const MAT3 = FX_VALUE_TYPES.mat3;
 const MAT4 = FX_VALUE_TYPES.mat4;
-
-/** The node inputs every random-mesh-point node takes. */
-const SURFACE_POINT_INPUTS = {
-  seed: { type: "vec3", default: { targetInput: FX_RANDOM_SEED_INPUT } },
-  salt: { type: "float", value: 0, step: 1 },
-} as const;
 
 /** One value per corner of a triangle. */
 type FXCorners = readonly [FXExpr, FXExpr, FXExpr];
@@ -137,7 +128,7 @@ export const fxRandomMeshPoint = defineNode({
   phase: "spawn",
   phaseFlexible: true,
   category: "spawn",
-  inputs: SURFACE_POINT_INPUTS,
+  inputs: RANDOM_POINT_INPUTS,
   outputs: { position: { type: "vec3" }, normal: { type: "vec3" } },
   params: {},
   assets: { mesh: "mesh" },
@@ -243,7 +234,7 @@ export const fxRandomSceneMeshPoint = defineNode({
   phase: "spawn",
   phaseFlexible: true,
   category: "spawn",
-  inputs: SURFACE_POINT_INPUTS,
+  inputs: RANDOM_POINT_INPUTS,
   outputs: OBJECT_POINT_OUTPUTS,
   params: {},
   assets: { mesh: "sceneMesh" },
@@ -288,7 +279,7 @@ export const fxRandomSkinnedMeshPoint = defineNode({
   phase: "spawn",
   phaseFlexible: true,
   category: "spawn",
-  inputs: SURFACE_POINT_INPUTS,
+  inputs: RANDOM_POINT_INPUTS,
   outputs: OBJECT_POINT_OUTPUTS,
   params: {},
   assets: { mesh: "skinnedMesh" },
@@ -413,7 +404,8 @@ export const fxSdfSample = defineNode({
   build: ({ inputs, assets, local, fn }) => {
     const volume = assets["volume"];
     if (volume === undefined) {
-      return { distance: fn.lit(FX_NO_SURFACE_DISTANCE), normal: fn.litVec(0, 1, 0) };
+      const [x, y, z, distance] = FX_NO_SURFACE_CONTACT;
+      return { distance: fn.lit(distance), normal: fn.litVec(x, y, z) };
     }
     const position = inputs["position"];
     const boxMin = inputs["boxMin"];
@@ -456,49 +448,9 @@ export const fxSdfSample = defineNode({
   },
 });
 
-/**
- * The signed distance from `position` to the opaque scene the emitter's camera sees, and the
- * normal there, both in world space - read from the camera's depth (see `fxSetCameraDepth`), the
- * frame before. The surface is the one in front of or around the point along the view: a point
- * more than `thickness` behind it is behind an occluder, and finds none, as does a point off screen
- * or behind the camera. The depth reaches only the GPU simulation - simulated on the CPU, it finds
- * no surface.
- */
-export const fxSceneDepthSample = defineNode({
-  type: "scene-depth-sample",
-  domain: "behavior",
-  phase: "update",
-  phaseFlexible: true,
-  category: "force",
-  inputs: {
-    position: { type: "vec3", default: { targetInput: "PARTICLE_POSITION" } },
-    thickness: { type: "float", value: 0.5, min: 0, step: 0.05 },
-  },
-  outputs: { distance: { type: "float" }, normal: { type: "vec3" } },
-  params: {},
-  readsSceneDepth: true,
-  reads: SPACE_READS,
-  build: ({ inputs, target, local, fn }) => {
-    const space = { target, local, fn };
-    const contact = local(
-      "dc",
-      fn.call(
-        "sceneDepthContact",
-        simulationToWorld(inputs["position"], "point", space),
-        inputs["thickness"],
-      ),
-    );
-    return {
-      distance: fn.swizzle(contact, "w"),
-      normal: worldToSimulation(fn.swizzle(contact, "xyz"), "normal", space),
-    };
-  },
-});
-
 export const FX_BEHAVIOR_ASSET_NODES: readonly FXNodeDefinition[] = [
   fxRandomMeshPoint,
   fxRandomSceneMeshPoint,
   fxRandomSkinnedMeshPoint,
   fxSdfSample,
-  fxSceneDepthSample,
 ];

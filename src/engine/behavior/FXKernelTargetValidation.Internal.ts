@@ -196,7 +196,7 @@ export function validateKernelTarget(
   }
 
   if (target.killSlot !== undefined) {
-    errors.push(...killSlotErrors(target, phase, seenOutputs));
+    errors.push(...killSlotErrors(target, seenOutputs));
   }
   if (target.signals === true && phase === "spawn") {
     errors.push({
@@ -368,21 +368,13 @@ function atBirthErrors(
   return errors;
 }
 
-/** A kill slot needs an update kernel and the lifecycle it acts on, and a name of its own. */
+/** A kill slot needs the lifecycle it acts on, and a name of its own. */
 function killSlotErrors(
   target: FXKernelTarget,
-  phase: "spawn" | "update",
   outputSlots: ReadonlySet<string>,
 ): FXCompilerError[] {
   const errors: FXCompilerError[] = [];
   const slot = target.killSlot ?? "";
-  if (phase === "spawn") {
-    errors.push({
-      code: "kill-slot-in-spawn",
-      message: `target "${target.name}" declares a kill slot, but only an update kernel can kill`,
-      params: { targetName: target.name },
-    });
-  }
   if (!hasCoreLifecycle(target)) {
     errors.push({
       code: "kill-slot-needs-lifecycle",

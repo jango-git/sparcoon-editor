@@ -6,9 +6,9 @@ import { FX_VALUE_TYPES } from "../core/socket/FXValueType";
 import { bufferAccess } from "./FXKernelShared.Internal";
 
 /**
- * The update's lifecycle epilogue for both tiers. A kill sets `age = max(age, lifetime)`, so it
- * reads as an ordinary death. The graph never writes `age`. Aging by `dt` follows in this epilogue
- * on the GPU and in the runtime (`advanceAges`) on JS.
+ * The lifecycle epilogue for both tiers. A kill sets `age = max(age, lifetime)`, so it reads as an
+ * ordinary death - in the spawn, a particle dead at birth. The graph never writes `age`. Aging by
+ * `dt` follows in the update's epilogue on the GPU and in the runtime (`advanceAges`) on JS.
  */
 
 export const FX_KILL_SLOT = "kill";
@@ -71,6 +71,20 @@ const COMPONENTS = ["x", "y", "z", "w"] as const;
 /** The GLSL test of a dead slot, read from the lifecycle input; see {@link deadSlotJS}. */
 export function deadSlotGLSL(lifecycleIn: string): string {
   return `${lifecycleIn}.${COMPONENTS[FX_AGE]} >= ${lifecycleIn}.${COMPONENTS[FX_LIFETIME]}`;
+}
+
+/** The GLSL age of a newborn of `birthAge`: killed when `kill` says so (if bound), against the
+ *  lifetime the spawn already wrote to `lifecycleOut`. */
+export function bornLifecycleAgeGLSL(
+  lifecycleOut: string,
+  birthAge: string,
+  kill: string | undefined,
+): string {
+  if (kill === undefined) {
+    return birthAge;
+  }
+  const lifetime = `${lifecycleOut}.${COMPONENTS[FX_LIFETIME]}`;
+  return `(${kill} > ${glslFloat(FX_KILL_THRESHOLD)} ? max(${birthAge}, ${lifetime}) : ${birthAge})`;
 }
 
 /** The GLSL age after this update: killed when `kill` says so (if bound), then aged. */

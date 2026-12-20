@@ -1,10 +1,18 @@
 import { FX_SURFACE_TEXEL_FLOATS, fxObjectInputNames } from "sparcoon";
-import { FX_NO_SURFACE_DISTANCE } from "sparcoon/helpers";
 
 import type { FXGLSLTypeName, FXValueType } from "../socket/FXValueType";
 import { isMatrixType, matrixDimension, NUMERIC_VALUE_TYPES } from "../socket/FXValueType";
 import type { FXCallSignature } from "./FXExprBuilder";
 import type { FXGLSLHelperName, FXJSHelperName } from "./FXHelpers.Internal";
+import {
+  dotOperationsOf,
+  fixedOperations,
+  FX_CLAMP_WEIGHT,
+  FX_CROSS_OPERATIONS,
+  FX_SQRT_WEIGHT,
+  FX_TEXTURE_FETCH_OPERATIONS,
+} from "./FXOperationWeights.Internal";
+import { sceneDepthFunctionDefinitions } from "./FXSceneDepthFunctions.Internal";
 import { noiseFunctionDefinitions } from "./noise/FXNoiseFunctions.Internal";
 import { FX_SEED_HASH_CALL_OPERATIONS } from "./noise/FXSeedHash.Internal";
 
@@ -68,9 +76,6 @@ export interface FXFunctionDef {
   readonly operations: (call: FXCallShape) => number;
 }
 
-/** The operations of one texture fetch, a texel of a data texture or a filtered sample. */
-export const FX_TEXTURE_FETCH_OPERATIONS = 8;
-
 /** `weight` operations per component of the result: 1 for a builtin that runs as one instruction a
  *  lane, more for a transcendental one. */
 export function perComponent(weight: number): (call: FXCallShape) => number {
@@ -80,22 +85,11 @@ export function perComponent(weight: number): (call: FXCallShape) => number {
 /** The weight of a transcendental builtin (`sin`, `exp`, `pow`, ...) on the special-function unit. */
 const TRANSCENDENTAL = 4;
 
-/** A square root or its inverse. */
-const SQRT_WEIGHT = 2;
-
-/** `clamp`: a min and a max. */
-const CLAMP_WEIGHT = 2;
-
 /** `mix`: `a + t * (b - a)`, a subtract, a multiply and an add. */
 const MIX_WEIGHT = 3;
 
 /** `smoothstep`: the scaled and clamped position and the Hermite polynomial. */
 const SMOOTHSTEP_WEIGHT = 8;
-
-/** A fixed count, whatever the call's types. */
-export function fixedOperations(count: number): () => number {
-  return () => count;
-}
 
 /** The side of the matrix `type`, which every matrix function takes. */
 function matrixSideOf(type: FXValueType | undefined): 2 | 3 | 4 {
@@ -111,9 +105,9 @@ function firstArgumentComponents({ args }: FXCallShape): number {
   return args[0]?.components ?? 1;
 }
 
-/** A dot product of N components: N multiplies and N - 1 adds. */
+/** A dot product of the first argument's width. */
 function dotOperations(call: FXCallShape): number {
-  return 2 * firstArgumentComponents(call) - 1;
+  return dotOperationsOf(firstArgumentComponents(call));
 }
 
 /** Cofactor-expansion counts of the baseline-safe matrix helpers, by side. */
@@ -126,10 +120,6 @@ const RAND_OPERATIONS = FX_SEED_HASH_CALL_OPERATIONS[1];
 
 /** A read of a uniform array by its index. */
 const UNIFORM_ARRAY_READ_OPERATIONS = 1;
-
-/** The scene depth contact: five depth fetches, the projection and five unprojections (~120), the
- *  normal's differences, cross and normalize (~45), and the checks and the distance (~20). */
-const SCENE_DEPTH_CONTACT_OPERATIONS = 185;
 
 const NUMERIC = NUMERIC_VALUE_TYPES;
 const VECTORS: readonly FXGLSLTypeName[] = ["vec2", "vec3", "vec4"];
@@ -185,7 +175,7 @@ const UNARY_MATH_WEIGHTS: Readonly<Record<string, number>> = {
   atan: TRANSCENDENTAL,
   exp: TRANSCENDENTAL,
   log: TRANSCENDENTAL,
-  sqrt: SQRT_WEIGHT,
+  sqrt: FX_SQRT_WEIGHT,
 };
 
 /** mat2 / mat3 / mat4 - the square matrix types the matrix functions overload over. */
@@ -268,7 +258,7 @@ function buildFunctions(): Map<string, FXFunctionDef> {
 
   definitions.push({
     name: "clamp",
-    operations: perComponent(CLAMP_WEIGHT),
+    operations: perComponent(FX_CLAMP_WEIGHT),
     signatures: [
       ...NUMERIC.map((type) => ({ args: [type, type, type] as const, result: type })),
       ...VECTORS.map((type) => ({ args: [type, "float", "float"] as const, result: type })),
@@ -345,7 +335,7 @@ function buildFunctions(): Map<string, FXFunctionDef> {
   definitions.push({
     name: "length",
     signatures: VECTORS.map((type) => ({ args: [type], result: "float" as const })),
-    operations: (call) => dotOperations(call) + SQRT_WEIGHT,
+    operations: (call) => dotOperations(call) + FX_SQRT_WEIGHT,
     js: noScalarJS("length"),
     crossComponent: true,
   });
@@ -359,7 +349,7 @@ function buildFunctions(): Map<string, FXFunctionDef> {
   definitions.push({
     name: "normalize",
     signatures: VECTORS.map((type) => ({ args: [type], result: type })),
-    operations: (call) => dotOperations(call) + SQRT_WEIGHT + firstArgumentComponents(call),
+    operations: (call) => dotOperations(call) + FX_SQRT_WEIGHT + firstArgumentComponents(call),
     js: noScalarJS("normalize"),
     crossComponent: true,
   });
@@ -367,7 +357,7 @@ function buildFunctions(): Map<string, FXFunctionDef> {
   definitions.push({
     name: "cross",
     signatures: [{ args: ["vec3", "vec3"] as const, result: "vec3" as const }],
-    operations: fixedOperations(6),
+    operations: fixedOperations(FX_CROSS_OPERATIONS),
     js: noScalarJS("cross"),
     crossComponent: true,
   });
@@ -504,20 +494,7 @@ function buildFunctions(): Map<string, FXFunctionDef> {
     js: (args) => `${args[0]}[${args[1]}]`,
   });
 
-  // The surface of the scene depth at a world-space point, as `vec4(normal, distance)` - see
-  // FX_GLSL_SCENE_DEPTH_CONTACT. The depth reaches only the GPU simulation: on the CPU, as where
-  // the GPU has no depth to read, there is no surface.
-  definitions.push({
-    name: "sceneDepthContact",
-    signatures: [{ args: ["vec3", "float"], result: "vec4" }],
-    operations: fixedOperations(SCENE_DEPTH_CONTACT_OPERATIONS),
-    standardOnly: true,
-    packed: true,
-    glslStandard: (args) => `fxSceneDepthContact(${args[0]}, ${args[1]})`,
-    glslStandardHelper: "FX_GLSL_SCENE_DEPTH_CONTACT",
-    // The component index comes last, after the point's three components and the thickness.
-    js: (args) => `[${NO_SURFACE_CONTACT.join(", ")}][${args[4]}]`,
-  });
+  definitions.push(...sceneDepthFunctionDefinitions());
 
   return new Map(definitions.map((definition) => [definition.name, definition]));
 }
@@ -531,9 +508,6 @@ function texelReadJS(
 ): string {
   return `${array}[${String(texel)} * ${String(FX_SURFACE_TEXEL_FLOATS)} + ${String(component)}]`;
 }
-
-/** `sceneDepthContact` where there is no surface: an up normal and the no-surface distance. */
-const NO_SURFACE_CONTACT = [0, 1, 0, FX_NO_SURFACE_DISTANCE] as const;
 
 export const FX_FUNCTIONS: ReadonlyMap<string, FXFunctionDef> = buildFunctions();
 

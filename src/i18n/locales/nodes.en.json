@@ -1,6 +1,6 @@
 {
   "$out": {
-    "description": "The surface sink: wire the base color into Color (required) and, optionally, per-particle/per-vertex transforms. Render Mode picks how alpha composites - blending (Additivity Factor 0=over..1=additive), alphaHash (stochastic), alphaTest (hard cutout at Alpha Threshold), or opaque; Additivity Factor shows only in blending and Alpha Threshold in every mode but opaque; Intensity (1 when unwired) multiplies the color alone, never its alpha, in every mode - in blending an additive fragment's light is its color times its alpha, so Intensity is the way to dim or brighten a glow. With Cast Shadow on, the shadow keeps the fragments whose alpha reaches Shadow Threshold, in every mode, opaque included - raise it to shrink the shadow to the dense core, lower it to widen it; unwired, the shadow ends where the visible surface does. Geometry picks the primitive or a custom mesh asset, or for a particle emitter variants: several mesh assets, of which each particle draws one, by their weights or by the index wired into Variant; for a particle emitter, Sort Every N re-sorts particles back-to-front every N frames (0 = off). In a trail graph the sink draws a band behind every particle instead: Width sets the band's width (0.1 when unwired), Trail Points how many recorded points of each particle's path it keeps, and Point Interval the seconds between two points. Draw Particles off simulates an emitter's particles without drawing them, for an emitter shown by its trail or ribbon alone; it then neither sorts nor casts shadows. In a ribbon graph the sink draws a band through the particles in the order they were born, each joined to the one born right after it: Width as in a trail, and UV picks how the x of UV runs along it from the newest particle - stretch is each point's age over its lifetime, tile repeats every Tile Particles particles. With Head on, while a play emits from the emitter, the ribbon reaches on from its newest particle to the particle a birth would seed now. The spawn computes it every frame, so a random spawn shape moves it every frame. Section breaks it into ribbons of that many particles each, by birth, so a burst of that many draws one ribbon; every spawn of the emitter must then be a burst of a multiple of it.",
+    "description": "The surface sink: wire the base color into Color (required) and, optionally, per-particle/per-vertex transforms. On a particle, Particle Transform and Vertex Transform turn, scale and move its geometry relative to the particle's position, which is added to them on its own, so the position of a transform wired here is an offset from the particle, never the Position of Builtin Attribute itself. Render Mode picks how alpha composites - blending (Additivity Factor 0=over..1=additive), alphaHash (stochastic), alphaTest (hard cutout at Alpha Threshold), or opaque; Additivity Factor shows only in blending and Alpha Threshold in every mode but opaque; Intensity (1 when unwired) multiplies the color alone, never its alpha, in every mode - in blending an additive fragment's light is its color times its alpha, so Intensity is the way to dim or brighten a glow. With Cast Shadow on, the shadow keeps the fragments whose alpha reaches Shadow Threshold, in every mode, opaque included - raise it to shrink the shadow to the dense core, lower it to widen it; unwired, the shadow ends where the visible surface does. Geometry picks the primitive or a custom mesh asset, or for a particle emitter variants: several mesh assets, of which each particle draws one, by their weights or by the index wired into Variant; for a particle emitter, Sort Every N re-sorts particles back-to-front every N frames (0 = off). In a trail graph the sink draws a band behind every particle instead: Width sets the band's width (0.1 when unwired), Trail Points how many recorded points of each particle's path it keeps, and Point Interval the seconds between two points. Draw Particles off simulates an emitter's particles without drawing them, for an emitter shown by its trail or ribbon alone; it then neither sorts nor casts shadows. In a ribbon graph the sink draws a band through the particles in the order they were born, each joined to the one born right after it: Width as in a trail, and UV picks how the x of UV runs along it from the newest particle - stretch is each point's age over its lifetime, tile repeats every Tile Particles particles. With Head on, while a play emits from the emitter, the ribbon reaches on from its newest particle to the particle a birth would seed now. The spawn computes it every frame, so a random spawn shape moves it every frame. Section breaks it into ribbons of that many particles each, by birth, so a burst of that many draws one ribbon; every spawn of the emitter must then be a burst of a multiple of it.",
     "inputs": {
       "additivity": {
         "label": "Additivity Factor"
@@ -74,8 +74,11 @@
     "label": "Route"
   },
   "$spawn": {
-    "description": "The spawn sink: values wired here are written once, at particle birth (initial position, lifetime and any declared attributes). Try GPU Simulation asks both the live preview and the exporter to also compile this behavior graph to run on the GPU (WebGL2) - a best-effort request, not a guarantee: a graph using a JS-only construct falls back to the CPU simulation for this emitter, and the GPU version only actually runs on a device that supports it. Expected Capacity is the most particles this emitter holds at once, on the CPU and the GPU alike - it never grows, and a birth into a full emitter replaces the oldest particle, so set it to at least the peak number alive; changing it rebuilds the emitter and restarts playback. Simulation Space is where the particles and every value of the emitter's graphs live. In World they stay where they were born as the emitter moves. In Emitter they live in the emitter's own frame and move, turn and scale with it. Changing it rebuilds the emitter and restarts playback.",
+    "description": "The spawn sink: values wired here are written once, at particle birth (initial position, lifetime and any declared attributes). Try GPU Simulation asks both the live preview and the exporter to also compile this behavior graph to run on the GPU (WebGL2) - a best-effort request, not a guarantee: a graph using a JS-only construct falls back to the CPU simulation for this emitter, and the GPU version only actually runs on a device that supports it. Expected Capacity is the most particles this emitter holds at once, on the CPU and the GPU alike - it never grows, and a birth into a full emitter replaces the oldest particle, so set it to at least the peak number alive; changing it rebuilds the emitter and restarts playback. Simulation Space is where the particles and every value of the emitter's graphs live. In World they stay where they were born as the emitter moves. In Emitter they live in the emitter's own frame and move, turn and scale with it. Changing it rebuilds the emitter and restarts playback. Kill ends a particle at its birth when its value is above 0.5: it is neither born nor dies, so no birth or death reactions fire.",
     "inputs": {
+      "kill": {
+        "label": "Kill"
+      },
       "lifetime": {
         "label": "Lifetime"
       },
@@ -1564,7 +1567,7 @@
     ]
   },
   "scene-depth-sample": {
-    "description": "The signed distance from Position to the opaque scene the emitter's camera sees, and the normal there facing the camera, both in the simulation space, read from the camera's depth of the frame before. A point more than Thickness behind the surface is behind an occluder and finds none, as does a point off screen or behind the camera. Only the GPU simulation reads the depth: simulated on the CPU, it finds no surface. Wire it into Field Collision to bounce particles off the scene.",
+    "description": "The signed distance from Position to the opaque scene the emitter's camera sees, and the normal there facing the camera, both in the simulation space, read from the camera's depth of the frame before. A point more than Thickness behind the surface is behind an occluder and finds none, as does a point off screen or behind the camera. A texel of the depth whose neighbours on an axis all lie across a gap in depth, as on a wire in front of a farther wall, has no surface either. Only the GPU simulation reads the depth: simulated on the CPU, it finds no surface. Wire it into Field Collision to bounce particles off the scene.",
     "inputs": {
       "position": {
         "label": "Position"
@@ -1583,6 +1586,50 @@
       }
     },
     "searchTags": ["depth", "scene", "buffer", "collision", "surface", "screen", "distance"]
+  },
+  "random-depth-point": {
+    "description": "A random point of the opaque scene the emitter's camera sees, and the normal there facing the camera, both in the simulation space, read from the camera's depth of the frame before. Up to Tries points of the view are drawn until one lands on the scene. With Normal Filter on, the surface's normal must also be within Angle degrees of Direction. Density Surface spreads the points evenly over the scene's surfaces: surfaces closer than Reference Distance are thinned to the density of one facing the camera at that distance, farther ones get fewer points. Density Screen spreads them evenly over the view. Screen without Normal Filter is the cheapest: it reads no normal in its tries. Normal Filter and Density Surface never land on a texel whose neighbours on an axis all lie across a gap in depth, as on a wire in front of a farther wall. Missed is 1 where no try found a point: wire it into Kill on the Spawn sink. The emitter's rate is the number of births it tries, and how many land depends on the scene. Only the GPU simulation reads the depth: simulated on the CPU, it always misses.",
+    "inputs": {
+      "angle": {
+        "label": "Angle"
+      },
+      "direction": {
+        "label": "Direction"
+      },
+      "referenceDistance": {
+        "label": "Reference Distance"
+      },
+      "salt": {
+        "label": "Salt"
+      },
+      "seed": {
+        "label": "Seed"
+      }
+    },
+    "label": "Random Depth Point",
+    "outputs": {
+      "missed": {
+        "label": "Missed"
+      },
+      "normal": {
+        "label": "Normal"
+      },
+      "position": {
+        "label": "Position"
+      }
+    },
+    "params": {
+      "density": {
+        "label": "Density"
+      },
+      "normalFilter": {
+        "label": "Normal Filter"
+      },
+      "tries": {
+        "label": "Tries"
+      }
+    },
+    "searchTags": ["random", "point", "depth", "scene", "surface", "screen", "splash", "emit"]
   },
   "builtin-attribute": {
     "description": {

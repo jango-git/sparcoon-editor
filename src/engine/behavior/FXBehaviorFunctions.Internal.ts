@@ -1,4 +1,5 @@
-import { fixedOperations, type FXFunctionDef } from "../core/ir/FXFunctions.Internal";
+import type { FXFunctionDef } from "../core/ir/FXFunctions.Internal";
+import { fixedOperations } from "../core/ir/FXOperationWeights.Internal";
 import { FX_SEED_HASH_CALL_OPERATIONS } from "../core/ir/noise/FXSeedHash.Internal";
 
 export const FX_SEEDED_RANDOM = "seededRandom";

@@ -28,7 +28,7 @@ const DEPTH_UNIFORMS = [
   `uniform sampler2D ${FX_TRANSFORM_FEEDBACK_SCENE_DEPTH_UNIFORM};`,
   `uniform mat4 ${FX_TRANSFORM_FEEDBACK_VIEW_PROJECTION_UNIFORM};`,
   `uniform mat4 ${FX_TRANSFORM_FEEDBACK_INVERSE_VIEW_PROJECTION_UNIFORM};`,
-  `uniform vec3 ${FX_TRANSFORM_FEEDBACK_SCENE_DEPTH_FRAME_UNIFORM};`,
+  `uniform vec4 ${FX_TRANSFORM_FEEDBACK_SCENE_DEPTH_FRAME_UNIFORM};`,
 ];
 
 /** A Depth Sample at the particle's position, storing its distance and normal. */

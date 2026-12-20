@@ -94,7 +94,7 @@ export interface FXCompiledKernelPhase extends FXKernelResourceFields {
   readonly writes: readonly FXKernelWrite[];
   /** Target-provided statements injected at the bottom of the loop (e.g. integration). */
   readonly epilogue: readonly string[];
-  /** The bound kill value (a float expression); update phase only. */
+  /** The bound kill value (a float expression). */
   readonly kill?: string;
   /** The bound signals, each its name and value (a float expression), in the update phase only.
    *  A signal's place here is its index in the artifact's `signals`. */

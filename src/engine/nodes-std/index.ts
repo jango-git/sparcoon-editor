@@ -7,6 +7,7 @@ import { FX_BEHAVIOR_COLLISION_NODES } from "./behavior/collision";
 import { FX_BEHAVIOR_FORCE_NODES } from "./behavior/forces";
 import { FX_BEHAVIOR_INTEGRATE_NODES } from "./behavior/integrate";
 import { FX_BEHAVIOR_MATH_NODES } from "./behavior/math";
+import { FX_BEHAVIOR_SCENE_DEPTH_NODES } from "./behavior/sceneDepth";
 import { FX_BEHAVIOR_SPAWN_NODES } from "./behavior/spawn";
 import { FX_RENDER_CONTENT_NODES } from "./render/content";
 import { FX_RENDER_EFFECT_NODES } from "./render/effects";
@@ -28,6 +29,7 @@ export const FX_STANDARD_NODES: readonly FXNodeDefinition[] = [
   ...FX_BEHAVIOR_COLLISION_NODES,
   ...FX_BEHAVIOR_SPAWN_NODES,
   ...FX_BEHAVIOR_ASSET_NODES,
+  ...FX_BEHAVIOR_SCENE_DEPTH_NODES,
   ...FX_RENDER_SOURCE_NODES,
   ...FX_RENDER_CONTENT_NODES,
   ...FX_RENDER_EFFECT_NODES,

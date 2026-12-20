@@ -306,7 +306,10 @@ export function validateBehavior(
     const spawnView = buildPhaseView(graph, FXBehaviorPhase.SPAWN, phaseOf);
     errors.push(
       ...validateKernelTarget(targets.spawn, "spawn"),
-      ...validateGraph(spawnView, targets.spawn).errors,
+      ...validateGraph(spawnView, {
+        ...targets.spawn,
+        outputs: bindableSlots(targets.spawn, spawnView),
+      }).errors,
       ...detectOverlappingWrites(spawnView, targets.spawn),
       ...detectPhasePairErrors(targets.spawn, targets.update),
     );

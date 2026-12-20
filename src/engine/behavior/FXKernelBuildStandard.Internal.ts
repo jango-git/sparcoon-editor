@@ -26,7 +26,11 @@ import type {
   FXKernelResourceFields,
   FXKernelWrite,
 } from "./FXCompiledKernel";
-import { agedLifecycleAgeGLSL, deadSlotGLSL } from "./FXKernelLifecycle.Internal";
+import {
+  agedLifecycleAgeGLSL,
+  bornLifecycleAgeGLSL,
+  deadSlotGLSL,
+} from "./FXKernelLifecycle.Internal";
 import { kernelResourceFields } from "./FXKernelShared.Internal";
 import {
   FIXED_UNIFORMS,
@@ -236,7 +240,10 @@ export function assembleTransformFeedbackProgram(
       : [`${type} ${name} = ${type}(0.0);`];
   });
   const lifecycleBirthOverride = new Map([
-    [FX_AGE, BIRTH_AGE_LOCAL],
+    [
+      FX_AGE,
+      bornLifecycleAgeGLSL(glslOutVaryingName(FX_CORE_LIFECYCLE), BIRTH_AGE_LOCAL, spawn.kill),
+    ],
     [FX_ID, `${newbornLifecycle}[${String(FX_ID)}]`],
   ]);
 

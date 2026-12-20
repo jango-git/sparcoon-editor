@@ -3,7 +3,7 @@ import { fxExternalSampleFunction } from "sparcoon/editor";
 import { FXCompilerErrorException } from "../../core/compiler/FXCompilerError";
 import type { FXExpr } from "../../core/ir/FXExpr";
 import { litVec, raw } from "../../core/ir/FXExprBuilder";
-import { FX_TEXTURE_FETCH_OPERATIONS } from "../../core/ir/FXFunctions.Internal";
+import { FX_TEXTURE_FETCH_OPERATIONS } from "../../core/ir/FXOperationWeights.Internal";
 import type { FXNodeMeta } from "../../core/nodes/FXSocketSpec";
 import type { FXSocketDescriptor } from "../../core/socket/FXSocket";
 import { FX_VALUE_TYPES } from "../../core/socket/FXValueType";

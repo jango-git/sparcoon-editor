@@ -149,7 +149,7 @@ export interface FXCompiledPhaseStandard extends FXKernelResourceFields {
   readonly uniforms: readonly FXKernelUniform[];
   readonly body: readonly string[];
   readonly writes: readonly FXKernelWrite[];
-  /** The bound kill value (a float variable); update phase only. */
+  /** The bound kill value (a float variable). */
   readonly kill?: string;
   /** Its resources are declared uniforms too (see {@link FXKernelResourceFields}), not bindings. */
   readonly bindings: Readonly<Record<string, FXKernelBindingHandle>>;

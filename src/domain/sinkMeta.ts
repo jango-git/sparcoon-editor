@@ -274,18 +274,22 @@ function builtinSockets(
 }
 
 // Behavior sink builtins: the whole `position` vec3 (not per-axis slots), plus the birth-only
-// `lifetime` at spawn only and `kill` at update only. Types come from the engine target so they
-// never drift.
+// `lifetime` at spawn only, and `kill` on both. Types come from the engine target so they never
+// drift.
 const behaviorTargets = buildParticleBehaviorTargets();
-const SPAWN_SINK_BUILTINS: readonly FXSocketMeta[] = builtinSockets(behaviorTargets.spawn.outputs, [
-  "position",
-  "lifetime",
-]);
+
+/** The kill socket of a behavior target that has a kill slot. */
+function killSockets(target: { readonly killSlot?: string }): readonly FXSocketMeta[] {
+  return target.killSlot === undefined ? [] : [slotSocket(killSlotOutput(target.killSlot))];
+}
+
+const SPAWN_SINK_BUILTINS: readonly FXSocketMeta[] = [
+  ...builtinSockets(behaviorTargets.spawn.outputs, ["position", "lifetime"]),
+  ...killSockets(behaviorTargets.spawn),
+];
 const UPDATE_SINK_BUILTINS: readonly FXSocketMeta[] = [
   ...builtinSockets(behaviorTargets.update.outputs, ["position"]),
-  ...(behaviorTargets.update.killSlot === undefined
-    ? []
-    : [slotSocket(killSlotOutput(behaviorTargets.update.killSlot))]),
+  ...killSockets(behaviorTargets.update),
 ];
 /** Whether the surface sink shows a slot in a render mode: `additivity` only when blending, the
  *  `alphaThreshold` cutoff in every mode but opaque, `variant` only with variants to pick from,

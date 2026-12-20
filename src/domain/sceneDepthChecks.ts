@@ -1,6 +1,6 @@
 /**
  * Depth Fade needs a render mode that writes no depth, which the runtime enforces too. Depth Sample
- * reads depth only on the GPU.
+ * and Random Depth Point read depth only on the GPU.
  */
 
 import type { FXCompilerError } from "../engine/core/compiler/FXCompilerError";
@@ -35,7 +35,7 @@ export function depthFadeModeErrors(
 /**
  * A warning on every reachable node of `behavior` reading the scene depth when its emitter is not
  * simulated on the GPU (`gpuSimulated`: a GPU kernel compiled for it) - the CPU simulation has no
- * depth, so a Depth Sample there finds no surface.
+ * depth, so a Depth Sample there finds no surface and a Random Depth Point always misses.
  */
 export function cpuSceneDepthWarnings(
   behavior: FXGraph<FXGraphNode>,
@@ -49,7 +49,7 @@ export function cpuSceneDepthWarnings(
     .map((id) => ({
       code: "scene-depth-on-cpu",
       message:
-        "Depth Sample reads the scene depth only in the GPU simulation - turn Try GPU Simulation " +
+        "This node reads the scene depth only in the GPU simulation - turn Try GPU Simulation " +
         "on, and keep the emitter from being the source of a reaction",
       nodeId: id,
     }));

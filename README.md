@@ -67,8 +67,10 @@ An effect is a root **VFX group** and the objects in it:
 
 Every graph ends in sinks, the nodes its results flow into:
 
-- **Spawn** - values at a particle's birth: position, velocity, lifetime, attributes. The emitter's
-  capacity, GPU simulation and [simulation space](#simulation-space) are set here too.
+- **Spawn** - values at a particle's birth: position, velocity, lifetime, attributes, and killing
+  the particle at birth, for example where Random Depth Point finds no point. A particle killed at
+  birth fires no birth or death reactions. The emitter's capacity, GPU simulation and
+  [simulation space](#simulation-space) are set here too.
 - **Update** - values at every simulation step, and killing a particle, for example when it touches
   a collider.
 - **Surface** - color, particle shape (billboard, primitive or mesh), blend mode, sorting and
@@ -79,10 +81,10 @@ Every graph ends in sinks, the nodes its results flow into:
 - **Surface** of a ribbon graph - the band's color and width, and how its UV runs along it: each
   point's age over its lifetime, or a repeat every few particles. A ribbon joins each particle to
   the one born right after it, so it follows one stream of births, as a play makes; bursts of
-  several particles and reactions weave it between them. Section breaks it into separate ribbons
-  of that many particles each, such as one per burst of that many. With Head on, while a play
-  emits, the ribbon reaches on to the particle a birth would seed now, so it does not lag behind a
-  moving emitter.
+  several particles and reactions weave it between them, and a particle killed at birth breaks it.
+  Section breaks it into separate ribbons of that many particles each, such as one per burst of
+  that many. With Head on, while a play emits, the ribbon reaches on to the particle a birth would
+  seed now, so it does not lag behind a moving emitter.
 
 If a material does not fit the device limits, its graph is marked with an error for WebGL2 or a
 warning for WebGL1.
@@ -150,12 +152,29 @@ some nodes depends on the tier.
 An emitter simulates on the GPU if that is enabled (the default), the graph allows it and the device
 supports it, and on the CPU otherwise.
 
-Depth Fade and Depth Sample read the depth of the opaque scene. In the preview that is the preview
-scene (the studio ground or an uploaded scene) as the viewport camera sees it. In a game it is the
-depth the game gives the camera, as the
+Depth Fade, Depth Sample and Random Depth Point read the depth of the opaque scene. In the preview
+that is the preview scene (the studio ground or an uploaded scene) as the viewport camera sees it.
+In a game it is the depth the game gives the camera, as the
 [runtime's README](https://github.com/jango-git/sparcoon#scene-depth) shows. Depth Fade works only
-in the blending render mode. Depth Sample collides only in the GPU simulation. On the CPU it finds
-no surface, and the node is marked with a warning.
+in the blending render mode. Depth Sample and Random Depth Point read the depth only in the GPU
+simulation. On the CPU Depth Sample finds no surface, Random Depth Point always misses, and the
+node is marked with a warning.
+
+Random Depth Point gives a birth a point on the surfaces in view, for example for splashes on the
+ground. Wire its Missed into Kill on the Spawn sink, so a birth that found no point dies. Each
+birth draws up to Tries points of the view and takes the first one on the scene. With Normal
+Filter on, the surface's normal must also be within Angle of Direction. Density chooses how the
+points spread:
+
+- **Surface** - evenly over the scene's surfaces up to Reference Distance from the camera: closer
+  surfaces are thinned to the density of one facing the camera at that distance, farther ones get
+  fewer points.
+- **Screen** - evenly over the view, so a near surface gets more points per square meter than a far
+  one.
+
+The emitter's rate counts the births tried. How many land depends on what the camera sees, and more
+Tries land more of them at a higher cost. Screen without Normal Filter costs the least, as its
+tries read no normal.
 
 ## Simulation space
 
@@ -235,7 +254,7 @@ it at High again.
 - A `.glb` dropped on the **Scenes** section, or a `.gltf` with its buffers and images embedded,
   becomes a preview scene. It is kept whole, with its materials and textures. The viewport's Scene
   tab draws one scene around the effect: **Studio** (the ground) or an uploaded one. Shadows fall
-  on it, and Depth Fade and Depth Sample read its depth. Animations in the file do not play. A
+  on it, and Depth Fade, Depth Sample and Random Depth Point read its depth. Animations in the file do not play. A
   scene is saved in the project and is not exported. Most presets come with a scene of their own.
 - Meshes and scenes may be meshopt-compressed. A file with Draco geometry or KTX2 textures does not
   load.

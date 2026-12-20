@@ -93,7 +93,7 @@ export const SCENE_DEPTH_UNIFORMS: readonly FXKernelUniform[] = [
   { glslTypeName: "sampler2D", name: FX_TRANSFORM_FEEDBACK_SCENE_DEPTH_UNIFORM },
   { glslTypeName: "mat4", name: FX_TRANSFORM_FEEDBACK_VIEW_PROJECTION_UNIFORM },
   { glslTypeName: "mat4", name: FX_TRANSFORM_FEEDBACK_INVERSE_VIEW_PROJECTION_UNIFORM },
-  { glslTypeName: "vec3", name: FX_TRANSFORM_FEEDBACK_SCENE_DEPTH_FRAME_UNIFORM },
+  { glslTypeName: "vec4", name: FX_TRANSFORM_FEEDBACK_SCENE_DEPTH_FRAME_UNIFORM },
 ];
 
 /** The uniform vectors `uniforms` take by the runtime's packing rule. A sampler takes a texture

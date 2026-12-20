@@ -101,9 +101,9 @@ export interface FXKernelTarget {
   readonly preamble?: readonly string[];
   readonly integration?: readonly FXKernelIntegration[];
   /**
-   * The slot that kills a particle early: a float, killing above `FX_KILL_THRESHOLD`. Not an
-   * output - it writes no storage, the lifecycle epilogue applies it. Update targets only; needs
-   * the core `lifecycle` buffer.
+   * The slot that kills a particle early: a float, killing above `FX_KILL_THRESHOLD`, at its
+   * birth on a spawn target. Not an output - it writes no storage, the lifecycle epilogue applies
+   * it. Needs the core `lifecycle` buffer.
    */
   readonly killSlot?: string;
   /**
@@ -411,6 +411,7 @@ export function buildParticleBehaviorTargets(
       ...inheritInputs(inheritPlan),
     ],
     outputs: [...writeOutputs(true), ...attributeSlotEntries],
+    killSlot: FX_KILL_SLOT,
     birth: true,
     simulationSpace,
     ...(inheritPlan.layout.stride === 0 ? {} : { inherit: inheritPlan }),

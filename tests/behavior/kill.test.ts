@@ -1,7 +1,7 @@
 import { FX_AGE, FX_CORE_LIFECYCLE, FX_LIFETIME } from "sparcoon";
 import { describe, expect, it } from "vitest";
 
-import { sinkMeta, UPDATE_SINK_TYPE } from "../../src/domain/sinkMeta";
+import { sinkMeta, SPAWN_SINK_TYPE, UPDATE_SINK_TYPE } from "../../src/domain/sinkMeta";
 import type { FXBehaviorNode } from "../../src/engine/behavior/FXBehaviorNode";
 import {
   assembleTransformFeedbackProgram,
@@ -75,8 +75,38 @@ describe("kill", () => {
     );
   });
 
-  it("cannot be bound at spawn", () => {
-    expect(() => compileParticleBehavior(killedBy(1, "spawn"))).toThrow();
+  it("kills a newborn at spawn when the kill value is above the threshold", () => {
+    const spawned = (value: number): readonly number[] =>
+      runKernel(
+        graphOf(
+          {
+            k: reg.create("constant", { type: "float", value }),
+            life: reg.create("lifetime", { min: 2, max: 2 }),
+          },
+          [],
+          [bind(FX_KILL_SLOT, "k", "out", "spawn"), bind("lifetime", "life", "value", "spawn")],
+        ),
+        { phase: "spawn", state: { [FX_CORE_LIFECYCLE]: [0, 0, 0] } },
+      )[FX_CORE_LIFECYCLE];
+    expect(spawned(1)[FX_AGE]).toBe(2);
+    expect(spawned(0)[FX_AGE]).toBe(0);
+    expect(spawned(0)[FX_LIFETIME]).toBe(2);
+  });
+
+  it("kills a newborn in the GPU program's birth age", () => {
+    const graph = graphOf(
+      {
+        k: reg.create("constant", { type: "float", value: 1 }),
+        life: reg.create("lifetime", { min: 2, max: 2 }),
+      },
+      [],
+      [bind(FX_KILL_SLOT, "k", "out", "spawn"), bind("lifetime", "life", "value", "spawn")],
+    );
+    const compiled = compileBehaviorStandard(graph, buildParticleBehaviorTargets());
+    expect(compiled.spawn?.kill).toBeDefined();
+    expect(fusedVertexSource(assembleTransformFeedbackProgram(compiled))).toContain(
+      `(${compiled.spawn?.kill ?? ""} > 0.5 ? max(fx_birthAge, out_lifecycle.y) : fx_birthAge)`,
+    );
   });
 
   it("kills in the GPU program's age epilogue, before aging", () => {
@@ -89,18 +119,19 @@ describe("kill", () => {
     );
   });
 
-  it("is a socket of the update sink, not of the spawn sink", () => {
-    const kill = sinkMeta(UPDATE_SINK_TYPE).inputs.find((socket) => socket.key === FX_KILL_SLOT);
-    expect(kill?.type).toBe("float");
-    expect(buildParticleBehaviorTargets().spawn.killSlot).toBeUndefined();
+  it("is a socket of both the spawn and the update sink", () => {
+    for (const sink of [SPAWN_SINK_TYPE, UPDATE_SINK_TYPE]) {
+      const kill = sinkMeta(sink).inputs.find((socket) => socket.key === FX_KILL_SLOT);
+      expect(kill?.type).toBe("float");
+    }
   });
 
-  it("is refused on a spawn target and on a target without the lifecycle buffer", () => {
-    const { update } = buildParticleBehaviorTargets();
+  it("is refused on a target without the lifecycle buffer", () => {
+    const { spawn, update } = buildParticleBehaviorTargets();
     const codes = (target: FXKernelTarget, phase: "spawn" | "update"): string[] =>
       validateKernelTarget(target, phase).map((error) => error.code);
     expect(codes(update, "update")).toEqual([]);
-    expect(codes(update, "spawn")).toContain("kill-slot-in-spawn");
+    expect(codes(spawn, "spawn")).toEqual([]);
     const withoutLifecycle: FXKernelTarget = {
       ...update,
       buffers: update.buffers.filter((buffer) => buffer.name !== FX_CORE_LIFECYCLE),
