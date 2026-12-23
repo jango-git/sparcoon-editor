@@ -37,6 +37,16 @@ export function isViewportFov(fov: unknown): fov is number {
   return isFiniteNumber(fov) && fov > 0 && fov < 180;
 }
 
+export function isSameView(one: ViewportView, other: ViewportView): boolean {
+  const numbers = ({ position, target, fov }: ViewportView): number[] => [
+    ...position,
+    ...target,
+    fov,
+  ];
+  const others = numbers(other);
+  return numbers(one).every((value, index) => value === others[index]);
+}
+
 function readVector(raw: unknown): [number, number, number] | undefined {
   if (!Array.isArray(raw) || raw.length !== 3 || !raw.every(isFiniteNumber)) {
     return undefined;

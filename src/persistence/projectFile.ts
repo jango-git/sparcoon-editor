@@ -5,8 +5,8 @@
  * storage - can never crash the editor.
  */
 
+import type { ViewportView } from "../domain/viewportView";
 import type { SourceState } from "../model/editorState";
-import type { ViewportView } from "../model/viewportView";
 import { readStoredSource } from "./loadState";
 import { encodeSourceCompressed } from "./payloadCodec";
 import { isNewerProject, unwrapProject, wrapProject } from "./projectEnvelope";

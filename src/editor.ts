@@ -3,6 +3,7 @@
 import { Vector2 } from "three";
 
 import { installAgentApi } from "./agent";
+import { DEFAULT_VIEWPORT_VIEW } from "./domain/viewportView";
 import { initGraphText } from "./i18n";
 import { insertTransformKeyframes } from "./model/commands";
 import { STUDIO_SCENE_NAME } from "./model/editorState";
@@ -14,17 +15,22 @@ import { hasInfinitePlay, selectActiveGraphOwner } from "./model/selectors";
 import { Store } from "./model/store";
 import { TRANSFORM_CHANNELS } from "./model/transform";
 import { TransportStore } from "./model/transport";
-import { DEFAULT_VIEWPORT_VIEW } from "./model/viewportView";
 import { createAutosave } from "./persistence/autosave";
 import { loadInitialState } from "./persistence/loadState";
 import { saveSource } from "./persistence/localStore";
 import { DEFAULT_PROJECT_PRESET, loadPresetSource } from "./persistence/presets";
 import { AssetDecodes } from "./render/assetDecodes";
+import { createBakeCameraFitter } from "./render/bakeCameraFitter";
+import { BakeCameraMarker } from "./render/bakeCameraMarker";
+import { openBakeStage } from "./render/bakeStage";
 import { type DecodedEnvironment, EnvironmentTextureRegistry } from "./render/environmentTexture";
 import { MeshAssetScene } from "./render/meshAssetScene";
+import { PreviewTakeover } from "./render/previewTakeover";
 import { SceneAssetRegistry } from "./render/sceneAssetRegistry";
 import { SceneCoordinator } from "./render/sceneCoordinator";
 import { SceneEmitters } from "./render/sceneEmitters";
+import type { PreviewWork } from "./render/settle";
+import { createSpriteSheetBaker } from "./render/spriteSheetBaker";
 import { TextureRegistry } from "./render/textureRegistry";
 import { TimelineDispatcher } from "./render/timelineDispatcher";
 import { TransformGuides } from "./render/transformGuides";
@@ -134,6 +140,13 @@ export async function startEditor(root: HTMLElement): Promise<void> {
     gizmoSettings,
     viewMode,
     camera,
+    bakeSpriteSheet: (settings, progress) => bakeSpriteSheet(settings, progress),
+    fitBakeCamera: (settings, progress) => fitBakeCamera(settings, progress),
+    openBakeStage: (shot, options) =>
+      openBakeStage(coordinator, shot, {
+        ...options,
+        hidden: (leftOut) => sceneEmitters.objectsOf(leftOut),
+      }),
   };
   const shell = mountApplicationShell(root, context);
 
@@ -148,10 +161,11 @@ export async function startEditor(root: HTMLElement): Promise<void> {
     () => transport.isPlaying(),
     shell.reportStats,
   );
-  coordinator.onViewChange((view) => camera.report(view));
-  camera.onRequest((view) => coordinator.setView(view));
-  coordinator.setView(camera.view);
-  const applyInputMode = (): void => coordinator.setTouchpad(inputMode.mode === InputMode.Touchpad);
+  coordinator.navigation.onViewChange((view) => camera.report(view));
+  camera.onRequest((view) => coordinator.navigation.setView(view));
+  coordinator.navigation.setView(camera.view);
+  const applyInputMode = (): void =>
+    coordinator.navigation.setTouchpad(inputMode.mode === InputMode.Touchpad);
   inputMode.onChange(applyInputMode);
   applyInputMode();
   coordinator.setOverdrawReadout(shell.reportOverdraw);
@@ -195,7 +209,7 @@ export async function startEditor(root: HTMLElement): Promise<void> {
   const scenes = new SceneAssetRegistry(applyActiveScene, decodes);
   // Synchronous, unlike TextureRegistry: no load callback.
   const meshAssets = new MeshAssetScene(coordinator.scene);
-  coordinator.setBeforeRender(() => meshAssets.pose(poseTime()));
+  coordinator.setAfterAdvance(() => meshAssets.pose(poseTime()));
   const volumes = new VolumeTextureRegistry(() => pipeline.scheduleRecompute(), decodes);
   const sceneEmitters = new SceneEmitters(
     coordinator.scene,
@@ -293,6 +307,14 @@ export async function startEditor(root: HTMLElement): Promise<void> {
     }
   });
 
+  const bakeCameraMarker = new BakeCameraMarker(coordinator.scene);
+  const markBakeCamera = (): void => bakeCameraMarker.show(store.getSource().spriteSheet?.camera);
+  store.events.sourceViewChanged.on(markBakeCamera);
+  store.events.sourceStructureChanged.on(markBakeCamera);
+  camera.onChange((view) => bakeCameraMarker.setEye(view.position));
+  bakeCameraMarker.setEye(camera.view.position);
+  markBakeCamera();
+
   installHotkeys(router, context, transport);
   // Ctrl+Space opens the Content screen from any panel, alongside the middlebar's own button -
   // plain Space stays the Viewport/Timeline transport play/pause (transportKeymap in hotkeys.ts),
@@ -304,14 +326,14 @@ export async function startEditor(root: HTMLElement): Promise<void> {
     coordinator.getCamera(),
     shell.canvas,
     transformGuides,
-    (enabled) => coordinator.setControlsEnabled(enabled),
+    (enabled) => coordinator.navigation.setEnabled(enabled),
     sceneEmitters,
     context,
   );
   const focusEntity = (entity: SceneEntity): void => {
     const object = sceneEmitters.entityObject(entity) ?? sceneEmitters.entityObject(VFX_ENTITY);
     if (object !== undefined) {
-      coordinator.focusOn(object, entity.kind === "vfx" ? 6 : 2);
+      coordinator.navigation.focusOn(object, entity.kind === "vfx" ? 6 : 2);
     }
   };
   router.registerPanel(EditorPanel.Viewport, [
@@ -373,6 +395,21 @@ export async function startEditor(root: HTMLElement): Promise<void> {
 
   coordinator.start();
 
+  const previewWork: PreviewWork = {
+    decodes,
+    awaitsKernels: () => sceneEmitters.awaitsKernels,
+  };
+  const takeover = new PreviewTakeover({
+    store,
+    transport,
+    coordinator,
+    quality: previewQuality,
+    work: previewWork,
+    objects: sceneEmitters,
+  });
+  const bakeSpriteSheet = createSpriteSheetBaker(store, takeover);
+  const fitBakeCamera = createBakeCameraFitter(takeover);
+
   installAgentApi({
     store,
     transport,
@@ -381,10 +418,13 @@ export async function startEditor(root: HTMLElement): Promise<void> {
     gizmoSettings,
     camera,
     coordinator,
+    navigation: coordinator.navigation,
     focusEntity,
     entityObject: (entity) => sceneEmitters.entityObject(entity),
     showGraph: shell.showGraph,
-    decodes,
+    bakeSpriteSheet,
+    fitBakeCamera,
+    work: previewWork,
   });
 
   textures.sync(store.getSource().assets);

@@ -1,7 +1,8 @@
 /**
  * The Import/Export block of the Content sheet: full-height, borderless, grouped top-down - name,
- * JSON import/export, the TypeScript and asset zip exports, the shared programs switch, the Unity
- * and Cocos Creator import with the effects it found, then the bundled Examples list last.
+ * JSON import/export, the TypeScript and asset zip exports, the shared programs switch, the sprite
+ * sheet bake, the Unity and Cocos Creator import with the effects it found, then the bundled
+ * Examples list last.
  */
 
 import { t, type TKey } from "../i18n";
@@ -30,7 +31,7 @@ import { libraryZip } from "./assetFiles";
 import { assetRowElement } from "./assetRows";
 import { createSwitchControl } from "./components/switchControl";
 import { createElement } from "./dom";
-import { downloadFile } from "./download";
+import { downloadFile, projectFileName } from "./download";
 import type { EditorContext } from "./editorContext";
 import { assetIcons, timelineIcons } from "./icons";
 import { outlineButton } from "./outlineButton";
@@ -48,9 +49,13 @@ const PRESET_GLYPHS: Readonly<Record<string, string>> = {
 
 /**
  * Builds the Import/Export block. `sync` refreshes the name field from the document, skipping the
- * update while the field is focused so it can't stomp mid-edit text.
+ * update while the field is focused so it can't stomp mid-edit text. `onBakeSpriteSheet` opens the
+ * sprite sheet screen.
  */
-export function exportBlock(context: EditorContext): { element: HTMLElement; sync: () => void } {
+export function exportBlock(
+  context: EditorContext,
+  onBakeSpriteSheet: () => void,
+): { element: HTMLElement; sync: () => void } {
   const { store } = context;
   const title = createElement("div", {
     className: "content-sheet__title content-export__title",
@@ -114,6 +119,13 @@ export function exportBlock(context: EditorContext): { element: HTMLElement; syn
   const zipButton = exportButton(assetIcons.upload, "content.exportZip", "content.exportZipTip");
   zipButton.addEventListener("click", () => void exportZip(store));
 
+  const spriteSheetButton = exportButton(
+    assetIcons.spriteSheet,
+    "content.bakeSpriteSheet",
+    "content.bakeSpriteSheetTip",
+  );
+  spriteSheetButton.addEventListener("click", onBakeSpriteSheet);
+
   const shared = sharedProgramsField(store);
   const imported = importedList(context);
   const form = createElement("div", { className: "content-export__form" }, [
@@ -121,6 +133,7 @@ export function exportBlock(context: EditorContext): { element: HTMLElement; syn
     jsonRow,
     createElement("div", { className: "content-export__row" }, [typeScriptButton, zipButton]),
     shared.element,
+    spriteSheetButton,
     imported.title,
     imported.row,
     imported.list,
@@ -424,13 +437,4 @@ function noEffectsText(picked: readonly File[]): string {
   return picked.length === 1
     ? t("content.importNone", { files: first.name })
     : t("content.importNoneFiles");
-}
-
-/** A safe download stem from the project name: keep word characters, fall back when nothing remains. */
-function projectFileName(name: string, extension: string): string {
-  const stem = name
-    .trim()
-    .replace(/[^\w.-]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-  return `${stem === "" ? "sparcoon-project" : stem}.${extension}`;
 }

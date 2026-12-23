@@ -93,14 +93,19 @@
   cursor: pointer;
 }
 
-.outline-button:hover {
+.outline-button:hover:not(:disabled) {
   color: var(--accent);
   border-color: var(--accent);
   background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
-.outline-button:active {
+.outline-button:active:not(:disabled) {
   background: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+.outline-button:disabled {
+  color: var(--dim);
+  cursor: default;
 }
 
 .outline-button svg {
@@ -389,33 +394,54 @@ input.content-export__input {
   padding: 0 6px;
 }
 
-/* The SDF baker: in place of the sheet's blocks, its 3D view on the left and its settings on the
-   right (a .content-export block, styled as the Project one). */
-.volume-baker {
+/* A baker (SDF, sprite sheet): in place of the sheet's blocks, its view on the left and its settings
+   on the right (a .content-export block, styled as the Project one). As tall as the sheet can be,
+   so that what a bake adds does not resize it. */
+.baker {
   flex: 1;
   display: flex;
+  height: calc(100vh - 66px);
   min-width: 0;
   min-height: 0;
 }
 
+/* The displays set below would show what is hidden. */
+.baker [hidden] {
+  display: none;
+}
+
+/* Under the form, which scrolls past it. */
+.baker__actions {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  gap: 8px;
+  padding-top: 12px;
+}
+
 /* The settings share the viewport tabs' row grid and axis fields, which take the small type the
    tabs give them. */
-.volume-baker__settings {
+.baker__settings {
   flex: 0 0 380px;
   font-size: var(--font-size-small);
 }
 
-.volume-baker__note {
+/* A form too tall for the window scrolls, and its buttons keep their height. */
+.content-export__form > .outline-button {
+  flex-shrink: 0;
+}
+
+.baker__note {
   color: var(--muted);
 }
 
-/* The open-mesh warning: the timeline's amber, as graph warnings. */
-.volume-baker__note--warning {
+/* A warning: the timeline's amber, as graph warnings. */
+.baker__note--warning {
   color: var(--timeline-event);
 }
 
 /* Back to the library, where the blocks' close button is, as an outline button of its height. */
-.volume-baker__back {
+.baker__back {
   position: absolute;
   top: 10px;
   right: 10px;
@@ -423,8 +449,8 @@ input.content-export__input {
   padding: 0 10px 0 8px;
 }
 
-/* The 3D view is the whole left side, its canvas filling it. */
-.volume-baker__view {
+/* The view is the whole left side, a 3D canvas filling it. */
+.baker__view {
   position: relative;
   flex: 1 1 0;
   min-width: 0;
@@ -433,25 +459,121 @@ input.content-export__input {
 }
 
 /* A control of the view over it, a card like the main preview's - but one that takes the pointer. */
-.volume-baker__overlay {
+.baker__overlay {
   top: 8px;
-  right: 8px;
   z-index: 1;
-  display: flex;
-  align-items: center;
-  gap: 8px;
   pointer-events: auto;
 }
 
-.volume-baker__overlay-label {
+.baker__overlay--left {
+  left: 8px;
+}
+
+.baker__overlay--right {
+  right: 8px;
+}
+
+.baker__overlay-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Holds the viewport's canvas while it shows what the bake's camera sees. */
+.baker__stage {
+  position: absolute;
+  inset: 0;
+}
+
+.baker__stage--blank .preview__canvas {
+  visibility: hidden;
+}
+
+.baker__toolbar {
+  display: flex;
+  gap: 6px;
+}
+
+/* What the bake has found out, over the bottom left corner of the sheet. Its values are text to copy. */
+.baker__facts {
+  bottom: 8px;
+  left: 8px;
+  z-index: 1;
+  pointer-events: auto;
+}
+
+.baker__overlay-label {
   color: var(--muted);
 }
 
-.volume-baker__canvas {
+.baker__canvas {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
+}
+
+/* The baked frames play at the largest size that fits, over the color they are checked against. */
+.baker__player {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+/* What the view shows, and how the frames of it play. */
+.baker__pictures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* What the view shows waits for, over its bottom edge. */
+.baker__status {
+  bottom: 8px;
+  left: 50%;
+  z-index: 1;
+  width: max-content;
+  max-width: calc(100% - 16px);
+  transform: translateX(-50%);
+  text-align: center;
+}
+
+/* The warnings of a bake, one under the other, each explained by its tooltip. */
+.baker__warnings {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.baker__warnings > * {
+  align-self: flex-start;
+  cursor: help;
+}
+
+.baker__warnings:empty {
+  display: none;
+}
+
+/* A fact about the bake, to be read and copied. */
+.baker__value {
+  user-select: text;
+}
+
+/* The color a fact names, before its text. */
+.baker__swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border: 1px solid var(--border-mid);
+}
+
+/* The transparency of an image, beside the image's own switch. */
+.baker__image-alpha {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: 12px;
 }
 
 /* The Help block: a static quick-reference, raised like Project (the pair reads as the sheet's

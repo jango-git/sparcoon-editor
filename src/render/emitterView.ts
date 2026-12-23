@@ -296,6 +296,11 @@ export class EmitterView implements GraphApplier, FXSpawnTarget, FXParticleEvent
     );
   }
 
+  /** Whether the running emitter is an older one, kept while the kernel of the next one builds. */
+  public get awaitsKernel(): boolean {
+    return this.kernelBuild.building;
+  }
+
   public get inheritDefaults(): ArrayLike<number> {
     return this.emitter?.inheritDefaults ?? NOTHING_INHERITED;
   }

@@ -5,91 +5,25 @@
 
 import type { FXSimulationSpace } from "sparcoon";
 
-import type { FXBehaviorNode } from "../engine/behavior/FXBehaviorNode";
 import { particleBehaviorTargetsFor } from "../engine/behavior/FXParticleBehaviorTarget";
-import { registerManualBehaviorNodes } from "../engine/behavior/nodes/FXManualBehaviorNodes";
 import { collectAttributeRequests } from "../engine/core/compiler/collectAttributeRequests";
 import { collectReachableNodeIds } from "../engine/core/compiler/FXGraphTraversal.Internal";
-import { FXGraph } from "../engine/core/FXGraph";
 import type { FXGraphNode } from "../engine/core/FXGraphNode";
-import { FXNodeRegistry } from "../engine/core/live/FXNodeRegistry";
 import type { FXGraphSnapshotData } from "../engine/core/live/FXSnapshotData";
 import type { FXValueType, FXValueTypeId } from "../engine/core/socket/FXValueType";
 import { FX_VALUE_TYPES, narrowestGenericType } from "../engine/core/socket/FXValueType";
-import {
-  registerStandardBehaviorNodes,
-  registerStandardRenderNodes,
-} from "../engine/nodes-std/index";
 import { nodeOperations } from "../engine/probe/nodeOperations";
-import type { FXRenderNode } from "../engine/render/FXRenderNode";
-import { registerManualRenderNodes } from "../engine/render/nodes/FXManualRenderNodes";
 import {
   buildMeshTarget,
   buildParticleTarget,
   buildStripTarget,
 } from "../engine/render/target/FXParticleRenderTarget";
+import { engineGraphOf, getBehaviorRegistry, getRenderRegistry, mintNodes } from "./engineGraph";
 import type { EditorGraph } from "./graphModel";
 import { resolveNodeType } from "./graphTypeResolution";
 import { type GeometryVariant, GraphKind, metaForNode } from "./nodePalette";
 import { serializeGraph } from "./serialize";
 import type { RenderHost } from "./sinkMeta";
-
-/** Built on first use and reused. */
-let renderRegistry: FXNodeRegistry<FXRenderNode> | undefined;
-function getRenderRegistry(): FXNodeRegistry<FXRenderNode> {
-  if (renderRegistry === undefined) {
-    renderRegistry = new FXNodeRegistry<FXRenderNode>();
-    registerStandardRenderNodes(renderRegistry);
-    registerManualRenderNodes(renderRegistry);
-  }
-  return renderRegistry;
-}
-
-let behaviorRegistry: FXNodeRegistry<FXBehaviorNode> | undefined;
-function getBehaviorRegistry(): FXNodeRegistry<FXBehaviorNode> {
-  if (behaviorRegistry === undefined) {
-    behaviorRegistry = new FXNodeRegistry<FXBehaviorNode>();
-    registerStandardBehaviorNodes(behaviorRegistry);
-    registerManualBehaviorNodes(behaviorRegistry);
-  }
-  return behaviorRegistry;
-}
-
-/**
- * Mints one instance per recognized snapshot entry. Never throws: an unknown type or bad param
- * mid-edit just drops that node - this is a best-effort UI stat, not a compile gate.
- */
-function mintNodes<N extends FXGraphNode>(
-  registry: FXNodeRegistry<N>,
-  snapshot: FXGraphSnapshotData,
-): Map<string, N> {
-  const nodes = new Map<string, N>();
-  for (const [id, data] of Object.entries(snapshot.nodes)) {
-    if (!registry.has(data.type)) {
-      continue;
-    }
-    try {
-      nodes.set(id, registry.create(data.type, data.params));
-    } catch {
-      // A node that fails to build is left out.
-    }
-  }
-  return nodes;
-}
-
-/** `nodes` wired as `snapshot` wires them, in a throwaway engine `FXGraph`. */
-function engineGraphOf<N extends FXGraphNode>(
-  nodes: Map<string, N>,
-  snapshot: FXGraphSnapshotData,
-): FXGraph<N> {
-  const graph = new FXGraph<N>();
-  graph.ingest({
-    nodes,
-    connections: snapshot.connections,
-    outputBindings: snapshot.outputBindings,
-  });
-  return graph;
-}
 
 /** The nodes of `graph` an output binding reaches: what would compile, not what merely exists.
  *  `variants` are those a particle emitter's render graph draws (see `serializeGraph`). */

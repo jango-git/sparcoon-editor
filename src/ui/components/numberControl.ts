@@ -200,6 +200,8 @@ export class NumberControl implements ValueComponent<number> {
     if (event.key === "Enter") {
       this.commitEdit();
     } else if (event.key === "Escape") {
+      /* Ends the edit alone, not the sheet around it. */
+      event.stopPropagation();
       this.transitionTo(this.element.matches(":hover") ? "hover" : "view");
     }
   };

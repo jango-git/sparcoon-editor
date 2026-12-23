@@ -19,6 +19,7 @@ import {
 import { withValidReactions } from "../domain/reactions";
 import { ensureSinks } from "../domain/sinks";
 import { normalizeRateCurve } from "../domain/spawnActions";
+import { readSpriteSheetSettings } from "../domain/spriteSheet";
 import {
   seedIdentifierCounterFromRawSource,
   seedIdentifierCounterFromSource,
@@ -249,7 +250,14 @@ export function normalizeSource(raw: unknown): SourceState | undefined {
     volumeAssets: normalizeVolumeAssets(raw["volumeAssets"]),
     palette: normalizePalette(raw["palette"]),
     timeline: normalizeTimeline(raw["timeline"]),
+    ...normalizeSpriteSheet(raw["spriteSheet"]),
   };
+}
+
+/** The sprite sheet settings when all of them are sound, else none. */
+function normalizeSpriteSheet(raw: unknown): Pick<SourceState, "spriteSheet"> {
+  const spriteSheet = readSpriteSheetSettings(raw);
+  return spriteSheet === undefined ? {} : { spriteSheet };
 }
 
 function normalizeMeshes(raw: unknown): readonly VfxMeshDoc[] {

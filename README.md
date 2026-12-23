@@ -284,6 +284,117 @@ one program. Emitters of different effects share programs too, if each effect wa
 - The exported module is larger, and each drawn emitter takes slightly more CPU time every frame.
 - The setting is saved in the project.
 
+### Sprite sheet
+
+**Bake sprite sheet** on the **Content** screen shoots an effect from one camera into a PNG of
+animation frames. An effect seen from one side only can then play as a single textured plane,
+in another project.
+
+1. Open **Bake sprite sheet**. It shows what the bake's camera sees.
+2. Set the time span, the sheet size and the grid, and switch off the objects the sheet leaves out.
+3. Turn the camera to the side the effect is seen from, and press **Fit to effect**.
+4. **Bake**, check the frames over a background like the game's, and save the PNG with the **Color**
+   button under **Bake**.
+5. In the other project, play the PNG with the **Animated Texture** node, with the columns, rows and
+   frames of the bake and a particle lifetime of its **Duration**. Take the size of the plane and the
+   **Additivity Factor** of its material from the card over the baked sheet.
+
+- The bake has a camera of its own. It moves in its view like the viewport's, or by the numbers under
+  **Camera**, and **From viewport** puts it where the viewport's is. It is saved in the project with
+  the first change of the settings or the first bake.
+- The viewport marks that camera with a violet outline and a line to what it looks at. **Gizmos** in
+  the viewport's settings hides them.
+- **Fit to effect** plays the effect over the time span of the bake and moves the camera so that all
+  of it is in view, from the side and with the field of view it has. Particles spawn at random, so a
+  rare one may still leave the view.
+- The frames are cropped to what is drawn in any of them, so the effect does not have to fill the
+  view. The closer the camera, the sharper the frames, down to where the effect no longer fits.
+- The camera sees as far to the sides as its view on the screen is wide.
+- **Duration** and **FPS** set the number of frames, and **Frames** sets the FPS. The grid is chosen
+  close to a square to hold them, and **Columns** and **Rows** follow each other. A grid set by hand
+  stays while it holds the frames without an empty row.
+- A sheet holds up to 256 frames in up to 16 columns and rows. When more are needed, the FPS drops.
+- An object that is switched off still plays, so its reactions fire, but it is not drawn. This also
+  bakes a single emitter or mesh.
+- Start plus Duration may go past the timeline's end. A looping effect goes into its next lap, and
+  another one plays on until its particles die.
+- The color has the preview's light in it. For an effect that the other project lights, see
+  [Sheets lit in the other project](#sheets-lit-in-the-other-project).
+- Without **Transparency** the color lies over black. That suits an effect that only adds light, and
+  the plane then takes an **Additivity Factor** of 1. Any other effect shows as a rectangle.
+- The preview scene is not in the sheet. With **Cut by scene** it hides what is behind it, and Depth
+  Fade fades against it. Without it nothing cuts the effect, so particles that fall through the ground
+  are in the sheet too, and take room in it.
+- Glow is kept in the PNG, and **Additivity Factor** says how much of the sheet adds light. One
+  number fits fire with smoke only roughly, so bake them into two sheets.
+- Particles spawn at random, so each bake differs. The first and the last frame of a looping effect
+  do not match.
+- The baked sheet plays as separate **Frames**, with a **Cross-fade** as Animated Texture gives it, or
+  with the [motion between the frames](#motion-between-the-frames).
+- The bake settings are saved in the project. The baked sheet is not.
+- An edit of the effect during the bake ends it.
+- After a change of the settings or the effect, the last sheet stays in view but cannot be downloaded
+  until the next bake or until the change is undone. After a change of the camera it is hidden.
+  Switching **Transparency** or **Motion**, or **Color** while **Normals** is on, needs no new bake.
+
+#### Motion between the frames
+
+A cross-fade shows two frames at once, so with few frames the effect doubles and blurs between them.
+With **Motion** on, the bake gives one more PNG that says where the content of each frame goes by the
+next one. The other project moves the frames along it, and smoke needs fewer of them.
+
+1. Lower the **FPS**, **Bake**, and compare **Cross-fade** and **Motion** over the baked sheet.
+2. Switch **Motion** on and save the images with the **Color** and **Motion** buttons under **Bake**.
+3. In the other project, mark the motion image as data in its row.
+4. Sample the motion image at **UV Frame** of **Animated Texture**.
+5. Wire **UV Frame**, **UV Next** and **Factor** of Animated Texture and the sampled motion into
+   **Motion UV**, and set its **Strength** to **Motion Strength** from the card over the baked sheet.
+6. Sample the color at both outputs of Motion UV and join the two in **Mix** by the same **Factor**.
+
+- Each pixel takes three texture samples, one more than a cross-fade. With **Normals**, sample them at
+  the same two outputs.
+- A point has one direction. Layers that move apart, and sparks smaller than the way they go between
+  two frames, blur or double. The bake warns when the frames match badly.
+- The motion image has 32 to 64 pixels for a cell, whatever the size of the sheet.
+- The last frame has no motion, so with **Loop** on in Animated Texture the sheet fades from the last
+  frame into the first.
+
+#### Sheets lit in the other project
+
+With **Normals** on, the bake gives a second PNG of the same grid, and the color has no light in it.
+Smoke baked this way follows the light of the scene it is shown in.
+
+1. Switch **Normals** on, **Bake** and save the images with the **Color** and **Normals** buttons
+   under **Bake**.
+2. In the other project, mark the normals image as data in its row.
+3. Play both images with the same Animated Texture values.
+4. Wire the color into **Color** of **Half-Lit Shading** or **Lambert Shading**, and the normals through
+   **Normal Map** into its **Normal**.
+
+Smoke, steam or dust of nearly one color can do with the normals image alone.
+
+1. Switch **Color** off, and **Transparency** of **Normals** on.
+2. Wire the normals as above.
+3. Take the alpha of the image with **Split Color**, join it with a color in **Combine Color** and wire
+   that into **Color** of the shading node. **Average color** on the card over the baked sheet is the
+   effect's own.
+
+- Without the color image, differences of color within a frame are lost.
+- With **Transparency** on for the normals only, the color image is opaque and stretched past its
+  edges. Join its RGB with the alpha of the normals image in **Combine Color**.
+- A tool that clears or premultiplies color under transparency damages the edges of normals with
+  transparency.
+- The normals are relative to the camera of the bake, so the plane has to face the camera.
+- Wrap, Scatter and Scatter Focus of Half-Lit Shading are not in the sheets. Set them again in the
+  other project.
+- Shadows that particles cast on each other are lost.
+- Where layers overlap, their normals blend by opacity.
+- An object without a lighting node, such as fire, is lit by the other project too. Bake it into its
+  own sheet with **Normals** off.
+- Emission of a lighting node goes into the color, so it dims together with the light.
+- A change of the color after the lighting node comes before the light in the other project, so the
+  look may differ.
+
 ### In a game
 
 Using the effect in a game is described in the
@@ -392,6 +503,7 @@ The editor publishes `window.sparcoon`, an API through which an agent builds an 
   into a comment.
 - `catalog` - a graph's nodes with their inputs, outputs and parameters.
 - `assets`, `project` - assets, projects, presets, the Unity and Cocos Creator import and export.
+- `spriteSheet` - the sprite sheet bake, its settings and its camera.
 - `preview` - playback, frame captures, the viewport camera and the quality level.
 - `status()` - the compile result after the last edit.
 

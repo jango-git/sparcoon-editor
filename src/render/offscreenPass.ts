@@ -1,4 +1,4 @@
-/** Helpers shared by the scene depth and overdraw passes. */
+/** Helpers shared by the passes that draw a part of the scene. */
 
 import {
   type Camera,
@@ -12,14 +12,38 @@ import {
 
 import { EDITOR_GIZMO_LAYER, EDITOR_OVERLAY_LAYER } from "./editorOverlay";
 
-export function withoutFurniture(camera: Camera, draw: () => void): void {
-  const layers = camera.layers.mask;
-  camera.layers.disable(EDITOR_OVERLAY_LAYER);
-  camera.layers.disable(EDITOR_GIZMO_LAYER);
+/** The layers of what the editor adds to the preview. */
+export const FURNITURE_LAYERS: readonly number[] = [EDITOR_OVERLAY_LAYER, EDITOR_GIZMO_LAYER];
+
+export function withoutFurniture<T>(camera: Camera, draw: () => T): T {
+  return withoutLayers(camera, FURNITURE_LAYERS, draw);
+}
+
+/** Runs `draw` with `layers` hidden from `camera`, then shows the ones it saw. */
+export function withoutLayers<T>(camera: Camera, layers: readonly number[], draw: () => T): T {
+  const seen = camera.layers.mask;
+  for (const layer of layers) {
+    camera.layers.disable(layer);
+  }
   try {
-    draw();
+    return draw();
   } finally {
-    camera.layers.mask = layers;
+    camera.layers.mask = seen;
+  }
+}
+
+/** Runs `draw` with `objects` hidden, then shows the ones that were shown. */
+export function withHidden<T>(objects: readonly Object3D[], draw: () => T): T {
+  const hidden = objects.filter((object) => object.visible);
+  for (const object of hidden) {
+    object.visible = false;
+  }
+  try {
+    return draw();
+  } finally {
+    for (const object of hidden) {
+      object.visible = true;
+    }
   }
 }
 

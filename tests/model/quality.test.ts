@@ -2,11 +2,11 @@ import * as sparcoon from "sparcoon";
 import type * as three from "three";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { DEFAULT_VIEWPORT_VIEW } from "../../src/domain/viewportView";
 import { addVfxMesh, setEmitterMinQuality, setVfxMeshMinQuality } from "../../src/model/commands";
 import { createInitialState, type SourceState } from "../../src/model/editorState";
 import { selectEmitters } from "../../src/model/selectors";
 import { Store } from "../../src/model/store";
-import { DEFAULT_VIEWPORT_VIEW } from "../../src/model/viewportView";
 import { emitProjectModule } from "../../src/persistence/exportTypeScript";
 import { serializeProject } from "../../src/persistence/projectFile";
 import { loadedProject } from "../helpers/loadedProject";

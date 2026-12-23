@@ -11,17 +11,19 @@
  * - A graph edit makes that graph's owner the active one, like a click on it in the editor.
  * - `arrange()` and `comment()` measure a graph's cards on the live canvas, so they show that graph.
  * - Reads are synchronous, except `status()`, `preview.capture*()`, `assets.add()`,
- *   `assets.bakeVolume()` and the `project` loads - those wait for the editor (a recompute, a
- *   decode, a bake, a fetch) and return a Promise to await.
+ *   `assets.bakeVolume()`, `spriteSheet.bake()`, `spriteSheet.fitCamera()` and the `project` loads -
+ *   those wait for the editor (a recompute, a decode, a bake, a fetch) and return a Promise to await.
  */
 
 import type { Object3D } from "three";
 
 import type { SceneEntity } from "../model/entity";
+import type { BakeSpriteSheet, FitBakeCamera } from "../model/spriteSheetBake";
 import type { Store } from "../model/store";
 import type { TransportStore } from "../model/transport";
-import type { AssetDecodes } from "../render/assetDecodes";
 import type { SceneCoordinator } from "../render/sceneCoordinator";
+import type { PreviewWork } from "../render/settle";
+import type { ViewportNavigation } from "../render/viewportNavigation";
 import type { GizmoSettingsStore } from "../settings/gizmoSettings";
 import type { PreviewSettingsStore } from "../settings/previewSettings";
 import type { PreviewQualityState } from "../ui/previewQuality";
@@ -32,6 +34,7 @@ import { createEditApi, type EditApi } from "./editApi";
 import { createPreviewApi, type PreviewApi } from "./preview";
 import { createProjectApi, type ProjectApi } from "./project";
 import { arrangeOwnerGraph, commentOwnerGraph, type ShowGraph } from "./shownGraph.Internal";
+import { createSpriteSheetApi, type SpriteSheetApi } from "./spriteSheet";
 import { readStatus } from "./status.Internal";
 import { liveSession, runTransaction, stagedSession } from "./transaction.Internal";
 import type { StatusView } from "./views";
@@ -47,6 +50,8 @@ export interface SparcoonAgentApi extends EditApi {
   readonly assets: AssetsApi;
   readonly project: ProjectApi;
   readonly preview: PreviewApi;
+  /** Bakes the effect into a PNG of animation frames. */
+  readonly spriteSheet: SpriteSheetApi;
   /** Runs `body` as one transaction: one undo step, nothing applied if it throws. Sync only. */
   edit<T>(body: (transaction: EditApi) => T): T;
   /** Returns whether there was anything to undo. */
@@ -91,16 +96,19 @@ export interface AgentApiDependencies {
   readonly camera: ViewportCamera;
   readonly coordinator: Pick<
     SceneCoordinator,
-    "advance" | "capture" | "measureOverdraw" | "getView" | "setView"
+    "advance" | "capture" | "isHeld" | "measureOverdraw"
   >;
+  readonly navigation: Pick<ViewportNavigation, "getView" | "setView">;
   /** Frames an entity in the viewport (the preview's `F`). */
   readonly focusEntity: (entity: SceneEntity) => void;
   /** The live viewport object of an entity, for framing a capture on it and counting it alone. */
   readonly entityObject: (entity: SceneEntity) => Object3D | undefined;
   /** Shows the active owner's graph `name` on the canvas. */
   readonly showGraph: ShowGraph;
-  /** The asset decodes the preview's readers wait for. */
-  readonly decodes: Pick<AssetDecodes, "idle">;
+  /** What the preview's readers wait for. */
+  readonly work: PreviewWork;
+  readonly bakeSpriteSheet: BakeSpriteSheet;
+  readonly fitBakeCamera: FitBakeCamera;
 }
 
 declare global {
@@ -114,11 +122,15 @@ export function createAgentApi(dependencies: AgentApiDependencies): SparcoonAgen
     store,
     transport,
     coordinator,
+    navigation,
     focusEntity,
     entityObject,
     showGraph,
     previewQuality,
-    decodes,
+    work,
+    camera,
+    bakeSpriteSheet,
+    fitBakeCamera,
   } = dependencies;
   return {
     version: AGENT_API_VERSION,
@@ -130,11 +142,13 @@ export function createAgentApi(dependencies: AgentApiDependencies): SparcoonAgen
       store,
       transport,
       coordinator,
+      navigation,
       focusEntity,
       entityObject,
       previewQuality,
-      decodes,
+      work,
     }),
+    spriteSheet: createSpriteSheetApi(store, () => camera.view, bakeSpriteSheet, fitBakeCamera),
     edit: (body) => runTransaction(store, (staging) => body(createEditApi(stagedSession(staging)))),
     undo: (): boolean => {
       const available = store.canUndo;
@@ -146,7 +160,7 @@ export function createAgentApi(dependencies: AgentApiDependencies): SparcoonAgen
       store.redo();
       return available;
     },
-    status: (ownerId) => readStatus(store, decodes, ownerId),
+    status: (ownerId) => readStatus(store, work.decodes, ownerId),
     arrange: (ownerId, graph) => arrangeOwnerGraph(store, showGraph, ownerId, graph),
     comment: (ownerId, graph, text, members) =>
       commentOwnerGraph(store, showGraph, ownerId, graph, text, members),

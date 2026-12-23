@@ -4,9 +4,21 @@ import { Ferrsign0 } from "ferrsign";
 
 export type TransportListener = () => void;
 
+/** Moves the playhead of a transport taken over by {@link TransportStore.takeOver}. */
+export interface TransportDrive {
+  /** Moves the playhead to `time`, clamped to `[0, duration]`. */
+  seek(time: number): void;
+  /** Plays on by `seconds`, into the next lap of a looping timeline. */
+  advance(seconds: number): void;
+  /** Gives playback back, paused where it is. */
+  release(): void;
+}
+
 export class TransportStore {
   private time = 0;
   private playing = false;
+  /** Taken over: playing, but only the drive moves the playhead. */
+  private driven = false;
   private laps = 0;
   private frameHandle: number | undefined = undefined;
   private lastTimestamp: number | undefined = undefined;
@@ -32,6 +44,11 @@ export class TransportStore {
   /** Whether a structural rebuild should restart the timeline (rewind to 0). Editor preference. */
   public get restartOnRebuild(): boolean {
     return this.restartOnRebuildFlag;
+  }
+
+  /** Whether something has taken playback over. */
+  public get isDriven(): boolean {
+    return this.driven;
   }
 
   /** Whether the timeline is currently infinite (drives the caret colour + park-at-end behaviour). */
@@ -61,7 +78,7 @@ export class TransportStore {
   }
 
   public play(): void {
-    if (this.playing) {
+    if (this.playing || this.driven) {
       return;
     }
     this.playing = true;
@@ -70,8 +87,31 @@ export class TransportStore {
     this.notify();
   }
 
+  /**
+   * Rewinds and plays with no clock: the playhead stands until the returned drive moves it. Until
+   * the drive is released, playing, pausing, stopping and seeking do nothing here.
+   * @throws When playback is taken over already.
+   */
+  public takeOver(): TransportDrive {
+    if (this.driven) {
+      throw new Error("TransportStore.takeOver: playback is taken over already");
+    }
+    this.stop();
+    this.driven = true;
+    this.playing = true;
+    this.notify();
+    return {
+      seek: (time) => this.moveTo(time),
+      advance: (seconds) => this.advance(seconds),
+      release: (): void => {
+        this.driven = false;
+        this.pause();
+      },
+    };
+  }
+
   public pause(): void {
-    if (!this.playing) {
+    if (!this.playing || this.driven) {
       return;
     }
     this.stopTicking();
@@ -79,6 +119,9 @@ export class TransportStore {
   }
 
   public stop(): void {
+    if (this.driven) {
+      return;
+    }
     const wasPlaying = this.playing;
     this.stopTicking();
     const changed = this.time !== 0;
@@ -104,12 +147,9 @@ export class TransportStore {
 
   /** Moves the playhead to `time`, clamped to `[0, duration]`. Does not change play state. */
   public seek(time: number): void {
-    const clamped = clamp(time, 0, Math.max(0, this.duration()));
-    if (clamped === this.time) {
-      return;
+    if (!this.driven) {
+      this.moveTo(time);
     }
-    this.time = clamped;
-    this.notify();
   }
 
   /** Subscribes to playhead/state changes; returns an unsubscribe. */
@@ -125,7 +165,7 @@ export class TransportStore {
       }
       return;
     }
-    if (this.playing && this.frameHandle === undefined) {
+    if (this.playing && !this.driven && this.frameHandle === undefined) {
       this.lastTimestamp = undefined;
       this.frameHandle = requestAnimationFrame((timestamp) => this.tick(timestamp));
     }
@@ -135,12 +175,31 @@ export class TransportStore {
     if (!this.playing) {
       return;
     }
+    const previous = this.lastTimestamp ?? timestamp;
+    this.lastTimestamp = timestamp;
+    this.advance((timestamp - previous) / 1000);
+    this.frameHandle = requestAnimationFrame((next) => this.tick(next));
+  }
+
+  private moveTo(time: number): void {
+    const clamped = clamp(time, 0, Math.max(0, this.duration()));
+    if (clamped === this.time) {
+      return;
+    }
+    this.time = clamped;
+    this.notify();
+  }
+
+  /**
+   * Plays on by `seconds`: a looping timeline wraps into its next lap, and an infinite or
+   * once-through one holds its last frame.
+   */
+  private advance(seconds: number): void {
     const duration = this.duration();
-    if (this.lastTimestamp !== undefined && duration > 0) {
-      const deltaTime = (timestamp - this.lastTimestamp) / 1000;
+    if (duration > 0) {
       // An infinite or once-through timeline parks the caret at the last frame while the sim
       // (gated on isPlaying, not the caret) keeps running past it; otherwise loop back to the start.
-      const next = this.time + deltaTime;
+      const next = this.time + seconds;
       if (this.infinite() || !this.loops()) {
         this.time = Math.min(next, duration);
       } else {
@@ -150,9 +209,7 @@ export class TransportStore {
         this.time = next % duration;
       }
     }
-    this.lastTimestamp = timestamp;
     this.notify();
-    this.frameHandle = requestAnimationFrame((next) => this.tick(next));
   }
 
   private stopTicking(): void {

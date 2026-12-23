@@ -140,7 +140,7 @@ export class VolumeBakePreview {
     if (this.view === undefined) {
       const renderer = new WebGLRenderer({ antialias: true });
       renderer.setPixelRatio(window.devicePixelRatio);
-      renderer.domElement.className = "volume-baker__canvas";
+      renderer.domElement.className = "baker__canvas";
       this.host.append(renderer.domElement);
       const controls = new OrbitControls(this.camera, renderer.domElement);
       controls.addEventListener("change", () => this.draw());

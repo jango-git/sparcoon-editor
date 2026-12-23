@@ -6,8 +6,10 @@
  */
 
 import type { SelectionStore } from "../model/selectionStore";
+import type { BakeSpriteSheet, FitBakeCamera } from "../model/spriteSheetBake";
 import type { Store } from "../model/store";
 import type { TransportStore } from "../model/transport";
+import type { BakeStage, BakeStageOptions, BakeStageShot } from "../render/bakeStage";
 import type { GizmoSettingsStore } from "../settings/gizmoSettings";
 import type { PreviewSettingsStore } from "../settings/previewSettings";
 import type { HotkeyRouter } from "./focus/hotkeyRouter";
@@ -35,4 +37,11 @@ export interface EditorContext {
   readonly gizmoSettings: GizmoSettingsStore;
   /** The viewport camera's view, saved into the project file. */
   readonly camera: ViewportCamera;
+  readonly bakeSpriteSheet: BakeSpriteSheet;
+  readonly fitBakeCamera: FitBakeCamera;
+  /** Moves the viewport to another place, where it shows what the camera of a bake sees. */
+  readonly openBakeStage: (
+    shot: BakeStageShot,
+    options: Omit<BakeStageOptions, "hidden">,
+  ) => BakeStage;
 }

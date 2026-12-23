@@ -11,6 +11,7 @@
  */
 
 import type { BakedMeshGeometry } from "../model/editorState";
+import { TaskClock, type TaskProgress } from "../util/taskClock";
 import type { VolumeSize, VolumeTexels } from "./volumeAtlas";
 
 type Vec3 = readonly [number, number, number];
@@ -38,12 +39,8 @@ export interface VolumeBakeResult extends VolumeTexels {
   readonly bias: number;
 }
 
-export interface VolumeBakeProgress {
-  /** Aborts the bake, which then rejects with the signal's reason. */
-  readonly signal?: AbortSignal;
-  /** Called now and then with the share of the bake done, `0..1`. */
-  readonly onProgress?: (done: number) => void;
-}
+/** How long the bake runs before the page gets its turn, in milliseconds. */
+const TASK_SLICE = 12;
 
 /** The fewest and most texels a volume may have along its longest side. */
 export const VOLUME_RESOLUTION_RANGE = { min: 4, max: 128 } as const;
@@ -271,23 +268,6 @@ function triangleDistanceSquared(
   return dx * dx + dy * dy + dz * dz;
 }
 
-/** Yields to the page every few milliseconds, reporting progress and honouring the abort. */
-class BakeClock {
-  private last = performance.now();
-
-  constructor(private readonly progress: VolumeBakeProgress) {}
-
-  public async tick(done: number): Promise<void> {
-    if (performance.now() - this.last < 12) {
-      return;
-    }
-    this.progress.onProgress?.(done);
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    this.progress.signal?.throwIfAborted();
-    this.last = performance.now();
-  }
-}
-
 /** Whether the 2D point `(u, v)` is in the triangle `(ax, ay) (bx, by) (cx, cy)` (counter-clockwise),
  *  a point on an edge counting for the triangle on one side of it only (the top-left rule). */
 function edgeOwns(ax: number, ay: number, bx: number, by: number, u: number, v: number): boolean {
@@ -305,7 +285,7 @@ function edgeOwns(ax: number, ay: number, bx: number, by: number, u: number, v: 
 async function insideVotes(
   corners: Float64Array,
   grid: BakeGrid,
-  clock: BakeClock,
+  clock: TaskClock,
   progress: (axis: number, done: number) => number,
 ): Promise<Uint8Array> {
   const { size, origin, cell } = grid;
@@ -385,7 +365,7 @@ async function insideVotes(
 async function unsignedDistances(
   corners: Float64Array,
   grid: BakeGrid,
-  clock: BakeClock,
+  clock: TaskClock,
 ): Promise<Float64Array> {
   const triangles = corners.length / 9;
   const [nx, ny, nz] = grid.size;
@@ -502,7 +482,7 @@ function encodeTexels(
 export async function bakeVolume(
   mesh: BakedMeshGeometry,
   settings: VolumeBakeSettings,
-  progress: VolumeBakeProgress = {},
+  progress: TaskProgress = {},
 ): Promise<VolumeBakeResult> {
   const problem = bakeSettingsProblem(settings);
   if (problem !== undefined) {
@@ -513,7 +493,7 @@ export async function bakeVolume(
     throw new Error("bakeVolume: the mesh has no triangles");
   }
   progress.signal?.throwIfAborted();
-  const clock = new BakeClock(progress);
+  const clock = new TaskClock(progress, TASK_SLICE);
   const grid = bakeGrid(settings);
   const distances = await unsignedDistances(corners, grid, clock);
   const votes =

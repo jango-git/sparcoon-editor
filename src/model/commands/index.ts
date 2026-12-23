@@ -76,6 +76,7 @@ export {
   removeOutputBinding,
 } from "./routeCommands";
 export { addSignal, removeSignal, renameSignal } from "./signalCommands";
+export { setSpriteSheet, setSpriteSheetLive } from "./spriteSheetCommands";
 export {
   clipboardItemTime,
   type ClipboardTimelineItem,

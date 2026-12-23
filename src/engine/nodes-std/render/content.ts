@@ -226,6 +226,51 @@ export const fxAnimatedTexture = defineNode({
   },
 });
 
+/** How a motion image packs a vector: the byte for no motion, and how far from it the longest is. */
+export const FX_MOTION_PACKING = { still: 128, reach: 127 } as const;
+
+/**
+ * Moves the two UVs of {@link fxAnimatedTexture} along the motion between its frames, so the content
+ * goes from one frame to the next where a plain cross-fade shows both. `motion` is the sheet's motion
+ * image sampled at `uvFrame`, and `strength` its longest vector, in percent of the sheet's side.
+ * Sample the sheet at both outputs and mix the two by the same `factor`.
+ */
+export const fxMotionUV = defineNode({
+  type: "motion-uv",
+  domain: "render",
+  stage: "fragment",
+  category: "uv",
+  inputs: {
+    uvFrame: { type: "vec2", required: true, value: [0, 0] },
+    uvNext: { type: "vec2", required: true, value: [0, 0] },
+    factor: { type: "float", required: true, value: 0, min: 0, max: 1, step: 0.01 },
+    // Packed vectors, not a color to pick: the default is no motion.
+    motion: {
+      type: "vec4",
+      required: true,
+      value: [FX_MOTION_PACKING.still / 255, FX_MOTION_PACKING.still / 255, 0, 1],
+    },
+    strength: { type: "float", value: 1, min: 0, max: 100, step: 0.01 },
+  },
+  outputs: {
+    uvFrame: { type: "vec2" },
+    uvNext: { type: "vec2" },
+  },
+  params: {},
+  build: ({ inputs, local, fn }) => {
+    const share = fn.sub(
+      fn.mul(fn.swizzle(inputs["motion"], "xy"), fn.lit(255 / FX_MOTION_PACKING.reach)),
+      fn.lit(FX_MOTION_PACKING.still / FX_MOTION_PACKING.reach),
+    );
+    const way = local("mu_way", fn.mul(share, fn.mul(inputs["strength"], fn.lit(0.01))));
+    const passed = local("mu_passed", fn.mul(way, inputs["factor"]));
+    return {
+      uvFrame: fn.sub(inputs["uvFrame"], passed),
+      uvNext: fn.add(inputs["uvNext"], fn.sub(way, passed)),
+    };
+  },
+});
+
 /**
  * One cell of a sprite sheet by its number: `frame` (any float: rounded down, then wrapped round
  * the sheet's `frames`, every cell when 0) to that cell's UV - no cross-fade, so a frame never
@@ -312,6 +357,7 @@ export const FX_RENDER_CONTENT_NODES: readonly FXNodeDefinition[] = [
   fxFlowUV,
   fxPolarUV,
   fxAnimatedTexture,
+  fxMotionUV,
   fxFlipbookFrame,
   fxFresnel,
 ];

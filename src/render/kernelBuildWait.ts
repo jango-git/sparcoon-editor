@@ -14,6 +14,11 @@ export class KernelBuildWait {
 
   constructor(private readonly renderer: WebGLRenderer) {}
 
+  /** Whether the build a rebuild waits for is under way. */
+  public get building(): boolean {
+    return this.preparation?.building ?? false;
+  }
+
   /**
    * Claims `kernel`'s program, starting its build if needed. Returns whether the rebuild should
    * wait. The new claim is taken before the old one is released, so an unchanged kernel keeps its

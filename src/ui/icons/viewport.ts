@@ -13,6 +13,11 @@ export const viewportIcons = {
     <path d="m10.4 7.2 3.6-2v5.6l-3.6-2"/>
   </svg>`,
 
+  fit: `<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M2 5V2h3M11 2h3v3M14 11v3h-3M5 14H2v-3"/>
+    <circle cx="8" cy="8" r="2.4"/>
+  </svg>`,
+
   scene: `<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
     <path d="M8 13.2V5.6M8 13.2 2.9 10.3M8 13.2l5.1-2.9"/>
     <circle cx="8" cy="13.2" r="1" fill="currentColor" stroke="none"/>

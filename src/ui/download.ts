@@ -8,3 +8,12 @@ export function downloadFile(fileName: string, contents: BlobPart, type = ""): v
   // released synchronously, before the save has read the blob.
   setTimeout(() => URL.revokeObjectURL(url), 0);
 }
+
+/** A safe download name from the project name: keep word characters, fall back when nothing remains. */
+export function projectFileName(name: string, extension: string): string {
+  const stem = name
+    .trim()
+    .replace(/[^\w.-]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return `${stem === "" ? "sparcoon-project" : stem}.${extension}`;
+}

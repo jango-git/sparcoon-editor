@@ -28,3 +28,8 @@ export function setOutlineLabel(button: HTMLButtonElement, label: string): void 
     span.textContent = label;
   }
 }
+
+/** Changes the icon of a button made by {@link outlineButton}. */
+export function setOutlineIcon(button: HTMLButtonElement, glyph: string): void {
+  button.querySelector("svg")?.replaceWith(icon(glyph));
+}

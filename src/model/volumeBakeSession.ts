@@ -15,6 +15,7 @@ import {
   type VolumeBakeResult,
   type VolumeBakeSettings,
 } from "../domain/volumeBake";
+import { BakeRun } from "./bakeRun";
 import { addVolumeAsset } from "./commands";
 import type { MeshAsset } from "./editorState";
 import type { Store } from "./store";
@@ -36,7 +37,7 @@ export interface VolumeBakeState {
 
 export class VolumeBakeSession {
   private current: VolumeBakeState | undefined;
-  private bake: AbortController | undefined;
+  private readonly bakeRun = new BakeRun();
   private readonly changed = new Ferrsign0();
 
   constructor(private readonly store: Store) {}
@@ -111,39 +112,25 @@ export class VolumeBakeSession {
     if (current === undefined) {
       return;
     }
-    this.stopBake();
-    const controller = new AbortController();
-    this.bake = controller;
-    this.update({ baked: undefined, progress: 0 });
-    try {
-      const baked = await bakeVolume(current.mesh.geometry, current.settings, {
-        signal: controller.signal,
-        onProgress: (progress) => {
-          if (this.bake === controller) {
-            this.update({ progress });
-          }
-        },
-      });
-      if (this.bake === controller) {
-        this.bake = undefined;
-        this.update({ baked, progress: undefined });
-      }
-    } catch (error) {
-      if (!controller.signal.aborted) {
-        console.warn("VolumeBakeSession: the bake failed", error);
-        this.bake = undefined;
+    const outcome = await this.bakeRun.start(
+      (progress) => bakeVolume(current.mesh.geometry, current.settings, progress),
+      (progress) => this.update({ baked: undefined, progress }),
+    );
+    switch (outcome.kind) {
+      case "done":
+        this.update({ baked: outcome.value, progress: undefined });
+        return;
+      case "failed":
+        console.warn("VolumeBakeSession: the bake failed", outcome.error);
         this.update({ progress: undefined });
-      }
+        return;
+      case "stopped":
     }
   }
 
   public stopBake(): void {
-    if (this.bake === undefined) {
-      return;
-    }
-    this.bake.abort();
-    this.bake = undefined;
-    if (this.current !== undefined) {
+    if (this.bakeRun.active) {
+      this.bakeRun.stop();
       this.update({ progress: undefined });
     }
   }

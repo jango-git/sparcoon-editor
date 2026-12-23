@@ -4,9 +4,9 @@
  * an import cycle with `loadState.ts`.
  */
 
+import type { ViewportView } from "../../domain/viewportView";
 import type { TKey } from "../../i18n";
 import { createInitialState, type SourceState } from "../../model/editorState";
-import type { ViewportView } from "../../model/viewportView";
 import { deserializeProject } from "../projectFile";
 
 export interface ProjectPreset {

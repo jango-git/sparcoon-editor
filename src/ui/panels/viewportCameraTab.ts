@@ -4,45 +4,21 @@
  * and an edit moves it, held to the orbit's distance and height limits.
  */
 
+import type { ViewportView } from "../../domain/viewportView";
 import { t } from "../../i18n";
-import { NumberControl } from "../components/numberControl";
 import type { ViewportCamera } from "../viewportCamera";
-import { axisSection, axisTriplet, fieldSection, readTriplet, setTriplet } from "./axisFields";
-
-const MIN_FOV = 1;
-const MAX_FOV = 179;
+import { axisSection, fieldSection } from "./axisFields";
+import { cameraFields } from "./cameraFields";
 
 export function createCameraTabContent(camera: ViewportCamera): HTMLElement[] {
-  const commit = (): void =>
-    camera.request({
-      position: readTriplet(position),
-      target: readTriplet(target),
-      fov: fov.value,
-    });
-  const position = axisTriplet({ step: 0.05 }, commit, commit);
-  const target = axisTriplet({ step: 0.05 }, commit, commit);
-  const fov = new NumberControl({
-    value: camera.view.fov,
-    min: MIN_FOV,
-    max: MAX_FOV,
-    step: 1,
-    precision: 1,
-    onChange: commit,
-    live: commit,
-  });
-
-  const sync = (): void => {
-    const view = camera.view;
-    setTriplet(position, view.position);
-    setTriplet(target, view.target);
-    fov.setValue(view.fov);
-  };
+  const request = (view: ViewportView): void => camera.request(view);
+  const fields = cameraFields({}, request, request);
+  const sync = (): void => fields.show(camera.view);
   camera.onChange(sync);
   sync();
-
   return [
-    axisSection(t("field.position"), position),
-    axisSection(t("viewport.cameraTarget"), target),
-    fieldSection(t("viewport.cameraFov"), [[t("viewport.cameraFovAxis"), fov.element]]),
+    axisSection(t("field.position"), fields.position),
+    axisSection(t("viewport.cameraTarget"), fields.target),
+    fieldSection(t("viewport.cameraFov"), [[t("viewport.cameraFovAxis"), fields.fov.element]]),
   ];
 }

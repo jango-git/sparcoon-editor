@@ -125,6 +125,11 @@ export class SceneEmitters implements SceneApplier {
     scene.add(this.vfxGroup);
   }
 
+  /** Whether some emitter still shows its last version while its GPU kernel builds. */
+  public get awaitsKernels(): boolean {
+    return [...this.views.values()].some((view) => view.awaitsKernel);
+  }
+
   public get reactionIssues(): ReadonlyMap<string, readonly ReactionIssue[]> {
     return this.reactionIssuesByReaction;
   }
@@ -267,6 +272,13 @@ export class SceneEmitters implements SceneApplier {
       case "vfxMesh":
         return this.meshViews.get(entity.id)?.object3D;
     }
+  }
+
+  /** The objects of the emitters and meshes of `ids`. */
+  public objectsOf(ids: readonly string[]): Object3D[] {
+    return ids
+      .map((id) => (this.views.get(id) ?? this.meshViews.get(id))?.object3D)
+      .filter((object) => object !== undefined);
   }
 
   /** Applies a local transform to an entity's Object3D. Only the given channels are set. */

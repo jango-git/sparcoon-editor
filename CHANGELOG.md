@@ -5,6 +5,34 @@ Every notable change to the Sparcoon Editor, as it affects someone making effect
 an exported effect needs from the game are in the
 [runtime's changelog](https://github.com/jango-git/sparcoon/blob/main/CHANGELOG.md).
 
+## 0.11.1 - 2026-12-23
+
+### Added
+
+- **Bake sprite sheet** on the **Content** screen shoots the effect, or some of its emitters and
+  meshes, into a PNG of animation frames. The screen plays the result and gives the size of the plane
+  that shows it. The light is baked in, or the normals come as a PNG, with the color or without it, and
+  the sheet is lit where it is used. See [Sprite sheet](README.md#sprite-sheet).
+- The bake has a camera of its own, saved in the project and marked in the viewport. It moves in the
+  bake's screen, and **Fit to effect** places it to see the whole effect.
+- With **Motion** on, the bake also gives an image of the motion between the frames, and the new
+  **Motion UV** node plays the sheet by it. The frames move into each other instead of fading, so
+  smoke needs fewer of them. See
+  [Motion between the frames](README.md#motion-between-the-frames).
+- The baked sheet plays as separate frames, with a cross-fade or with the motion.
+- The agent API's `spriteSheet` sets and runs the bake, and fits its camera.
+
+### Fixed
+
+- An agent capture on a transparent background keeps additive light and blends the effect as the
+  viewport does. Before, glow without smoke behind it was lost.
+- An agent capture or overdraw count right after an edit no longer shows an emitter as it was before
+  the edit while its GPU program builds.
+- `Esc` while a number is typed on the **Content** screen or in the SDF baker cancels the edit and no
+  longer closes the screen. In the SDF baker it goes back to the library.
+- Warnings are readable in the light theme.
+- With the **Content** screen opened by `Ctrl+Space`, the keys of the panel under it no longer act.
+
 ## 0.11.0 - 2026-12-21
 
 ### Added

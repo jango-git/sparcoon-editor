@@ -2,17 +2,14 @@ import { Color, Object3D, Vector3 } from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createPreviewApi } from "../../src/agent/preview";
+import { DEFAULT_VIEWPORT_VIEW } from "../../src/domain/viewportView";
 import { createDefaultEmitter, createInitialState } from "../../src/model/editorState";
 import { Store } from "../../src/model/store";
 import { TransportStore } from "../../src/model/transport";
-import { DEFAULT_VIEWPORT_VIEW } from "../../src/model/viewportView";
 import { AssetDecodes } from "../../src/render/assetDecodes";
 import type { OverdrawStats } from "../../src/render/overdrawPass";
-import type {
-  CaptureShot,
-  FrameCaptureOptions,
-  SceneCoordinator,
-} from "../../src/render/sceneCoordinator";
+import type { CaptureShot, FrameCaptureOptions } from "../../src/render/sceneCoordinator";
+import type { ViewportNavigation } from "../../src/render/viewportNavigation";
 import { PreviewQualityState } from "../../src/ui/previewQuality";
 
 /** A preview API over a fake coordinator that records what each capture was asked to render. */
@@ -40,9 +37,11 @@ function previewWithRecorder() {
   ]);
   const steps: number[] = [];
   const counted: { count: string; shot: CaptureShot; parts: readonly Object3D[] }[] = [];
-  const views: Parameters<SceneCoordinator["setView"]>[0][] = [];
+  const views: Parameters<ViewportNavigation["setView"]>[0][] = [];
   const quality = new PreviewQualityState();
   const decodes = new AssetDecodes();
+  const kernels = { building: false };
+  const viewport = { isHeld: false };
   // 10x10 frames: the first part draws 30 fragments, the second 120.
   const stats = (fragments: number, max: number): OverdrawStats => ({
     width: 10,
@@ -55,6 +54,9 @@ function previewWithRecorder() {
     store,
     transport,
     coordinator: {
+      get isHeld() {
+        return viewport.isHeld;
+      },
       advance: (delta) => steps.push(delta),
       capture: (options = {}) => {
         requests.push(options);
@@ -64,15 +66,30 @@ function previewWithRecorder() {
         counted.push({ count, shot, parts });
         return { total: stats(150, 9), parts: [stats(30, 2), stats(120, 7)] };
       },
+    },
+    navigation: {
       getView: () => ({ position: [0, 2, 7], target: [0, 0, 0], fov: 50 }),
       setView: (view) => views.push(view),
     },
     focusEntity: () => {},
     entityObject: (entity) => (entity.kind === "emitter" ? objects.get(entity.id) : undefined),
     previewQuality: quality,
-    decodes,
+    work: { decodes, awaitsKernels: () => kernels.building },
   });
-  return { preview, transport, requests, steps, bolt, counted, objects, views, quality, decodes };
+  return {
+    preview,
+    transport,
+    requests,
+    steps,
+    bolt,
+    counted,
+    objects,
+    views,
+    quality,
+    decodes,
+    kernels,
+    viewport,
+  };
 }
 
 describe("agent preview viewport camera", () => {
@@ -131,6 +148,26 @@ describe("agent preview captures", () => {
     await expect(preview.capture({ clean: true, scene: "yes" } as never)).rejects.toThrow(
       /scene must be a boolean/,
     );
+  });
+
+  it("waits for a GPU kernel under way, so the frame is of the document as it stands", async () => {
+    const { preview, requests, kernels } = previewWithRecorder();
+    kernels.building = true;
+    const captured = preview.capture();
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(requests).toHaveLength(0);
+    kernels.building = false;
+    await captured;
+    expect(requests).toHaveLength(1);
+  });
+
+  it("refuses a capture while a bake holds the viewport", async () => {
+    const { preview, viewport } = previewWithRecorder();
+    viewport.isHeld = true;
+    await expect(preview.capture({ time: 0.5 })).rejects.toThrow(/rejected/);
+    await expect(preview.capture()).rejects.toThrow(/rejected/);
+    viewport.isHeld = false;
+    await expect(preview.capture({ time: 0.5 })).resolves.toMatch(/^data:/);
   });
 
   it("passes transparent through and leaves overlays on unless asked", async () => {
@@ -204,13 +241,12 @@ describe("agent preview captures", () => {
         measureOverdraw: () => {
           throw new Error("GPU lost");
         },
-        getView: () => DEFAULT_VIEWPORT_VIEW,
-        setView: () => {},
       },
+      navigation: { getView: () => DEFAULT_VIEWPORT_VIEW, setView: () => {} },
       focusEntity: () => {},
       entityObject: () => undefined,
       previewQuality: new PreviewQualityState(),
-      decodes: new AssetDecodes(),
+      work: { decodes: new AssetDecodes(), awaitsKernels: () => false },
     });
     await expect(failing.capture({ time: 0.2 })).rejects.toThrow(/GPU lost/);
     expect(transport.isPlaying()).toBe(false);

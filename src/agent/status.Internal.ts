@@ -7,8 +7,8 @@
 import { resolveGraphOwner } from "../model/editorState";
 import type { Store } from "../model/store";
 import type { AssetDecodes } from "../render/assetDecodes";
+import { settle } from "../render/settle";
 import { focusOwner, resolveOwner } from "./address.Internal";
-import { settle } from "./settle.Internal";
 import { runUnrecorded } from "./transaction.Internal";
 import { graphStatusView, type StatusView } from "./views";
 

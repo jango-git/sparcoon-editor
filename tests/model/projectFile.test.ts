@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { SPAWN_SINK_ID } from "../../src/domain/nodePalette";
+import { DEFAULT_VIEWPORT_VIEW, type ViewportView } from "../../src/domain/viewportView";
 import { createInitialState, type SourceState } from "../../src/model/editorState";
-import { DEFAULT_VIEWPORT_VIEW, type ViewportView } from "../../src/model/viewportView";
 import { plainPayload } from "../../src/persistence/payloadCodec";
 import { wrapProject } from "../../src/persistence/projectEnvelope";
 import { deserializeProject, serializeProject } from "../../src/persistence/projectFile";

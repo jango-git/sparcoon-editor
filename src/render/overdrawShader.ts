@@ -4,6 +4,8 @@
  * goes decides what is counted.
  */
 
+import { atMainEnd, atMainStart } from "./fragmentMain";
+
 /** What an overdraw view counts per pixel. */
 export type OverdrawCount =
   /** Every fragment the quad rasterizes, transparent texels included: the fill cost. */
@@ -11,7 +13,6 @@ export type OverdrawCount =
   /** Only fragments that survive the shader's discards (alpha floor, cutoff, alpha hash). */
   | "surviving";
 
-const MAIN = "void main() {";
 // One layer in an 8-bit channel: the blend adds whole steps, so a pixel holds up to 255 layers.
 const LAYER = "gl_FragColor = vec4(1.0 / 255.0);";
 
@@ -24,18 +25,7 @@ export function overdrawFragmentShader(
   fragmentShader: string,
   count: OverdrawCount,
 ): string | undefined {
-  const main = fragmentShader.indexOf(MAIN);
-  if (main < 0 || fragmentShader.lastIndexOf(MAIN) !== main) {
-    return undefined;
-  }
-  if (count === "rasterized") {
-    const body = main + MAIN.length;
-    return `${fragmentShader.slice(0, body)}\n${LAYER}\nreturn;${fragmentShader.slice(body)}`;
-  }
-  // `main` is the shader's last function, so its closing brace is the last one.
-  const end = fragmentShader.trimEnd();
-  if (!end.endsWith("}")) {
-    return undefined;
-  }
-  return `${end.slice(0, -1)}${LAYER}\n}\n`;
+  return count === "rasterized"
+    ? atMainStart(fragmentShader, `${LAYER}\nreturn;`)
+    : atMainEnd(fragmentShader, LAYER);
 }

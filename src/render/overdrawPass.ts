@@ -9,19 +9,16 @@ import {
   type Camera,
   Color,
   CustomBlending,
-  type Material,
-  Mesh,
   type Object3D,
   OneFactor,
   type Scene,
-  ShaderMaterial,
-  UniformsLib,
-  UniformsUtils,
+  type ShaderMaterial,
   Vector2,
   type WebGLRenderer,
   WebGLRenderTarget,
 } from "three";
 
+import { materialVariant, MaterialVariants } from "./materialVariants";
 import { drawnSize, sizedTarget, StudioDepth, withoutFurniture } from "./offscreenPass";
 import { OverdrawRamp } from "./overdrawRamp";
 import { type OverdrawCount, overdrawFragmentShader } from "./overdrawShader";
@@ -43,10 +40,6 @@ export interface OverdrawSource {
   readonly effects: Object3D;
 }
 
-// Material `onBeforeRender` is called by three but missing from `@types/three` 0.157. The runtime's
-// Depth Fade binds camera depth through it.
-type DrawHooked = Material & { onBeforeRender?: unknown };
-
 export class OverdrawPass {
   public source: OverdrawSource | undefined = undefined;
 
@@ -54,13 +47,10 @@ export class OverdrawPass {
   private readonly size = new Vector2();
   private readonly studio: StudioDepth;
   private readonly ramp = new OverdrawRamp();
-  // Per source material; `undefined` marks one whose shader takes no layer write (left as drawn).
-  private readonly variants: Record<
-    OverdrawCount,
-    WeakMap<ShaderMaterial, ShaderMaterial | undefined>
-  > = { rasterized: new WeakMap(), surviving: new WeakMap() };
-  // The materials swapped out for one draw, restored right after it.
-  private readonly swapped: [Mesh, Material][] = [];
+  private readonly variants: Readonly<Record<OverdrawCount, MaterialVariants>> = {
+    rasterized: new MaterialVariants((source) => buildVariant(source, "rasterized")),
+    surviving: new MaterialVariants((source) => buildVariant(source, "surviving")),
+  };
   private readonly pixel = new Uint8Array(4);
   // The whole frame's counts for {@link stats}, kept while the frame size stays.
   private frame = new Uint8Array(0);
@@ -169,84 +159,22 @@ export class OverdrawPass {
    */
   private drawCounts(camera: Camera, effects: Object3D, count: OverdrawCount): void {
     withoutFurniture(camera, () => {
-      effects.traverseVisible((object) => {
-        if (!(object instanceof Mesh) || !(object.material instanceof ShaderMaterial)) {
-          return;
-        }
-        const variant = this.variantOf(object.material, count);
-        if (variant !== undefined) {
-          this.swapped.push([object, object.material]);
-          object.material = variant;
-        }
-      });
-      try {
-        this.renderer.render(effects, camera);
-      } finally {
-        for (const [mesh, material] of this.swapped) {
-          mesh.material = material;
-        }
-        this.swapped.length = 0;
-      }
+      this.variants[count].drawn(effects, () => this.renderer.render(effects, camera));
     });
-  }
-
-  private variantOf(source: ShaderMaterial, count: OverdrawCount): ShaderMaterial | undefined {
-    const variants = this.variants[count];
-    if (variants.has(source)) {
-      return variants.get(source);
-    }
-    const variant = buildVariant(source, count);
-    variants.set(source, variant);
-    // A structural edit replaces and disposes the emitter's material; its variant goes with it.
-    source.addEventListener("dispose", () => {
-      variant?.dispose();
-      variants.delete(source);
-    });
-    return variant;
   }
 }
 
-/**
- * The overdraw variant of an effect material: its own vertex stage and uniforms (the same objects,
- * so it moves and animates with the original, light slots aside), and the layer write summed by
- * additive blending. Built field by field rather than cloned: `clone` would copy the uniforms,
- * textures included.
- */
+/** The overdraw variant of an effect material: the layer write summed by additive blending. */
 function buildVariant(source: ShaderMaterial, count: OverdrawCount): ShaderMaterial | undefined {
   const fragmentShader = overdrawFragmentShader(source.fragmentShader, count);
-  if (fragmentShader === undefined) {
-    return undefined;
-  }
-  const variant = new ShaderMaterial({
-    name: `${source.name}Overdraw`,
-    // A lit material's light slots are three's to fill per render, from the lights of what is
-    // drawn: shared, the effects-only draw would leave the original's slots without its lights.
-    uniforms: source.lights
-      ? { ...source.uniforms, ...UniformsUtils.clone(UniformsLib.lights) }
-      : source.uniforms,
-    defines: { ...source.defines },
-    vertexShader: source.vertexShader,
-    fragmentShader,
-    fog: source.fog,
-    lights: source.lights,
-    alphaHash: source.alphaHash,
-    side: source.side,
-    forceSinglePass: true,
-    transparent: true,
-    depthTest: true,
-    depthWrite: false,
-    blending: CustomBlending,
-    blendEquation: AddEquation,
-    blendSrc: OneFactor,
-    blendDst: OneFactor,
-  });
-  variant.extensions = { ...source.extensions };
-  variant.glslVersion = source.glslVersion;
-  const key = source.customProgramCacheKey();
-  variant.customProgramCacheKey = (): string => `overdraw-${count}_${key}`;
-  const hook = (source as DrawHooked).onBeforeRender;
-  if (typeof hook === "function") {
-    (variant as DrawHooked).onBeforeRender = hook;
-  }
-  return variant;
+  return fragmentShader === undefined
+    ? undefined
+    : materialVariant(source, `overdraw-${count}`, fragmentShader, {
+        transparent: true,
+        depthWrite: false,
+        blending: CustomBlending,
+        blendEquation: AddEquation,
+        blendSrc: OneFactor,
+        blendDst: OneFactor,
+      });
 }

@@ -36,6 +36,11 @@
   background: var(--accent);
 }
 
+.switch--disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .switch:focus-visible {
   outline: 1px solid var(--accent);
   outline-offset: 1px;

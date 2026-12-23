@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { createEmptyGraph } from "../../src/domain/graphModel";
 import { isSink } from "../../src/domain/sinks";
+import { DEFAULT_VIEWPORT_VIEW } from "../../src/domain/viewportView";
 import {
   addCatalogNode,
   addEmitter,
@@ -21,7 +22,6 @@ import {
   selectEmitters,
 } from "../../src/model/selectors";
 import { Store } from "../../src/model/store";
-import { DEFAULT_VIEWPORT_VIEW } from "../../src/model/viewportView";
 import { emitProjectModule } from "../../src/persistence/exportTypeScript";
 import { serializeProject } from "../../src/persistence/projectFile";
 import { loadedProject } from "../helpers/loadedProject";

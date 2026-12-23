@@ -23,6 +23,7 @@ import type {
 import { createEmptyGraph } from "../domain/graphModel";
 import { DEFAULT_RENDER_HOST, GraphKind, type RenderHost } from "../domain/nodePalette";
 import { ensureSinks } from "../domain/sinks";
+import type { SpriteSheetSettings } from "../domain/spriteSheet";
 import type { FXCompilerError } from "../engine/core/compiler/FXCompilerError";
 import type { FXGraphSnapshotData } from "../engine/core/live/FXSnapshotData";
 import type { FXCurveData } from "../engine/core/nodes/FXParamSpec";
@@ -532,6 +533,8 @@ export interface SourceState {
   readonly palette: readonly PaletteSwatch[];
   /** Scene-wide timeline settings (length); the per-emitter tracks live on each emitter. */
   readonly timeline: TimelineState;
+  /** What the sprite sheet bake is set to, once it was opened and changed or run. */
+  readonly spriteSheet?: SpriteSheetSettings;
 }
 
 /** The project name, or "Effect" when blank. */

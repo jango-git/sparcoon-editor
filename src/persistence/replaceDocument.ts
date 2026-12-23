@@ -3,10 +3,10 @@
  * a bundled preset and the agent API's project load all share.
  */
 
+import { DEFAULT_VIEWPORT_VIEW, type ViewportView } from "../domain/viewportView";
 import { importProject } from "../model/commands";
 import type { SourceState } from "../model/editorState";
 import type { Store } from "../model/store";
-import { DEFAULT_VIEWPORT_VIEW, type ViewportView } from "../model/viewportView";
 import type { GizmoSettingsStore } from "../settings/gizmoSettings";
 import type { PreviewSettingsStore } from "../settings/previewSettings";
 import type { ViewportCamera } from "../ui/viewportCamera";

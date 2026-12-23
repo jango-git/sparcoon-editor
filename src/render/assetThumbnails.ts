@@ -17,6 +17,7 @@ import {
 import { RGBELoader } from "three/examples/jsm/loaders/RGBELoader.js";
 
 import type { EnvironmentAsset, MeshAsset } from "../model/editorState";
+import { imageCanvas } from "../util/imageCanvas";
 import { downsampleEquirect, loadHdrTexture } from "./environmentTexture";
 import { buildGeometryFromArrays } from "./meshGeometryBaking";
 
@@ -80,33 +81,19 @@ function decodeEnvironmentThumbnail(
       };
       const resized = downsampleEquirect(source, HDRI_THUMBNAIL_WIDTH, HDRI_THUMBNAIL_HEIGHT);
       texture.dispose();
-      entry.thumbnailUrl = renderTonemappedPng(
-        resized,
+      entry.thumbnailUrl = imageCanvas(
         HDRI_THUMBNAIL_WIDTH,
         HDRI_THUMBNAIL_HEIGHT,
-      );
+        tonemapToImageBytes(resized),
+      ).toDataURL("image/png");
       onReady();
     },
     (error: unknown) => console.warn(`Failed to decode HDRI thumbnail "${name}"`, error),
   );
 }
 
-function renderTonemappedPng(data: Float32Array, width: number, height: number): string {
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
-  const context = canvas.getContext("2d") ?? undefined;
-  if (context === undefined) {
-    return "";
-  }
-  const image = context.createImageData(width, height);
-  image.data.set(tonemapToImageBytes(data));
-  context.putImageData(image, 0, 0);
-  return canvas.toDataURL("image/png");
-}
-
 /** Reinhard tonemap (HDR to [0,1]), then linear to sRGB encode, into 8-bit RGBA. */
-export function tonemapToImageBytes(data: Float32Array): Uint8ClampedArray {
+export function tonemapToImageBytes(data: Float32Array): Uint8ClampedArray<ArrayBuffer> {
   const bytes = new Uint8ClampedArray(data.length);
   for (let index = 0; index < data.length; index += 4) {
     bytes[index] = toSrgbByte(data[index] ?? 0);

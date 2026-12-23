@@ -1,11 +1,11 @@
 /**
- * Owns the renderer, scene, camera, orbit controls and frame loop. Each frame ticks every emitter
- * and VFX mesh via `FXWorld.update`, updates the controls and renders into the opaque,
+ * Owns the renderer, scene, camera and frame loop. Each frame ticks every emitter and VFX mesh via
+ * `FXWorld.update`, updates the navigation and renders into the opaque,
  * shadow-mapped studio.
  */
 
-import { Ferrsign1 } from "ferrsign";
 import { FXWorld } from "sparcoon";
+import type { Vector3 } from "three";
 import {
   type Camera,
   Color,
@@ -14,29 +14,38 @@ import {
   PCFSoftShadowMap,
   PerspectiveCamera,
   Scene,
-  SRGBColorSpace,
   Vector2,
-  Vector3,
   WebGL1Renderer,
   WebGLRenderer,
-  WebGLRenderTarget,
 } from "three";
-import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 
+import { DEFAULT_VIEWPORT_VIEW, type ViewportView } from "../domain/viewportView";
 import type { FXGLSLRenderTier } from "../engine/render/compiler/FXRenderCompilers";
-import { DEFAULT_VIEWPORT_VIEW, type ViewportView } from "../model/viewportView";
 import type { PreviewSettings, PreviewSettingsStore } from "../settings/previewSettings";
 import { resetRenderBackend } from "../settings/renderBackend";
 import type { PreviewViewMode } from "../ui/previewViewMode";
-import { WheelDirectionLock } from "../ui/primitives/wheelDirectionLock";
+import { imageCanvas } from "../util/imageCanvas";
+import { straightPixels } from "../util/premultipliedImage";
+import {
+  FAR_PLANE,
+  fitDistance,
+  NEAR_PLANE,
+  placeCamera,
+  viewDirection,
+  worldCenter,
+} from "./cameraFraming";
 import { EDITOR_GIZMO_LAYER, EDITOR_OVERLAY_LAYER, EDITOR_SCENE_LAYER } from "./editorOverlay";
+import { EffectPass, type EffectShot, type EffectShotOptions } from "./effectPass";
 import { SceneEnvironment } from "./environment";
 import type { DecodedEnvironment } from "./environmentTexture";
+import { withHidden, withoutLayers } from "./offscreenPass";
 import { OverdrawPass, type OverdrawStats } from "./overdrawPass";
 import type { OverdrawCount } from "./overdrawShader";
 import { PreviewScene, type PreviewSceneContent } from "./previewScene";
 import { SceneDepthPass, type SceneDepthSource } from "./sceneDepthPass";
 import type { ParticleOverflow } from "./sceneEmitters";
+import { ViewportNavigation } from "./viewportNavigation";
+import type { ViewportStage } from "./viewportStage";
 
 /**
  * Builds the renderer. The `baseline` tier forces a real WebGL1 context (`WebGL1Renderer`). If that
@@ -62,7 +71,6 @@ function createSceneRenderer(
   }
 }
 
-/** The viewport camera's place: its position, the point it orbits and looks at, its vertical fov. */
 /** Where an offscreen shot is taken from and at what size; the viewport camera is left alone. */
 export interface CaptureShot {
   readonly size?: { readonly width: number; readonly height: number };
@@ -105,17 +113,35 @@ export type CaptureView =
     }
   | { readonly kind: "frame"; readonly object: Object3D; readonly radius: number };
 
+/** The viewport taken over by {@link SceneCoordinator.holdViewport}. */
+export interface HeldViewport {
+  /** The camera the frames are shot from. The caller may aim it anew. */
+  readonly camera: PerspectiveCamera;
+  /** Shoots the effects alone, with the colors blended as they are on screen. */
+  shoot(options: EffectShotOptions): EffectShot;
+  /** Gives the viewport back as it was. */
+  release(): void;
+}
+
+/** The widest frame a held viewport shoots, in pixels. */
+const MAX_HELD_WIDTH = 2048;
+
 export class SceneCoordinator {
   public readonly scene = new Scene();
+  /** Moves the viewport camera. */
+  public readonly navigation: ViewportNavigation;
 
   private readonly renderer: WebGLRenderer;
+  /** What the viewport is drawn from, and the effects sort by. It stands where the navigation of the
+   *  viewport or of the stage puts it, or where a bake needs it. */
   private readonly camera: PerspectiveCamera;
-  private readonly controls: OrbitControls;
-  private readonly viewChanged = new Ferrsign1<ViewportView>();
   private readonly environment: SceneEnvironment;
   private readonly previewScene: PreviewScene;
   private readonly depthPass: SceneDepthPass;
   private readonly overdrawPass: OverdrawPass;
+  private readonly effectPass: EffectPass;
+  private stage: ViewportStage | undefined = undefined;
+  private leaveStage: (() => void) | undefined = undefined;
   private viewMode: PreviewViewMode = "shaded";
   private pointer: { x: number; y: number } | undefined = undefined;
   private reportOverdraw: ((layers: number | undefined) => void) | undefined = undefined;
@@ -124,12 +150,8 @@ export class SceneCoordinator {
   private readonly resizeObserver: ResizeObserver;
   private previousTimestamp: number | undefined;
   private running = false;
+  private held = false;
   private frameHandle: number | undefined;
-  // `onWheel` owns wheel zoom in both modes, so OrbitControls wheel zoom stays off. Touchpad pans
-  // and pinch-zooms, mouse dollies.
-  private touchpad = false;
-  /** Guards mouse-mode wheel-dolly against a spurious single-notch direction flip. */
-  private readonly wheelDirection = new WheelDirectionLock();
   // FPS is a running average over a short window. These fields accumulate it.
   private statsFrames = 0;
   private statsElapsed = 0;
@@ -153,26 +175,17 @@ export class SceneCoordinator {
     this.renderer.shadowMap.type = PCFSoftShadowMap;
     this.depthPass = new SceneDepthPass(this.renderer, this.scene);
     this.overdrawPass = new OverdrawPass(this.renderer, this.scene);
+    this.effectPass = new EffectPass(this.renderer, this.scene, this.depthPass);
 
-    this.camera = new PerspectiveCamera(DEFAULT_VIEWPORT_VIEW.fov, 1, 0.1, 100);
-    this.camera.position.set(...DEFAULT_VIEWPORT_VIEW.position);
+    this.camera = new PerspectiveCamera(DEFAULT_VIEWPORT_VIEW.fov, 1, NEAR_PLANE, FAR_PLANE);
     // A clean capture switches the furniture layer off.
     this.camera.layers.enable(EDITOR_OVERLAY_LAYER);
     this.camera.layers.enable(EDITOR_SCENE_LAYER);
 
-    // Damping off, so the camera stops with the pointer. Polar clamp keeps it above the floor.
-    // Bound to the container so drags over overlays still orbit.
-    this.controls = new OrbitControls(this.camera, container);
-    this.controls.target.set(...DEFAULT_VIEWPORT_VIEW.target);
-    this.controls.enableDamping = false;
-    this.controls.minDistance = 2;
-    this.controls.maxDistance = 50;
-    this.controls.maxPolarAngle = Math.PI * 0.495;
-    this.controls.enableZoom = false;
-    this.controls.update();
-    this.controls.addEventListener("change", () => this.viewChanged.emit(this.getView()));
+    this.navigation = new ViewportNavigation(container);
+    this.navigation.onViewChange(() => this.followNavigation());
+    this.followNavigation();
 
-    container.addEventListener("wheel", (event) => this.onWheel(event), { passive: false });
     container.addEventListener("pointermove", (event) => this.trackPointer(event));
     container.addEventListener("pointerleave", () => {
       this.pointer = undefined;
@@ -201,6 +214,16 @@ export class SceneCoordinator {
     document.addEventListener("visibilitychange", this.handleVisibilityChange);
   }
 
+  /** Whether a bake holds the viewport, so a frame captured now is not of the live preview. */
+  public get isHeld(): boolean {
+    return this.held;
+  }
+
+  /** The element the viewport is shown in. */
+  private get host(): HTMLElement {
+    return this.stage?.host ?? this.container;
+  }
+
   public getCamera(): PerspectiveCamera {
     return this.camera;
   }
@@ -209,9 +232,9 @@ export class SceneCoordinator {
     return this.renderer;
   }
 
-  /** `callback` runs every frame before the render, after the simulation steps. */
-  public setBeforeRender(callback: () => void): void {
-    this.beforeRender = callback;
+  /** `callback` runs after every simulation step, so before the frame that shows it. */
+  public setAfterAdvance(callback: () => void): void {
+    this.afterAdvance = callback;
   }
 
   public setAfterRender(callback: () => void): void {
@@ -258,68 +281,67 @@ export class SceneCoordinator {
     this.previewScene.show(content);
   }
 
-  public setControlsEnabled(enabled: boolean): void {
-    this.controls.enabled = enabled;
-  }
-
   /**
-   * Switches navigation between mouse and touchpad. In touchpad mode two-finger scroll pans and
-   * Ctrl+wheel zooms. In mouse mode the wheel dollies.
-   */
-  public setTouchpad(enabled: boolean): void {
-    this.touchpad = enabled;
-  }
-
-  /** The viewport camera: where it is, the point it orbits and looks at, its vertical fov in degrees. */
-  public getView(): ViewportView {
-    return {
-      position: this.camera.position.toArray(),
-      target: this.controls.target.toArray(),
-      fov: this.camera.fov,
-    };
-  }
-
-  /**
-   * Places the viewport camera at `position`, orbiting and looking at `target`, held to the orbit's
-   * distance and height limits. The vertical `fov` (degrees) changes only when given.
-   */
-  public setView(view: Omit<ViewportView, "fov"> & { readonly fov?: number }): void {
-    this.controls.target.set(...view.target);
-    this.camera.position.set(...view.position);
-    if (view.fov !== undefined) {
-      this.camera.fov = view.fov;
-      this.camera.updateProjectionMatrix();
-    }
-    this.controls.update();
-    this.viewChanged.emit(this.getView());
-  }
-
-  /** Calls `listener` with the view whenever the viewport camera moves or its fov changes. */
-  public onViewChange(listener: (view: ViewportView) => void): () => void {
-    return this.viewChanged.on(listener);
-  }
-
-  /**
-   * Aims the orbit target at the object's world origin and dollies along the view direction to fit
-   * a sphere of `radius`, within the distance limits.
-   */
-  public focusOn(object: Object3D, radius: number): void {
-    const center = worldCenter(object);
-    this.controls.target.copy(center);
-    const distance = Math.min(
-      Math.max(fitDistance(this.camera, radius), this.controls.minDistance),
-      this.controls.maxDistance,
-    );
-    this.camera.position.copy(center).addScaledVector(viewDirection(this.camera, center), distance);
-    this.controls.update();
-  }
-
-  /**
-   * Advances every emitter and VFX mesh by `deltaSeconds`. The only place the simulation clock
-   * steps, for the frame loop and for offline capture.
+   * Advances every emitter and VFX mesh by `deltaSeconds`, then what follows them. The only place
+   * the simulation clock steps, for the frame loop and for offline capture.
    */
   public advance(deltaSeconds: number): void {
     FXWorld.update(deltaSeconds);
+    this.afterAdvance();
+  }
+
+  /** Shows the viewport on `stage`, or back in its own panel without one. */
+  public setStage(stage: ViewportStage | undefined): void {
+    this.leaveStage?.();
+    this.resizeObserver.unobserve(this.host);
+    this.stage = stage;
+    this.leaveStage = stage?.navigation.onViewChange(() => this.followNavigation());
+    this.host.prepend(this.renderer.domElement);
+    this.resizeObserver.observe(this.host);
+    this.followNavigation();
+    this.resize();
+  }
+
+  /**
+   * Stops the frame loop and puts the viewport camera itself at `view`, drawing `height` pixels
+   * tall in the viewport's proportions. The effects sort by that camera and read its depth, so a
+   * replay under it is what a game seeing them from there would show. The caller steps the
+   * simulation, and releases the viewport when done.
+   * @throws When the viewport is held already.
+   */
+  public holdViewport(view: ViewportView, height: number): HeldViewport {
+    if (this.held) {
+      throw new Error("SceneCoordinator.holdViewport: the viewport is held already");
+    }
+    this.held = true;
+    placeCamera(this.camera, view);
+    const wasRunning = this.running;
+    const pixelRatio = this.renderer.getPixelRatio();
+    this.stopLoop();
+
+    const { clientWidth, clientHeight } = this.host;
+    const aspect = clientWidth > 0 && clientHeight > 0 ? clientWidth / clientHeight : 1;
+    this.renderer.setPixelRatio(1);
+    this.renderer.setSize(Math.min(MAX_HELD_WIDTH, Math.round(height * aspect)), height, false);
+    const drawn = this.renderer.getDrawingBufferSize(new Vector2());
+    this.camera.aspect = drawn.x / drawn.y;
+    this.camera.updateProjectionMatrix();
+    this.depthPass.update(this.camera);
+
+    return {
+      camera: this.camera,
+      shoot: (options) => this.effectPass.shoot(this.camera, options),
+      release: (): void => {
+        this.held = false;
+        this.followNavigation();
+        this.effectPass.releaseTarget();
+        this.renderer.setPixelRatio(pixelRatio);
+        this.resize();
+        if (wasRunning) {
+          this.start();
+        }
+      },
+    };
   }
 
   /**
@@ -343,22 +365,15 @@ export class SceneCoordinator {
     return this.shoot(shot, (camera) => {
       this.depthPass.update(camera);
       const total = this.overdrawPass.measure(camera, count);
-      const shown = parts.filter((part) => part.visible);
-      try {
-        return {
-          total,
-          parts: parts.map((part) => {
-            for (const other of shown) {
-              other.visible = other === part;
-            }
-            return this.overdrawPass.measure(camera, count);
-          }),
-        };
-      } finally {
-        for (const part of shown) {
-          part.visible = true;
-        }
-      }
+      return {
+        total,
+        parts: parts.map((part) =>
+          withHidden(
+            parts.filter((other) => other !== part),
+            () => this.overdrawPass.measure(camera, count),
+          ),
+        ),
+      };
     });
   }
 
@@ -371,27 +386,40 @@ export class SceneCoordinator {
   }
 
   public destroy(): void {
-    this.running = false;
-    if (this.frameHandle !== undefined) {
-      cancelAnimationFrame(this.frameHandle);
-      this.frameHandle = undefined;
-    }
+    this.stopLoop();
     document.removeEventListener("visibilitychange", this.handleVisibilityChange);
     this.resizeObserver.disconnect();
-    this.controls.dispose();
+    this.leaveStage?.();
+    this.navigation.dispose();
     this.environment.destroy();
     this.previewScene.destroy();
     this.depthPass.dispose();
     this.overdrawPass.dispose();
+    this.effectPass.dispose();
     this.renderer.dispose();
+  }
+
+  private stopLoop(): void {
+    this.running = false;
+    this.previousTimestamp = undefined;
+    if (this.frameHandle !== undefined) {
+      cancelAnimationFrame(this.frameHandle);
+      this.frameHandle = undefined;
+    }
   }
 
   // Alive particle count across the scene, 0 until wired.
   private getParticleCount: () => number = () => 0;
   // Births lost to full emitters, sampled alongside the particle count; `undefined` = unknown.
   private getParticleOverflow: () => ParticleOverflow | undefined = () => undefined;
-  private beforeRender: () => void = () => undefined;
+  private afterAdvance: () => void = () => undefined;
   private afterRender: () => void = () => undefined;
+
+  private followNavigation(): void {
+    if (!this.held) {
+      placeCamera(this.camera, (this.stage?.navigation ?? this.navigation).getView());
+    }
+  }
 
   private applyViewLayers(settings: PreviewSettings): void {
     if (settings.gizmos) {
@@ -399,54 +427,6 @@ export class SceneCoordinator {
     } else {
       this.camera.layers.disable(EDITOR_GIZMO_LAYER);
     }
-  }
-
-  private onWheel(event: WheelEvent): void {
-    if (!this.controls.enabled) {
-      return;
-    }
-    event.preventDefault();
-    if (this.touchpad) {
-      if (event.ctrlKey) {
-        this.dollyBy(Math.exp(event.deltaY * 0.01));
-      } else {
-        this.panByPixels(event.deltaX, event.deltaY);
-      }
-      return;
-    }
-    // Mouse mode: a stray reverse notch is forced back to the run's direction before it dollies,
-    // so a jittery wheel can't flip zoom-in to zoom-out mid-gesture.
-    const deltaY = this.wheelDirection.resolve(event.deltaY, event.timeStamp);
-    this.dollyBy(deltaY < 0 ? 1 / 1.1 : 1.1);
-  }
-
-  private dollyBy(scale: number): void {
-    const offset = this.camera.position.clone().sub(this.controls.target);
-    const distance = Math.min(
-      Math.max(offset.length() * scale, this.controls.minDistance),
-      this.controls.maxDistance,
-    );
-    offset.setLength(distance);
-    this.camera.position.copy(this.controls.target).add(offset);
-    this.controls.update();
-  }
-
-  /**
-   * Pans the camera and orbit target across the view plane by a pixel delta, scaled to track the
-   * cursor at the current distance.
-   */
-  private panByPixels(deltaX: number, deltaY: number): void {
-    const distance = this.camera.position.distanceTo(this.controls.target);
-    const height = this.container.clientHeight || 1;
-    const worldPerPixel = (2 * distance * Math.tan((this.camera.fov * Math.PI) / 360)) / height;
-    const right = new Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion);
-    const up = new Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion);
-    const move = right
-      .multiplyScalar(deltaX * worldPerPixel)
-      .add(up.multiplyScalar(-deltaY * worldPerPixel));
-    this.camera.position.add(move);
-    this.controls.target.add(move);
-    this.controls.update();
   }
 
   private readonly handleVisibilityChange = (): void => {
@@ -473,8 +453,7 @@ export class SceneCoordinator {
     this.reportFps(deltaSeconds);
 
     this.advance(this.isSimulating() ? deltaSeconds : 0);
-    this.controls.update();
-    this.beforeRender();
+    (this.stage?.navigation ?? this.navigation).update();
     this.renderViewport();
     this.afterRender();
     this.frameHandle = requestAnimationFrame((next) => this.frame(next));
@@ -505,13 +484,14 @@ export class SceneCoordinator {
     const pixelRatio = this.renderer.getPixelRatio();
     const viewportSize = this.renderer.getSize(new Vector2());
     const camera = this.camera.clone();
+    placeCamera(camera, this.navigation.getView());
     try {
       if (size !== undefined) {
         this.renderer.setPixelRatio(1);
         this.renderer.setSize(size.width, size.height, false);
         camera.aspect = size.width / size.height;
       }
-      const target = view === undefined ? this.controls.target : aimCaptureCamera(camera, view);
+      const target = view === undefined ? this.navigation.target : aimCaptureCamera(camera, view);
       camera.updateProjectionMatrix();
       return draw(camera, target);
     } finally {
@@ -543,7 +523,8 @@ export class SceneCoordinator {
         camera.layers.disable(EDITOR_SCENE_LAYER);
       }
       if (background === "transparent") {
-        return this.renderTransparent(camera);
+        const image = this.effectPass.drawTransparent(camera);
+        return imageCanvas(image.width, image.height, straightPixels(image));
       }
       if (background !== undefined) {
         this.scene.background = background;
@@ -566,40 +547,19 @@ export class SceneCoordinator {
     }
   }
 
-  /**
-   * Renders offscreen and reads back straight-alpha. Additive pixels carry color at alpha 0 and
-   * come out empty, so a solid background is needed to keep them.
-   */
-  private renderTransparent(camera: PerspectiveCamera): HTMLCanvasElement {
-    const { x: width, y: height } = this.renderer.getDrawingBufferSize(new Vector2());
-    const target = new WebGLRenderTarget(width, height, { samples: 4 });
-    target.texture.colorSpace = SRGBColorSpace;
-    const previousTarget = this.renderer.getRenderTarget();
-    const clearColor = this.renderer.getClearColor(new Color());
-    const clearAlpha = this.renderer.getClearAlpha();
-    // three's "no background" is `null`.
-    // eslint-disable-next-line no-restricted-syntax
-    this.scene.background = null;
-    this.renderer.setClearColor(0x000000, 0);
-    this.renderer.setRenderTarget(target);
-    try {
-      this.renderFrom(camera);
-      const pixels = new Uint8Array(width * height * 4);
-      this.renderer.readRenderTargetPixels(target, 0, 0, width, height, pixels);
-      return straightAlphaCanvas(pixels, width, height);
-    } finally {
-      this.renderer.setRenderTarget(previousTarget);
-      this.renderer.setClearColor(clearColor, clearAlpha);
-      target.dispose();
-    }
-  }
-
   private renderFrom(camera: Camera): void {
     this.depthPass.update(camera);
     this.renderer.render(this.scene, camera);
   }
 
   private renderViewport(): void {
+    if (this.stage !== undefined) {
+      const unseen = [EDITOR_GIZMO_LAYER, ...(this.stage.showsScene() ? [] : [EDITOR_SCENE_LAYER])];
+      withHidden(this.stage.hidden(), () =>
+        withoutLayers(this.camera, unseen, () => this.renderFrom(this.camera)),
+      );
+      return;
+    }
     if (this.viewMode === "shaded") {
       this.renderFrom(this.camera);
       return;
@@ -627,8 +587,10 @@ export class SceneCoordinator {
   }
 
   private resize(): void {
-    const width = this.container.clientWidth;
-    const height = this.container.clientHeight;
+    if (this.held) {
+      return;
+    }
+    const { clientWidth: width, clientHeight: height } = this.host;
     if (width === 0 || height === 0) {
       return;
     }
@@ -641,25 +603,7 @@ export class SceneCoordinator {
   }
 }
 
-const FRAMING_MARGIN = 1.3;
 const MIN_CAPTURE_NEAR = 1e-4;
-
-function worldCenter(object: Object3D): Vector3 {
-  object.updateWorldMatrix(true, false);
-  return object.getWorldPosition(new Vector3());
-}
-
-function viewDirection(camera: PerspectiveCamera, center: Vector3): Vector3 {
-  const direction = camera.position.clone().sub(center);
-  if (direction.lengthSq() < 1e-6) {
-    direction.set(0, 2, 7);
-  }
-  return direction.normalize();
-}
-
-function fitDistance(camera: PerspectiveCamera, radius: number): number {
-  return (radius / Math.tan((camera.fov * Math.PI) / 360)) * FRAMING_MARGIN;
-}
 
 /** Where a clean frame's ground starts and ends fading into its background, as multiples of the
  *  camera's distance to what it is aimed at. */
@@ -698,33 +642,4 @@ function copyCanvas(source: HTMLCanvasElement, width: number, height: number): H
   copy.height = height;
   copy.getContext("2d")?.drawImage(source, 0, 0, width, height);
   return copy;
-}
-
-/**
- * Converts premultiplied, bottom-up GL pixels to a canvas. Flips rows and divides color by alpha.
- */
-function straightAlphaCanvas(pixels: Uint8Array, width: number, height: number): HTMLCanvasElement {
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
-  const context = canvas.getContext("2d") ?? undefined;
-  if (context === undefined) {
-    return canvas;
-  }
-  const image = context.createImageData(width, height);
-  for (let row = 0; row < height; row += 1) {
-    const sourceRow = (height - 1 - row) * width * 4;
-    const targetRow = row * width * 4;
-    for (let offset = 0; offset < width * 4; offset += 4) {
-      const alpha = pixels[sourceRow + offset + 3] ?? 0;
-      const scale = alpha > 0 ? 255 / alpha : 0;
-      for (let channel = 0; channel < 3; channel += 1) {
-        const value = pixels[sourceRow + offset + channel] ?? 0;
-        image.data[targetRow + offset + channel] = Math.min(255, Math.round(value * scale));
-      }
-      image.data[targetRow + offset + 3] = alpha;
-    }
-  }
-  context.putImageData(image, 0, 0);
-  return canvas;
 }

@@ -44,6 +44,10 @@ export const assetIcons = {
     <rect x="1.5" y="1.5" width="13" height="13" rx="3.5" stroke-dasharray="2.4 2.2"/>
   </svg>`,
 
+  spriteSheet: `<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M2 2h12v12H2zM6 2v12M10 2v12M2 6h12M2 10h12"/>
+  </svg>`,
+
   colorTexture: `<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
     <path d="M8 2.2 4.4 7.4a4.2 4.2 0 1 0 7.2 0z"/>
   </svg>`,

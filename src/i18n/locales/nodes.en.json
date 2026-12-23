@@ -1189,6 +1189,36 @@
     },
     "searchTags": ["lerp", "interpolate", "blend"]
   },
+  "motion-uv": {
+    "description": "Moves the two UVs of Animated Texture along the motion between its frames, so the content goes from one frame to the next instead of fading. Motion: the sheet's motion image sampled at UV Frame. Sample the sheet at both outputs and mix by the same Factor.",
+    "inputs": {
+      "factor": {
+        "label": "Factor"
+      },
+      "motion": {
+        "label": "Motion"
+      },
+      "strength": {
+        "label": "Strength"
+      },
+      "uvFrame": {
+        "label": "UV Frame"
+      },
+      "uvNext": {
+        "label": "UV Next"
+      }
+    },
+    "label": "Motion UV",
+    "outputs": {
+      "uvFrame": {
+        "label": "UV Frame"
+      },
+      "uvNext": {
+        "label": "UV Next"
+      }
+    },
+    "searchTags": ["motion vectors", "optical flow", "flipbook", "sprite", "sheet"]
+  },
   "noise": {
     "description": "Coherent noise (fBm) sampled at a 1D/2D/3D coordinate, returning a scalar [-1, 1].",
     "inputs": {

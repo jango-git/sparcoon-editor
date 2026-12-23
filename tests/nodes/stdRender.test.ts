@@ -102,6 +102,41 @@ describe("standard render nodes - sources and content", () => {
     expect(code).not.toContain("mod(");
   });
 
+  it("motion-uv moves the frame along its motion by the factor, and the next one back by the rest", () => {
+    const graph = graphOf(
+      {
+        m: reg.create("motion-uv", {
+          uvFrame: [0.25, 0.5],
+          uvNext: [0.75, 0.5],
+          factor: 0.25,
+          motion: [1, 128 / 255, 0, 1],
+          strength: 10,
+        }),
+        a: reg.create("split"),
+        b: reg.create("split"),
+        s: reg.create("binary-op", { op: "subtract" }),
+        c: white(),
+      },
+      [
+        edge("m", "uvFrame", "a", "v"),
+        edge("m", "uvNext", "b", "v"),
+        edge("b", "x", "s", "a"),
+        edge("a", "x", "s", "b"),
+      ],
+      [bind("albedo", "c", "out"), bind("alphaThreshold", "s", "out")],
+    );
+    const body = programText(compiler.compile(graph, FX_PARTICLE_TARGET));
+    // 128 stands for no motion and 255 for the strength, a percent of the sheet.
+    const way = new RegExp(
+      String.raw`vec2 (${GLSL_NAME}) = .*\.xy \* 2\.007874\) - 1\.007874\) \* \(10\.0 \* 0\.01\)`,
+    ).exec(body)?.[1];
+    const passed = new RegExp(String.raw`vec2 (${GLSL_NAME}) = \(${way ?? ""} \* 0\.25\)`).exec(
+      body,
+    )?.[1];
+    expect(body).toContain(`(vec2(0.25, 0.5) - ${passed ?? "?"})`);
+    expect(body).toContain(`(vec2(0.75, 0.5) + (${way ?? "?"} - ${passed ?? "?"}))`);
+  });
+
   it("flipbook-frame picks a cell by number, wrapped without mod and with no cross-fade", () => {
     const graph = graphOf(
       {

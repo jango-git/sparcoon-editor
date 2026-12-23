@@ -1,22 +1,20 @@
 /**
  * The viewport for the agent: transport controls, framing, image captures and overdraw counts. A
- * capture or count at a given time replays the timeline from 0 in fixed steps inside one task, so the live frame loop
- * cannot interleave: the timeline dispatcher fires the spawn events and drives the values exactly
- * as it does during playback, and the coordinator steps the simulation by the fixed step instead
- * of wall-clock time. Spawn randomness is not seeded, so two captures of the same moment match in
- * composition and timing but not pixel for pixel.
+ * capture or count at a given time replays the timeline from 0 in fixed steps (see
+ * `render/timelineReplay.ts`) inside one task, so the live frame loop cannot interleave. Spawn
+ * randomness is not seeded, so two captures of the same moment match in composition and timing but
+ * not pixel for pixel.
  */
 
 import type { FXQualityLevel } from "sparcoon";
 import { Color, type Object3D, Vector3 } from "three";
 
+import { isViewportFov, type ViewportView } from "../domain/viewportView";
 import type { SourceState } from "../model/editorState";
 import type { SceneEntity } from "../model/entity";
 import { VFX_ENTITY } from "../model/entity";
 import type { Store } from "../model/store";
 import type { TransportStore } from "../model/transport";
-import { isViewportFov, type ViewportView } from "../model/viewportView";
-import type { AssetDecodes } from "../render/assetDecodes";
 import type { OverdrawStats } from "../render/overdrawPass";
 import type { OverdrawCount } from "../render/overdrawShader";
 import type {
@@ -25,6 +23,9 @@ import type {
   FrameCaptureOptions,
   SceneCoordinator,
 } from "../render/sceneCoordinator";
+import { type PreviewWork, settlePreview } from "../render/settle";
+import { replayTimeline } from "../render/timelineReplay";
+import type { ViewportNavigation } from "../render/viewportNavigation";
 import type { PreviewQualityState } from "../ui/previewQuality";
 import { resolveEntity } from "./address.Internal";
 import {
@@ -35,7 +36,6 @@ import {
   requireVector3,
 } from "./arguments.Internal";
 import { AgentError } from "./errors";
-import { settle } from "./settle.Internal";
 
 /** Where a frame is shot from and at what size - shared by captures and overdraw counts. */
 export interface ShotOptions {
@@ -72,8 +72,8 @@ export interface FrameOptions extends ShotOptions {
   readonly scene?: boolean;
   /**
    * `"#rrggbb"` (sRGB, as a game would state it) or `"transparent"`; omitted, the viewport's own
-   * background. Transparent loses purely additive light (see `SceneCoordinator.capture`), so a
-   * solid color is the one to compare against a game frame with.
+   * background. On transparent, additive light covers what is behind it instead of adding to it, so
+   * a solid color is the one to compare against a game frame with.
    */
   readonly background?: string;
 }
@@ -165,23 +165,20 @@ export interface PreviewDependencies {
   readonly transport: TransportStore;
   readonly coordinator: Pick<
     SceneCoordinator,
-    "advance" | "capture" | "measureOverdraw" | "getView" | "setView"
+    "advance" | "capture" | "isHeld" | "measureOverdraw"
   >;
+  readonly navigation: Pick<ViewportNavigation, "getView" | "setView">;
   readonly focusEntity: (entity: SceneEntity) => void;
   readonly previewQuality: Pick<PreviewQualityState, "level" | "setLevel">;
   /** The live viewport object of an entity, for framing a capture on it and counting it alone. */
   readonly entityObject: (entity: SceneEntity) => Object3D | undefined;
-  /** The asset decodes a capture waits for. */
-  readonly decodes: Pick<AssetDecodes, "idle">;
+  /** What a capture waits for. */
+  readonly work: PreviewWork;
 }
 
-/** The fixed simulation step a timed capture replays with (the live loop's nominal rate). */
-const SIMULATION_STEP = 1 / 60;
 /** The largest capture edge accepted, in pixels. A weak GPU may still clamp the drawing buffer
  *  below it; the capture then comes back at the size actually rendered. */
 const MAX_CAPTURE_SIZE = 4096;
-/** Below this, a remaining interval is float noise rather than time left to simulate. */
-const TIME_EPSILON = 1e-9;
 
 const SHOT_OPTION_KEYS = ["width", "height", "camera", "frame"] as const;
 const FRAME_OPTION_KEYS = [...SHOT_OPTION_KEYS, "clean", "scene", "background"] as const;
@@ -326,8 +323,24 @@ function composeSheet(
 }
 
 export function createPreviewApi(dependencies: PreviewDependencies): PreviewApi {
-  const { store, transport, coordinator, focusEntity, entityObject, previewQuality, decodes } =
-    dependencies;
+  const {
+    store,
+    transport,
+    coordinator,
+    navigation,
+    focusEntity,
+    entityObject,
+    previewQuality,
+    work,
+  } = dependencies;
+
+  /** Waits for the preview to settle, and refuses to read it while a bake holds the viewport. */
+  const settleFree = async (): Promise<void> => {
+    await settlePreview(work);
+    if (coordinator.isHeld) {
+      throw new AgentError("rejected", "A sprite sheet bake holds the viewport. Wait for it.");
+    }
+  };
 
   const requireTime = (name: string, value: unknown): number => {
     const time = requireFiniteNumber(name, value);
@@ -345,33 +358,21 @@ export function createPreviewApi(dependencies: PreviewDependencies): PreviewApi 
   ): Promise<{ readonly time: number; readonly value: T }[]> => {
     // Let a pending recompute and the asset decodes land first, so a rebuild can't rewind
     // mid-replay and every texture shows.
-    await settle(decodes);
-    // Stop rewinds and lets the dispatcher clear live particles; play arms event dispatch.
-    transport.stop();
-    transport.play();
-    const taken: { readonly time: number; readonly value: T }[] = [];
-    try {
-      let now = 0;
-      for (const time of times) {
-        while (time - now > TIME_EPSILON) {
-          const next = Math.min(time, now + SIMULATION_STEP);
-          transport.seek(next);
-          coordinator.advance(next - now);
-          now = next;
-        }
-        taken.push({ time, value: take() });
-      }
-    } finally {
-      // Never leave the live loop running a replay that failed part-way.
-      transport.pause();
-    }
-    return taken;
+    await settleFree();
+    const values = await replayTimeline({
+      transport,
+      advance: (seconds) => coordinator.advance(seconds),
+      duration: store.getSource().timeline.duration,
+      times,
+      take,
+    });
+    return times.map((time, index) => ({ time, value: values[index] as T }));
   };
 
   /** At `time`, or now when it is omitted, after any pending recompute and asset decode land. */
   const at = async <T>(time: number | undefined, take: () => T): Promise<T> => {
     if (time === undefined) {
-      await settle(decodes);
+      await settleFree();
       return take();
     }
     const [taken] = await replay([requireTime("time", time)], take);
@@ -402,11 +403,11 @@ export function createPreviewApi(dependencies: PreviewDependencies): PreviewApi 
     focus: (entityId) =>
       focusEntity(entityId === undefined ? VFX_ENTITY : resolveEntity(store.getSource(), entityId)),
 
-    getView: () => coordinator.getView(),
+    getView: () => navigation.getView(),
 
     setView: (view): void => {
       requireKnownKeys("view", view, ["position", "target", "fov"]);
-      coordinator.setView({
+      navigation.setView({
         position: requireVector3("view.position", view.position),
         target: requireVector3("view.target", view.target),
         ...(view.fov !== undefined ? { fov: requireFov("view.fov", view.fov) } : {}),
@@ -471,7 +472,7 @@ export function createPreviewApi(dependencies: PreviewDependencies): PreviewApi 
 
     setQuality: async (level): Promise<void> => {
       previewQuality.setLevel(requireQualityLevel("level", level));
-      await settle(decodes);
+      await settlePreview(work);
     },
   };
 }

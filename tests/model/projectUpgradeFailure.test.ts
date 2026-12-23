@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { DEFAULT_VIEWPORT_VIEW } from "../../src/domain/viewportView";
 import { createInitialState } from "../../src/model/editorState";
-import { DEFAULT_VIEWPORT_VIEW } from "../../src/model/viewportView";
 import type * as envelope from "../../src/persistence/projectEnvelope";
 import { deserializeProject, serializeProject } from "../../src/persistence/projectFile";
 

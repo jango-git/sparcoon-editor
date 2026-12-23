@@ -86,6 +86,7 @@ import {
 } from "../../model/selectors";
 import type { Store } from "../../model/store";
 import type { TransportStore } from "../../model/transport";
+import { WheelDirectionLock } from "../../util/wheelDirectionLock";
 import { libraryAssetOptions } from "../assetOptions";
 import type { AssetPickerOption } from "../components/assetPicker";
 import { createPaletteAccess } from "../components/paletteAccess";
@@ -96,7 +97,6 @@ import { EditorPanel } from "../focus/panelFocus";
 import { GraphMode, type GraphViewState } from "../graphViewState";
 import { InputMode, type InputModeState } from "../inputMode";
 import { beginPointerDrag } from "../primitives/drag";
-import { WheelDirectionLock } from "../primitives/wheelDirectionLock";
 import { AddNodeMenu } from "./addNodeMenu";
 import { CommentGestures } from "./commentGestures";
 import { CommentView } from "./commentView";

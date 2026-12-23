@@ -6,7 +6,7 @@
 
 import { Ferrsign1 } from "ferrsign";
 
-import { readViewportView, type ViewportView } from "../model/viewportView";
+import { readViewportView, type ViewportView } from "../domain/viewportView";
 import { createAutosave } from "../persistence/autosave";
 import { readJson, writeJson } from "../util/storage";
 

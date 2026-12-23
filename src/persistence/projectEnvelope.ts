@@ -15,7 +15,7 @@
  * A bare source (no envelope) and an envelope without a valid number read as format 1.
  */
 
-import { readViewportView, type ViewportView } from "../model/viewportView";
+import { readViewportView, type ViewportView } from "../domain/viewportView";
 import { isRecord } from "../util/guards";
 import { upgradeFromFormat1 } from "./upgrades/fromFormat1";
 import { upgradeFromFormat2 } from "./upgrades/fromFormat2";

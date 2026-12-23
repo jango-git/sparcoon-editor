@@ -34,14 +34,22 @@ import { attachTooltip } from "./components/tooltip";
 import { helpBlock } from "./contentHelpPanel";
 import { createElement } from "./dom";
 import type { EditorContext } from "./editorContext";
+import { EditorPanel } from "./focus/panelFocus";
 import { assetIcons, glyphIcons, icon } from "./icons";
 import { outlineButton } from "./outlineButton";
 import { exportBlock } from "./projectExportPanel";
+import { createSpriteSheetScreen } from "./spriteSheetScreen";
 import { createVolumeBaker } from "./volumeBaker";
 
 export interface AssetsModal {
   readonly element: HTMLElement;
   open(): void;
+  close(): void;
+}
+
+/** A screen shown in place of the sheet's blocks. */
+interface BakerScreen {
+  readonly element: HTMLElement;
   close(): void;
 }
 
@@ -82,7 +90,10 @@ export function createAssetsModal(context: EditorContext): AssetsModal {
     ]),
   ]);
 
-  const exportPanel = exportBlock(context);
+  const exportPanel = exportBlock(context, () => {
+    showScreen(spriteSheetScreen);
+    spriteSheetScreen.open();
+  });
   const help = helpBlock();
   // Danger-tinted like the block's reset button - shares its .confirm-danger look, minus the
   // countdown-confirm behavior (a close needs no guard). Sits above the Help block it overlays,
@@ -97,12 +108,22 @@ export function createAssetsModal(context: EditorContext): AssetsModal {
   const sheet = createElement("div", { className: "content-sheet" }, [...blocks, closeButton]);
   const scrim = createElement("div", { className: "modal-scrim" }, [sheet]);
 
-  // The SDF baker takes the sheet in place of the blocks and the close button, and gives it back
-  // when done.
-  const showBlocks = (): void => sheet.replaceChildren(...blocks, closeButton);
+  /* A baker takes the sheet in place of the blocks and the close button, and gives it back when
+     done. */
+  let screen: BakerScreen | undefined;
+  const showScreen = (next: BakerScreen): void => {
+    screen = next;
+    sheet.replaceChildren(next.element);
+  };
+  const showBlocks = (): void => {
+    screen?.close();
+    screen = undefined;
+    sheet.replaceChildren(...blocks, closeButton);
+  };
   const baker = createVolumeBaker(store, showBlocks);
+  const spriteSheetScreen = createSpriteSheetScreen(context, showBlocks);
   const openBaker = (mesh: MeshAsset): void => {
-    sheet.replaceChildren(baker.element);
+    showScreen(baker);
     baker.open(mesh);
   };
 
@@ -117,13 +138,20 @@ export function createAssetsModal(context: EditorContext): AssetsModal {
     exportPanel.sync();
   };
 
+  let panelBehind: EditorPanel | undefined;
   const close = (): void => {
-    baker.close();
     showBlocks();
     scrim.classList.remove("modal-scrim--open");
+    if (panelBehind !== undefined) {
+      context.panelFocus.setActive(panelBehind);
+      panelBehind = undefined;
+    }
   };
   const open = (): void => {
     render();
+    /* The pointer may still rest on a panel under the sheet, whose keys must not act. */
+    panelBehind ??= context.panelFocus.get();
+    context.panelFocus.setActive(EditorPanel.Assets);
     scrim.classList.add("modal-scrim--open");
   };
 
@@ -134,8 +162,13 @@ export function createAssetsModal(context: EditorContext): AssetsModal {
     }
   });
   window.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") {
+    if (event.key !== "Escape") {
+      return;
+    }
+    if (screen === undefined) {
       close();
+    } else {
+      showBlocks();
     }
   });
 

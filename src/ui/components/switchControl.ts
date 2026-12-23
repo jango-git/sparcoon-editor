@@ -13,6 +13,8 @@ export interface SwitchControl {
   /** Reflects an external state change into the switch without firing `onChange`. */
   set(on: boolean): void;
   get(): boolean;
+  /** Greys the switch out and keeps it as it is. Its tooltip still shows. */
+  setDisabled(disabled: boolean): void;
 }
 
 export function createSwitchControl(options: {
@@ -23,6 +25,7 @@ export function createSwitchControl(options: {
   readonly onChange: (on: boolean) => void;
 }): SwitchControl {
   let on = options.value;
+  let disabled = false;
   // role=switch rather than a pressed button: the control carries an on/off state, not an action.
   const element = createElement(
     "button",
@@ -38,6 +41,9 @@ export function createSwitchControl(options: {
   paint();
 
   element.addEventListener("click", () => {
+    if (disabled) {
+      return;
+    }
     on = !on;
     paint();
     options.onChange(on);
@@ -51,6 +57,11 @@ export function createSwitchControl(options: {
     },
     get(): boolean {
       return on;
+    },
+    setDisabled(next: boolean): void {
+      disabled = next;
+      element.classList.toggle("switch--disabled", disabled);
+      element.setAttribute("aria-disabled", String(disabled));
     },
   };
 }
