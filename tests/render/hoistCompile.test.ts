@@ -25,8 +25,8 @@ const reg = fullRenderRegistry();
 const standard = new FXCompilerStandard();
 const baseline = new FXCompilerBaseline();
 
-/** The ramp's value: the one float the graph builds by `mix`. */
-const CURVE = new RegExp(String.raw`float ${GLSL_NAME} = mix\(`);
+/** The curve's value: a line from a half to one. */
+const CURVE = new RegExp(String.raw`float ${GLSL_NAME} = \(0\.5 \+ \(0\.5 \* clamp\(`);
 
 const vertexOf = (shader: FXCompiledShader): string => shader.color.vertex.body.join("\n");
 const fragmentOf = (shader: FXCompiledShader): string => shader.color.fragment.body.join("\n");
@@ -36,7 +36,14 @@ function fadeGraph(source: "life-ratio" | "time" = "life-ratio"): FXGraph<FXRend
   return graphOf(
     {
       clock: reg.create(source),
-      curve: reg.create("ramp"),
+      curve: reg.create("ramp", {
+        curve: {
+          points: [
+            { position: 0, value: 0.5 },
+            { position: 1, value: 1 },
+          ],
+        },
+      }),
       uv: reg.create("uv"),
       radius: reg.create("length"),
       alpha: reg.create("binary-op", { op: "multiply" }),

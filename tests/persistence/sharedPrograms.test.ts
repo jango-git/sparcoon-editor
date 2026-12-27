@@ -84,7 +84,8 @@ describe("shared programs", () => {
     const inCode = compileProject(source).emitters;
     sharedIRs(source).forEach((ir, index) => {
       expect(ir.shaders.baseline).toEqual(inCode[index]?.ir.shaders.baseline);
-      expect(ir.kernel.update.source).toEqual(inCode[index]?.ir.kernel.update.source);
+      expect(ir.kernel.update.preLoop).toEqual(inCode[index]?.ir.kernel.update.preLoop);
+      expect(ir.kernel.update.body).toEqual(inCode[index]?.ir.kernel.update.body);
     });
   });
 
@@ -154,22 +155,36 @@ describe("FXProgramConstants", () => {
     expect(constants.stored.arrays[0]?.values).toEqual([6, 0, 0, 0]);
   });
 
-  it("puts a ramp's segments in an array as long as alike ramps'", () => {
-    const codeOf = (knots: number): { code: string; length?: number | undefined } => {
+  it("puts a ramp's pieces in an array as long as alike ramps', lines and cubics in one form", () => {
+    const codeOf = (
+      count: number,
+      degree: number,
+    ): { code: string; length?: number | undefined } => {
       const constants = new FXProgramConstants("V");
-      const segments = Array.from({ length: knots }, (_, index) => ({
-        position: index / knots,
-        inverseSpan: knots,
-        value: [index],
+      const pieces = Array.from({ length: count }, (_, index) => ({
+        position: index / count,
+        inverseSpan: count,
+        coefficients: Array.from({ length: degree }, () => [1]),
       }));
-      const locals = [{ name: "a", type: FLOAT, expr: ramp(input, [5], segments) }];
+      const locals = [{ name: "a", type: FLOAT, expr: ramp(input, [5], pieces) }];
       const [local] = constants.take(locals, ["a"]);
       const code = local.expr.kind === "raw" ? local.expr.code : "";
       return { code, length: constants.stored.arrays.find(({ name }) => name === "_RV")?.length };
     };
-    const { code, length } = codeOf(3);
+    const { code, length } = codeOf(3, 3);
     expect(length).toBe(32);
-    expect(codeOf(20)).toEqual({ code, length });
+    expect(codeOf(12, 1)).toEqual({ code, length });
+  });
+
+  it("stores the value each piece starts from", () => {
+    const constants = new FXProgramConstants("V");
+    const pieces = [
+      { position: 0, inverseSpan: 2, coefficients: [[1], [2], [-1]] },
+      { position: 0.5, inverseSpan: 2, coefficients: [[-3]] },
+    ];
+    constants.take([{ name: "a", type: FLOAT, expr: ramp(input, [5], pieces) }], ["a"]);
+    const values = constants.stored.arrays.find(({ name }) => name === "_RV")?.values.slice(0, 16);
+    expect(values).toEqual([0, 2, 1, 2, -1, 5, 0, 0, 0.5, 2, -3, 0, 0, 7, 0, 0]);
   });
 
   it("computes what the shader would have", () => {

@@ -36,7 +36,7 @@ import {
   type BakedMeshSkin,
   type BakedTrack,
   MATRIX_FLOATS,
-} from "../model/editorState";
+} from "../model/assets";
 
 /** Read via `getX/getY`, not raw `.array` - a GLTFLoader attribute is often an
  * `InterleavedBufferAttribute` sharing one buffer across position/normal/uv. */

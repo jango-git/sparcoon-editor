@@ -1,4 +1,4 @@
-import { RENDER_SINK_ID, SPAWN_SINK_ID, UPDATE_SINK_ID } from "../domain/sinkMeta";
+import { RENDER_SINK_ID, SPAWN_SINK_ID, UPDATE_SINK_ID } from "../domain/sinkIdentity";
 import type {
   FXKernelOperations,
   FXRenderOperations,

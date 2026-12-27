@@ -4,13 +4,13 @@ import type { FXBehaviorNode } from "../../src/engine/behavior/FXBehaviorNode";
 import { FXBehaviorPhase } from "../../src/engine/behavior/FXBehaviorPhase";
 import { FXGraph } from "../../src/engine/core/FXGraph";
 import { FX_VALUE_TYPES } from "../../src/engine/core/socket/FXValueType";
+import type { FXRenderNode } from "../../src/engine/render/FXRenderNode";
+import { attributeSlot, readAttrRender, storeAttr } from "../helpers/attr";
 import {
   collectValues,
   compileToArtifacts,
   validateArtifacts,
-} from "../../src/engine/emit/compileToArtifacts";
-import type { FXRenderNode } from "../../src/engine/render/FXRenderNode";
-import { attributeSlot, readAttrRender, storeAttr } from "../helpers/attr";
+} from "../helpers/compileToArtifacts";
 import { edge } from "../helpers/graphBuild";
 import {
   expectPlumeBehaviorLayoutMatchesKernel,

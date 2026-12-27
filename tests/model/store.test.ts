@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { createInitialState } from "../../src/model/editorState";
+import { createInitialState } from "../../src/model/defaultDocuments";
 import { Store } from "../../src/model/store";
 
 describe("Store: undo/redo re-announce the original commit kind", () => {

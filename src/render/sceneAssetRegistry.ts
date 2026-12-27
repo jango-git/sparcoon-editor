@@ -5,7 +5,7 @@
 
 import { type Material, Mesh, type Object3D, Texture } from "three";
 
-import type { SceneAsset } from "../model/editorState";
+import type { SceneAsset } from "../model/assets";
 import type { AssetDecodes } from "./assetDecodes";
 import { createGltfLoader } from "./gltfLoader";
 import { AsyncLibraryCache } from "./libraryCache";

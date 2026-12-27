@@ -4,54 +4,29 @@
  * coordinates.
  */
 
-import { assetPicksOf } from "../../domain/assetPicks";
-import { bindingSinkId, findIncomingEdge } from "../../domain/graphEdges";
-import type {
-  EditorAttribute,
-  EditorGraph,
-  GraphNode,
-  GraphPosition,
-} from "../../domain/graphModel";
+import { bindingSinkId } from "../../domain/graphEdges";
+import type { EditorGraph, GraphNode, GraphPosition } from "../../domain/graphModel";
 import { createEmptyGraph, isKeyframeValue } from "../../domain/graphModel";
 import { computeNodeOperations, isCountedNodeType } from "../../domain/graphStats";
 import type { CommentMembers } from "../../domain/layout/commentGather";
 import type { FXNodeMeta, FXSocketMeta, GraphKind, RenderHost } from "../../domain/nodePalette";
 import {
-  attributeNameFromSlot,
-  coerceGeometrySource,
   isFakeNodeType,
   isMeshExcludedRenderNode,
   isStripExcludedRenderNode,
   isStripHost,
   isTimelineValueType,
-  metaForNode,
   paletteForKind,
   readSpawnSinkConfig,
-  RENDER_SINK_TYPE,
   ROUTE_TYPE,
   searchTagsFor,
-  SPAWN_SINK_TYPE,
-  UPDATE_SINK_TYPE,
 } from "../../domain/nodePalette";
-import { type InheritCandidate, inheritCandidates } from "../../domain/reactionLinking";
-import { graphSignals, signalNameOf } from "../../domain/sinkMeta";
 import { isSink } from "../../domain/sinks";
-import {
-  FX_INHERIT_BUILTIN_DEFAULTS,
-  FX_INHERIT_BUILTINS,
-  inheritSourceOf,
-} from "../../engine/behavior/FXInherit";
-import type { FXInheritBuiltin } from "../../engine/behavior/FXInheritPlan";
-import type { FXAssetKind } from "../../engine/core/nodes/FXAssetKind";
-import { t } from "../../i18n";
 import { nodeDescription, nodeLabel, nodeSearchTags } from "../../i18n/nodeText";
 import {
-  addAttribute,
   addCatalogNode,
-  addSignal,
   arrangeActiveGraph,
   connectSockets,
-  disconnectInput,
   dissolveRoute,
   gatherIntoNewComment,
   type GraphFragment,
@@ -59,38 +34,26 @@ import {
   moveCommentGroup,
   moveNodes,
   pasteFragment,
-  removeAttribute,
   removeComment,
-  removeEdgesFromOutput,
   removeNode,
-  removeSignal,
-  renameAttribute,
   renameComment,
-  renameSignal,
-  replaceNodeParams,
-  setAttributeType,
   setKeyframe,
   updateNodeParam,
 } from "../../model/commands";
-import { resolveGraphOwner } from "../../model/editorState";
 import { emitterEntity, vfxMeshEntity } from "../../model/entity";
 import { GRAPH_SLOTS, renderHostFor, stripSlot } from "../../model/graphSlots";
 import {
-  libraryAssetNames,
   selectActiveGraphOwner,
   selectBehaviorGraph,
   selectGraphStatus,
-  selectMeshAssets,
+  selectMeshAssetNames,
   selectSinkOperations,
-  selectTextureAssets,
 } from "../../model/selectors";
 import type { Store } from "../../model/store";
 import type { TransportStore } from "../../model/transport";
 import { WheelDirectionLock } from "../../util/wheelDirectionLock";
-import { libraryAssetOptions } from "../assetOptions";
-import type { AssetPickerOption } from "../components/assetPicker";
 import { createPaletteAccess } from "../components/paletteAccess";
-import { createElement } from "../dom";
+import { createElement, SVG_NAMESPACE } from "../dom";
 import type { EditorContext } from "../editorContext";
 import type { Keymap } from "../focus/keymap";
 import { EditorPanel } from "../focus/panelFocus";
@@ -113,31 +76,14 @@ import {
   svgGroupTarget,
 } from "./graphViewport";
 import { GRID_SIZE, snapToGrid } from "./grid";
-import type { DeclaredSlotEditor } from "./nodeAttributeRow";
-import {
-  type AttributeNodeConfig,
-  NodeView,
-  type SocketRef,
-  type TextureAssetOption,
-} from "./nodeView";
+import { NodeEditors, type NodeEditorsContext } from "./nodeEditors";
+import { NodeView, type SocketRef } from "./nodeView";
 import { ROUTE_GEOMETRY, RouteView } from "./routeView";
-import { buildSinkAttributes, buildSinkSignals } from "./sinkAttributes";
-import {
-  acceptedGenericTypesForMeta,
-  type AcceptedTypes,
-  inputAcceptsSource,
-  socketsCompatible,
-} from "./socketCompat";
-import {
-  carriedTypeForRoute,
-  resolveNodeMeta,
-  resolveSocketCarriedType,
-  socketShapeSignature,
-} from "./typeResolution";
+import { acceptedGenericTypesForMeta, inputAcceptsSource } from "./socketCompat";
+import { carriedTypeForRoute, resolveNodeMeta } from "./typeResolution";
+import { WireGesture, type WireGestureContext } from "./wireGesture";
 import { collectEdges, computeSocketFills, edgeNearPoint, type GraphEdge } from "./wireHitTest";
-import { type PendingWire, WireRenderer } from "./wireRenderer";
-
-const SVG_NS = "http://www.w3.org/2000/svg";
+import { WireRenderer } from "./wireRenderer";
 
 const DRAG_THRESHOLD = 3;
 
@@ -201,8 +147,6 @@ export class GraphCanvas {
   /** The graph owner (emitter or mesh) whose graph is currently shown, as `kind:id`; a change
    *  clears cross-owner selection. */
   private activeOwnerKey: string | undefined = undefined;
-  /** The wire being dragged: a fixed `anchor` socket and the cursor in graph coords. */
-  private pending: PendingWire | undefined;
 
   private readonly store: Store;
   private readonly transport: TransportStore;
@@ -213,6 +157,8 @@ export class GraphCanvas {
   private readonly knifeGesture: GraphKnife;
   private readonly marqueeGesture: GraphMarquee;
   private readonly commentGestures: CommentGestures;
+  private readonly wireGesture: WireGesture;
+  private readonly nodeEditors: NodeEditors;
   /** Guards mouse-wheel zoom against a spurious single-notch direction flip (mouse mode only). */
   private readonly wheelDirection = new WheelDirectionLock();
 
@@ -230,14 +176,14 @@ export class GraphCanvas {
     this.commentLayer = createElement("div", { className: "graph__comments" });
     // Canvas-sized surface with the camera on an inner group: Blink skips painting an SVG root
     // whose viewport is empty, so a zero-sized surface drawing through overflow paints nothing.
-    const wireSurface = document.createElementNS(SVG_NS, "svg");
+    const wireSurface = document.createElementNS(SVG_NAMESPACE, "svg");
     wireSurface.setAttribute("class", "graph__wires");
-    this.wireLayer = document.createElementNS(SVG_NS, "g");
+    this.wireLayer = document.createElementNS(SVG_NAMESPACE, "g");
     wireSurface.append(this.wireLayer);
     this.nodeLayer = createElement("div", { className: "graph__nodes" });
     this.marquee = createElement("div", { className: "graph__marquee" });
     this.marquee.style.display = "none";
-    this.knife = document.createElementNS(SVG_NS, "svg");
+    this.knife = document.createElementNS(SVG_NAMESPACE, "svg");
     this.knife.setAttribute("class", "graph__knife");
     this.knife.style.display = "none";
     this.root.append(this.commentLayer, wireSurface, this.nodeLayer, this.marquee, this.knife);
@@ -273,6 +219,33 @@ export class GraphCanvas {
       selectedComments: this.selectedComments,
       refreshSelection: (): void => this.refreshSelection(),
     });
+    const wireContext: WireGestureContext = {
+      store: this.store,
+      root: this.root,
+      activeSlot: () => this.activeSlot(),
+      activeKind: () => this.activeKind(),
+      activeGraph: () => this.activeGraph(),
+      activeRenderHost: () => this.activeRenderHost(),
+      graphPoint: (clientX, clientY) => this.graphPoint(clientX, clientY),
+      socketCenter: (nodeId, socketKey, side) => this.socketCenter(nodeId, socketKey, side),
+      redrawWires: () => this.redrawWires(),
+      openAddMenuFromOutput: (output, clientX, clientY) =>
+        this.openAddMenuFromOutput(output, clientX, clientY),
+    };
+    this.wireGesture = new WireGesture(wireContext);
+    const editorsContext: NodeEditorsContext = {
+      store: this.store,
+      activeSlot: () => this.activeSlot(),
+      activeKind: () => this.activeKind(),
+      activeGraph: () => this.activeGraph(),
+      activeRenderHost: () => this.activeRenderHost(),
+      scale: () => this.viewport.scale,
+      selectOnly: (nodeId) => {
+        this.selected.clear();
+        this.selected.add(nodeId);
+      },
+    };
+    this.nodeEditors = new NodeEditors(editorsContext);
     this.commentGestures = new CommentGestures({
       store: this.store,
       activeSlot: (): GraphSlot => this.activeSlot(),
@@ -420,11 +393,6 @@ export class GraphCanvas {
     return renderHostFor(selectActiveGraphOwner(this.store).kind, this.graphView.mode);
   }
 
-  /** The content library's current mesh asset names, offered by the surface sink's Geometry parameter. */
-  private meshAssetNames(): readonly string[] {
-    return selectMeshAssets(this.store).map((asset) => asset.name);
-  }
-
   /** The add-node palette for the active graph, minus the particle-only nodes on a VFX mesh. */
   private paletteForActive(): readonly FXNodeMeta[] {
     const palette = paletteForKind(this.activeKind());
@@ -436,11 +404,6 @@ export class GraphCanvas {
       return palette.filter((metadata) => !isStripExcludedRenderNode(metadata));
     }
     return palette;
-  }
-
-  /** The particle attributes the active owner declares - none for a VFX mesh. */
-  private ownerAttributes(): readonly EditorAttribute[] {
-    return selectActiveGraphOwner(this.store).behaviorGraph?.attributes ?? [];
   }
 
   private activeGraph(): EditorGraph {
@@ -512,7 +475,10 @@ export class GraphCanvas {
       // Drop a view whose node left the graph, or whose socket shape changed (the render
       // sink's material, a behavior sink's attribute set, or an editable input gaining/
       // losing a wire) so it is rebuilt below.
-      if (node === undefined || this.shapeKeys.get(id) !== this.shapeKeyFor(node, graph)) {
+      if (
+        node === undefined ||
+        this.shapeKeys.get(id) !== this.nodeEditors.shapeKeyFor(node, graph)
+      ) {
         view.dispose();
         view.element.remove();
         this.nodeViews.delete(id);
@@ -537,9 +503,8 @@ export class GraphCanvas {
           graph,
           graph.attributes,
           this.activeRenderHost(),
-          this.meshAssetNames(),
+          selectMeshAssetNames(this.store),
         );
-        const isSpawnSink = node.type === SPAWN_SINK_TYPE;
         view = new NodeView(node, metadata, {
           onParamChange: (key, value): void => {
             updateNodeParam(this.store, this.activeSlot(), nodeId, key, value);
@@ -553,19 +518,13 @@ export class GraphCanvas {
               ? undefined
               : (key, value): void =>
                   updateNodeParam(this.store, this.activeSlot(), nodeId, key, value, true),
-          attribute: this.attributeConfigFor(metadata, nodeId),
+          attribute: this.nodeEditors.attributeConfigFor(metadata, nodeId),
           onSocketPointerDown: (event, socket): void => {
-            this.onSocketPointerDown(event, socket);
+            this.wireGesture.onSocketPointerDown(event, socket);
           },
           connectedInputs: connectedInputKeys(fills.get(nodeId)),
-          textureAssets: this.textureAssetOptions(metadata),
-          // Attributes are declared on Spawn and signals on Update. An attribute's row on Update
-          // stays a plain, wireable input.
-          declaredSlots: isSpawnSink
-            ? [this.attributeEditor()]
-            : node.type === UPDATE_SINK_TYPE
-              ? [this.signalEditor()]
-              : [],
+          textureAssets: this.nodeEditors.textureAssetOptions(metadata),
+          declaredSlots: this.nodeEditors.declaredSlotsFor(node),
           costBadge: isSink(node)
             ? "sink"
             : isCountedNodeType(this.activeKind(), node.type)
@@ -573,21 +532,21 @@ export class GraphCanvas {
               : undefined,
           paletteAccess,
           scale: (): number => this.viewport.scale,
-          assetOptions: this.assetOptions(metadata),
+          assetOptions: this.nodeEditors.assetOptions(metadata),
         });
         if (isSink(node)) {
           view.element.classList.add("node--output");
         } else if (isTimelineValueType(node.type)) {
           view.element.classList.add("node--timeline-value");
         }
-        this.mountSinkAttributes(view.element, node);
+        this.nodeEditors.mountSinkAttributes(view.element, node);
         view.element.addEventListener("pointerdown", (event) =>
           this.onNodePointerDown(event, node.id),
         );
         this.nodeLayer.append(view.element);
         view.finalizeSize();
         this.nodeViews.set(node.id, view);
-        this.shapeKeys.set(node.id, this.shapeKeyFor(node, graph));
+        this.shapeKeys.set(node.id, this.nodeEditors.shapeKeyFor(node, graph));
       }
       view.update(node, this.selected.has(node.id));
     }
@@ -630,7 +589,9 @@ export class GraphCanvas {
       }
       let view = this.routeViews.get(node.id);
       if (view === undefined) {
-        view = new RouteView(node.id, (event, socket) => this.onSocketPointerDown(event, socket));
+        view = new RouteView(node.id, (event, socket) =>
+          this.wireGesture.onSocketPointerDown(event, socket),
+        );
         view.element.addEventListener("pointerdown", (event) =>
           this.onNodePointerDown(event, node.id),
         );
@@ -737,20 +698,15 @@ export class GraphCanvas {
         const id = this.spawnAndSelect(type, snapped);
         const input = candidates.find((entry) => entry.metadata.type === type)?.input;
         if (id !== undefined && input !== undefined) {
-          this.authorEdge(output, {
+          connectSockets(this.store, this.activeSlot(), output, {
             nodeId: id,
             socketKey: input.key,
-            side: "input",
-            type: input.type,
           });
         }
       },
       // Drop the suspended ghost wire once the menu closes - whether a node was picked (the real
       // edge replaces it) or the menu was dismissed (Escape / outside click).
-      () => {
-        this.pending = undefined;
-        this.redrawWires();
-      },
+      () => this.wireGesture.release(),
     );
   }
 
@@ -1108,161 +1064,6 @@ export class GraphCanvas {
     this.refreshSelection();
   }
 
-  /**
-   * The types a placed node's generic (`"T"`) input accepts: `"any"` for a route (it forwards
-   * whatever it is fed), else the family/constraint set from its metadata. `undefined` when the
-   * node/socket is not generic.
-   */
-  private acceptedGenericTypes(nodeId: string): AcceptedTypes | undefined {
-    const graph = this.activeGraph();
-    const node = graph.nodes[nodeId];
-    if (node === undefined) {
-      return undefined;
-    }
-    if (node.type === ROUTE_TYPE) {
-      return "any";
-    }
-    const metadata = metaForNode(
-      this.activeKind(),
-      node,
-      graph.attributes,
-      this.activeRenderHost(),
-    );
-    return metadata === undefined ? undefined : acceptedGenericTypesForMeta(metadata);
-  }
-
-  /**
-   * Whether the dragged `anchor` and the drop `target` may be wired, honouring the INPUT socket's
-   * generic constraint (a `float` cannot feed a vector-only `split`, a `vec3` cannot feed a
-   * matrix-only op) - so the editor gate matches the engine's `resolveGenerics`.
-   */
-  private canWire(anchor: SocketRef, target: SocketRef): boolean {
-    if (anchor.side === target.side || anchor.nodeId === target.nodeId) {
-      return false;
-    }
-    const input = anchor.side === "input" ? anchor : target;
-    const accepted = input.type === "T" ? this.acceptedGenericTypes(input.nodeId) : undefined;
-    return socketsCompatible(anchor, target, accepted);
-  }
-
-  /**
-   * Starts a wire drag from a socket dot. A connected input detaches its edge and drags from the
-   * source output. Dropping an output drag on empty space opens the add-node menu.
-   */
-  private onSocketPointerDown(event: PointerEvent, socket: SocketRef): void {
-    if (event.button !== 0) {
-      return;
-    }
-    // Do not start a node drag or selection.
-    event.stopPropagation();
-
-    // Alt+Click on a pin breaks its link(s) outright (Unreal-style), no drag: an input drops
-    // its single incoming edge; an output drops every edge leaving it.
-    if (event.altKey) {
-      this.breakSocketEdges(socket);
-      return;
-    }
-
-    let anchor = socket;
-    if (socket.side === "input") {
-      const incoming = findIncomingEdge(this.activeGraph(), socket);
-      if (incoming !== undefined) {
-        disconnectInput(this.store, this.activeSlot(), socket);
-        const type =
-          resolveSocketCarriedType(
-            this.activeKind(),
-            this.activeGraph(),
-            incoming.from.nodeId,
-            incoming.from.socketKey,
-            "output",
-          ) ?? "T";
-        anchor = {
-          nodeId: incoming.from.nodeId,
-          socketKey: incoming.from.socketKey,
-          side: "output",
-          type,
-        };
-      }
-    } else {
-      // Output drag: the dot may advertise "T" (a route, or a still-unresolved generic) but the
-      // drop check needs the type that actually flows, so resolve the anchor's carried type first.
-      const carried = resolveSocketCarriedType(
-        this.activeKind(),
-        this.activeGraph(),
-        socket.nodeId,
-        socket.socketKey,
-        "output",
-      );
-      if (carried !== undefined) {
-        anchor = { ...socket, type: carried };
-      }
-    }
-
-    const start = this.socketCenter(anchor.nodeId, anchor.socketKey, anchor.side);
-    this.pending = { anchor, cursor: start ?? { x: 0, y: 0 } };
-    this.redrawWires();
-
-    beginPointerDrag(this.root, event, {
-      capture: false,
-      onMove: (move) => {
-        this.pending = { anchor, cursor: this.graphPoint(move.clientX, move.clientY) };
-        this.redrawWires();
-      },
-      onEnd: (up) => {
-        const target = this.socketAtPoint(up.clientX, up.clientY);
-        if (target !== undefined && this.canWire(anchor, target)) {
-          this.pending = undefined;
-          const output = anchor.side === "output" ? anchor : target;
-          const input = anchor.side === "output" ? target : anchor;
-          this.authorEdge(output, input);
-        } else if (target === undefined && anchor.side === "output") {
-          // Dropped in empty space from an output: offer only nodes that accept this type on an
-          // input, and (on pick) spawn one already wired from this output into that input. Keep the
-          // ghost wire pinned at the drop point while the menu is open - it reads as "suspended,
-          // awaiting a node"; `openAddMenuFromOutput` clears it when the menu closes either way.
-          this.pending = { anchor, cursor: this.graphPoint(up.clientX, up.clientY) };
-          this.redrawWires();
-          this.openAddMenuFromOutput(anchor, up.clientX, up.clientY);
-        } else {
-          this.pending = undefined;
-          this.redrawWires();
-        }
-      },
-    });
-  }
-
-  /** Breaks the link(s) on a pin: an input's single incoming edge, or all of an output's. */
-  private breakSocketEdges(socket: SocketRef): void {
-    if (socket.side === "output") {
-      removeEdgesFromOutput(this.store, this.activeSlot(), socket.nodeId, socket.socketKey);
-      return;
-    }
-    disconnectInput(this.store, this.activeSlot(), socket);
-  }
-
-  /** Authors the edge for an output->input drop: an output binding onto a sink, else a connection. */
-  private authorEdge(output: SocketRef, input: SocketRef): void {
-    connectSockets(this.store, this.activeSlot(), output, input);
-  }
-
-  /** The socket at a screen point, or `undefined`. The dot's enlarged `::before` pseudo makes
-   *  it a generous (row-height) hit target while the visible dot stays small. */
-  private socketAtPoint(clientX: number, clientY: number): SocketRef | undefined {
-    const element = document.elementFromPoint(clientX, clientY);
-    const dot = element instanceof Element ? element.closest(".socket__dot") : undefined;
-    if (!(dot instanceof HTMLElement)) {
-      return undefined;
-    }
-    const { node, socket, side, type } = dot.dataset;
-    if (node === undefined || socket === undefined || type === undefined) {
-      return undefined;
-    }
-    if (side !== "input" && side !== "output") {
-      return undefined;
-    }
-    return { nodeId: node, socketKey: socket, side, type };
-  }
-
   /** A socket dot's center in graph coordinates, measured from its live DOM box. */
   private socketCenter(
     nodeId: string,
@@ -1358,255 +1159,6 @@ export class GraphCanvas {
 
   /** Rebuilds the wire layer from the graph's connections, bindings, and the pending drag. */
   private redrawWires(): void {
-    this.wireRenderer.redraw(this.activeKind(), this.activeGraph(), this.pending);
+    this.wireRenderer.redraw(this.activeKind(), this.activeGraph(), this.wireGesture.pending);
   }
-
-  /**
-   * A node's socket-shape signature - a change forces a view rebuild. A behavior sink keys off
-   * the graph's attribute set, the surface sink (`$out`) off its render mode and its geometry's
-   * kind and variant meshes (a variant shows a slot and a row, its weight is edited in place); every other node
-   * keys off its resolved socket shape plus whatever else can reshape its editor (connected
-   * inputs, its `valueType` choice, or - for `custom-attribute`/`texture` - the library it picks from).
-   */
-  private shapeKeyFor(node: GraphNode, graph: EditorGraph): string {
-    if (node.type === RENDER_SINK_TYPE) {
-      // The host gates the surface sockets (an emitter's sink has `particleTransform`, a mesh's does
-      // not), and the reserved sink id is shared across both owners' render graphs - so without the
-      // host here the stale sink view survives an emitter<->mesh switch with the wrong sockets.
-      // The Geometry parameter's option list also depends on the content library's mesh assets - fold
-      // their names in so an upload/delete refreshes the dropdown.
-      // JSON-encoded, not comma-joined: an uploaded mesh's name is unsanitized user text (ingestMesh
-      // does not identifier-sanitize it, unlike texture names) and could itself contain a comma.
-      const geometry = coerceGeometrySource(node.parameters, this.activeRenderHost());
-      const variantMeshes =
-        geometry.kind === "variants" ? geometry.variants.map((variant) => variant.mesh) : [];
-      return (
-        `renderMode:${String(node.parameters["renderMode"])}|host:${this.activeRenderHost()}` +
-        `|meshes:${JSON.stringify(this.meshAssetNames())}` +
-        `|geometry:${geometry.kind}|variants:${JSON.stringify(variantMeshes)}`
-      );
-    }
-    if (node.type === SPAWN_SINK_TYPE) {
-      return `attrs:${JSON.stringify(graph.attributes)}`;
-    }
-    if (node.type === UPDATE_SINK_TYPE) {
-      return `attrs:${JSON.stringify(graph.attributes)}|signals:${JSON.stringify(graphSignals(graph))}`;
-    }
-    // A polymorphic node's resolved socket shape (types + component count) drives a
-    // rebuild, so recoloring/adding/removing a port on a type or wiring change lands.
-    const metadata = resolveNodeMeta(
-      this.activeKind(),
-      node,
-      graph,
-      graph.attributes,
-      this.activeRenderHost(),
-    );
-    const shape = socketShapeSignature(metadata);
-    // A wire into an editable input collapses its inline value editor (and a removal expands
-    // it), changing the card's rows - fold the node's connected inputs in so it rebuilds.
-    const wiredInputs = graph.connections
-      .filter((connection) => connection.to.nodeId === node.id)
-      .map((connection) => connection.to.socketKey)
-      .sort()
-      .join(",");
-    // `color` and `vec4` resolve to the same vec4 socket, so the signature can't tell them apart,
-    // but their inline editors differ (picker vs raw fields) - fold the raw valueType in to rebuild.
-    const valueTypeKey =
-      metadata === undefined
-        ? undefined
-        : Object.entries(metadata.params).find(
-            ([, parameter]) => parameter.kind === "structural" && parameter.type === "valueType",
-          )?.[0];
-    const editorShape =
-      valueTypeKey === undefined ? "" : `|valueType:${String(node.parameters[valueTypeKey])}`;
-    const base = `${shape}|in:${wiredInputs}${editorShape}`;
-    // A custom-attribute(-components) node's picker lists the declared attributes; rebuild
-    // it when that set changes so a freshly-declared (or removed/retyped) attribute shows up at
-    // once. Checked via the same customParams flag `attributeConfigFor` uses (not a type-string
-    // list), so both twins stay covered without hand-syncing.
-    const isAttributeNode = metadata?.customParams?.some(
-      (parameter) => parameter.kind === "attribute-name",
-    );
-    if (isAttributeNode === true) {
-      return `${base}|attrs:${JSON.stringify(this.ownerAttributes())}`;
-    }
-    // An inherited-attribute node's picker lists what its emitter's reaction sources declare.
-    if (metadata?.customParams?.some((parameter) => parameter.kind === "inherit-source") === true) {
-      return `${base}|inherits:${JSON.stringify(this.inheritCandidates())}`;
-    }
-    // An asset picker lists the library's assets of its kind - an upload, bake or delete refreshes
-    // it. JSON, as a mesh name is unsanitized text (see the render sink above).
-    const pickedKinds = assetKindsPicked(metadata);
-    if (pickedKinds.length > 0) {
-      const names = libraryAssetNames(this.store.getSource());
-      return `${base}|assets:${JSON.stringify(pickedKinds.map((kind) => names[kind]))}`;
-    }
-    // A Texture's picker lists the library's assets and its body previews the chosen
-    // one; rebuild when that set changes so a freshly-uploaded (or deleted) texture shows up in
-    // the dropdown, and when an asset's dimensions change so a replaced image repaints the preview.
-    if (node.type === "texture") {
-      const signature = selectTextureAssets(this.store)
-        .map((asset) => `${asset.name}:${asset.width}x${asset.height}`)
-        .join(",");
-      return `${base}|assets:${signature}`;
-    }
-    return base;
-  }
-
-  /**
-   * For a `custom-attribute` node: the picker config listing the graph's declared
-   * attributes (host builtins have their own dedicated `builtin-attribute` node instead, so
-   * they never appear here). Choosing one is a structural edit, so it replaces the node (new id).
-   */
-  private attributeConfigFor(
-    metadata: ReturnType<typeof metaForNode>,
-    nodeId: string,
-  ): AttributeNodeConfig | undefined {
-    if (metadata?.customParams?.some((parameter) => parameter.kind === "inherit-source") === true) {
-      return this.inheritConfigFor(nodeId);
-    }
-    const isAttributeNode = metadata?.customParams?.some(
-      (parameter) => parameter.kind === "attribute-name",
-    );
-    if (isAttributeNode !== true) {
-      return undefined;
-    }
-    return {
-      options: this.ownerAttributes().map((attribute) => ({
-        name: attribute.name,
-        type: attribute.type,
-      })),
-      onSelect: (option): void => {
-        this.replaceSelected(nodeId, { name: option.name, type: option.type });
-      },
-    };
-  }
-
-  /**
-   * For an `inherited-attribute` node: the picker config listing the core fields a dying particle
-   * hands over and every attribute its emitter's reaction sources declare. Choosing one is a
-   * structural edit, so it replaces the node (new id), its default reset to the field's.
-   */
-  private inheritConfigFor(nodeId: string): AttributeNodeConfig {
-    const builtins = FX_INHERIT_BUILTINS.map((field) => ({
-      name: field,
-      type: "float",
-      value: `builtin:${field}`,
-      label: t("graph.inheritBuiltin", { field }),
-    }));
-    const attributes = this.inheritCandidates().map((candidate) => ({
-      name: candidate.name,
-      type: candidate.type,
-      value: `attribute:${candidate.name}:${candidate.type}`,
-      label: `${candidate.name} (${candidate.type})`,
-    }));
-    const parameters = this.activeGraph().nodes[nodeId]?.parameters ?? {};
-    const source = inheritSourceOf(parameters);
-    const current =
-      source.kind === "builtin"
-        ? `builtin:${source.field}`
-        : `attribute:${source.name}:${String(parameters["type"])}`;
-    return {
-      options: [...builtins, ...attributes],
-      current,
-      onSelect: (option): void => {
-        const builtin = option.value?.startsWith("builtin:") === true;
-        this.replaceSelected(nodeId, {
-          source: builtin ? "builtin" : "attribute",
-          name: option.name,
-          type: option.type,
-          value: builtin ? FX_INHERIT_BUILTIN_DEFAULTS[option.name as FXInheritBuiltin] : 0,
-        });
-      },
-    };
-  }
-
-  /** What the active emitter can inherit from its reactions' sources (see `inheritCandidates`). */
-  private inheritCandidates(): readonly InheritCandidate[] {
-    const scene = this.store.getSource().scene;
-    const owner = resolveGraphOwner(scene);
-    return owner?.kind === "emitter" ? inheritCandidates(scene.emitters, owner.id) : [];
-  }
-
-  /** Replaces a node with `patch`ed params (a structural edit) and selects the replacement. */
-  private replaceSelected(nodeId: string, patch: Readonly<Record<string, unknown>>): void {
-    const newId = replaceNodeParams(this.store, this.activeSlot(), nodeId, patch);
-    if (newId !== undefined) {
-      this.selected.clear();
-      this.selected.add(newId);
-    }
-  }
-
-  /** The library's assets of each kind a node's asset picker offers (none for another node). */
-  private assetOptions(
-    metadata: ReturnType<typeof metaForNode>,
-  ): Partial<Record<FXAssetKind, AssetPickerOption[]>> {
-    return Object.fromEntries(
-      assetKindsPicked(metadata).map((kind) => [kind, libraryAssetOptions(this.store, kind)]),
-    );
-  }
-
-  /** The library's texture assets, offered to a Texture node's picker (empty otherwise). */
-  private textureAssetOptions(
-    metadata: ReturnType<typeof metaForNode>,
-  ): readonly TextureAssetOption[] {
-    if (metadata?.type !== "texture") {
-      return [];
-    }
-    return selectTextureAssets(this.store).map((asset) => ({
-      name: asset.name,
-      label: asset.label,
-      dataUrl: asset.dataUrl,
-    }));
-  }
-
-  /** Adds the "declare a new attribute" row to Spawn's card - attributes are declared once, from
-   *  Spawn, and the resulting write slot then appears on both phase sinks (see
-   *  `mountSinkAttributes`'s caller for the read/write side, shared by both). */
-  private mountSinkAttributes(element: HTMLElement, node: GraphNode): void {
-    const rows =
-      node.type === SPAWN_SINK_TYPE
-        ? buildSinkAttributes(
-            (name, type) => addAttribute(this.store, "behaviorGraph", name, type),
-            (): number => this.viewport.scale,
-          )
-        : node.type === UPDATE_SINK_TYPE
-          ? buildSinkSignals((name) => addSignal(this.store, name))
-          : undefined;
-    if (rows === undefined) {
-      return;
-    }
-    // The card's fixed (grid-snapped) height covers only the sockets; let it grow to fit
-    // the add row below them.
-    element.style.height = "auto";
-    element.append(rows);
-  }
-
-  private attributeEditor(): DeclaredSlotEditor {
-    return {
-      nameOf: attributeNameFromSlot,
-      onRename: (oldName, newName) =>
-        renameAttribute(this.store, "behaviorGraph", oldName, newName),
-      onRemove: (name) => removeAttribute(this.store, "behaviorGraph", name),
-      onSetType: (name, type) => setAttributeType(this.store, "behaviorGraph", name, type),
-      removeTitle: t("graph.removeAttributeTitle"),
-      removeTip: (name) => t("graph.removeAttributeTip", { name }),
-    };
-  }
-
-  private signalEditor(): DeclaredSlotEditor {
-    return {
-      nameOf: signalNameOf,
-      onRename: (oldName, newName) => renameSignal(this.store, oldName, newName),
-      onRemove: (name) => removeSignal(this.store, name),
-      removeTitle: t("graph.removeSignalTitle"),
-      removeTip: (name) => t("graph.removeSignalTip", { name }),
-    };
-  }
-}
-
-/** The asset kinds a node of `metadata` picks (Random Mesh Point a mesh, SDF Sample a volume, the
- *  surface sink's variants meshes). */
-function assetKindsPicked(metadata: ReturnType<typeof metaForNode>): FXAssetKind[] {
-  return [...new Set(assetPicksOf(metadata).map((pick) => pick.kind))];
 }

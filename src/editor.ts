@@ -5,8 +5,8 @@ import { Vector2 } from "three";
 import { installAgentApi } from "./agent";
 import { DEFAULT_VIEWPORT_VIEW } from "./domain/viewportView";
 import { initGraphText } from "./i18n";
+import { STUDIO_SCENE_NAME } from "./model/assets";
 import { insertTransformKeyframes } from "./model/commands";
-import { STUDIO_SCENE_NAME } from "./model/editorState";
 import { type SceneEntity, VFX_ENTITY } from "./model/entity";
 import { snapTimeToFrame } from "./model/frames";
 import { Pipeline } from "./model/pipeline";
@@ -223,6 +223,7 @@ export async function startEditor(root: HTMLElement): Promise<void> {
       meshes: meshAssets.meshes(),
       volumes: volumes.resolveAll(),
     }),
+    () => store.getSource().webgl2Only === true,
   );
   // The FPS readout reports the live particle count alongside it; wire the source now that the
   // scene emitters exist (before the first frame).

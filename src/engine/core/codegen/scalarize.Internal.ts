@@ -2,7 +2,13 @@ import type { FXExpr } from "../ir/FXExpr";
 import { FX_FUNCTIONS } from "../ir/FXFunctions.Internal";
 import { rampArithmetic } from "../ir/rampArithmetic.Internal";
 import type { FXValueType } from "../socket/FXValueType";
-import { FX_VALUE_TYPES, isMatrixType, matrixDimension } from "../socket/FXValueType";
+import {
+  componentIndex,
+  FX_VALUE_TYPES,
+  FX_VECTOR_COMPONENTS,
+  isMatrixType,
+  matrixDimension,
+} from "../socket/FXValueType";
 
 /**
  * Lowers a vector/matrix expr into one scalar expr per component (JS has no vectors). Names
@@ -50,9 +56,7 @@ export function scalarize(expression: FXExpr): readonly FXExpr[] {
       return scalarizeCall(expression);
     case "swizzle": {
       const source = scalarize(expression.a);
-      return [...expression.channels].map((channel) =>
-        at(source, SWIZZLE_CHANNELS.indexOf(channel)),
-      );
+      return [...expression.channels].map((channel) => at(source, componentIndex(channel)));
     }
     case "ramp":
       return scalarize(rampArithmetic(expression));
@@ -100,7 +104,7 @@ export function scalarize(expression: FXExpr): readonly FXExpr[] {
  * matrices). Shared by this file's `ref`-expansion and the kernel's SSA materialize.
  */
 export function scalarComponentName(base: string, index: number): string {
-  return `${base}_${index < SWIZZLE_CHANNELS.length ? SWIZZLE_CHANNELS[index] : `m${index.toString()}`}`;
+  return `${base}_${FX_VECTOR_COMPONENTS[index] ?? `m${index.toString()}`}`;
 }
 
 /**
@@ -112,8 +116,9 @@ export function scalarComponentIndex(name: string, base: string): number | undef
     return undefined;
   }
   const suffix = name.slice(base.length + 1);
-  if (suffix.length === 1 && SWIZZLE_CHANNELS.includes(suffix)) {
-    return SWIZZLE_CHANNELS.indexOf(suffix);
+  const component = componentIndex(suffix);
+  if (component !== -1) {
+    return component;
   }
   const matrix = /^m(\d+)$/.exec(suffix)?.[1];
   return matrix === undefined ? undefined : Number(matrix);
@@ -189,7 +194,6 @@ function scalarizeCall(expression: Extract<FXExpr, { kind: "call" }>): readonly 
 }
 
 const FLOAT = FX_VALUE_TYPES.float;
-const SWIZZLE_CHANNELS = "xyzw";
 
 function floatLiteral(value: number): FXExpr {
   return { kind: "lit", type: FLOAT, values: [value] };

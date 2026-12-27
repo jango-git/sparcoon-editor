@@ -4,10 +4,10 @@ import { describe, expect, it } from "vitest";
 import type { FXBehaviorNode } from "../../src/engine/behavior/FXBehaviorNode";
 import { FXBehaviorPhase } from "../../src/engine/behavior/FXBehaviorPhase";
 import { FXGraph } from "../../src/engine/core/FXGraph";
-import { compileToArtifacts } from "../../src/engine/emit/compileToArtifacts";
-import { emitEffectModule } from "../../src/engine/emit/emitEffectModule";
 import type { FXRenderNode } from "../../src/engine/render/FXRenderNode";
+import { compileToArtifacts } from "../helpers/compileToArtifacts";
 import { evaluateEffectModule } from "../helpers/effectModule";
+import { emitEffectModule } from "../helpers/emitEffectModule";
 import { behaviorRegistry, renderRegistry } from "../helpers/stdRegistry";
 
 function primitive(primitive: FXGeometryPrimitive): FXGeometrySource {

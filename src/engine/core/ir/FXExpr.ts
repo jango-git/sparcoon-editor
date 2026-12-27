@@ -83,22 +83,28 @@ export type FXExpr =
     };
 
 /**
- * A piecewise-linear ramp of the scalar `t`: `start`, then each segment in order blends to its
- * value over its span. Every number of it is the author's (a curve, a gradient).
+ * A piecewise-polynomial ramp of the scalar `t`: `start` plus what each piece adds over its span.
+ * Pieces lie in order of position and do not overlap. Every number of it is the author's (a curve,
+ * a gradient).
  */
 export interface FXRampExpr {
   readonly kind: "ramp";
   readonly type: FXValueType;
   readonly t: FXExpr;
   readonly start: readonly number[];
-  readonly segments: readonly FXRampSegment[];
+  readonly pieces: readonly FXRampPiece[];
 }
 
-/** One segment of a ramp: from `position` on it blends to `value`, over `1 / inverseSpan`. */
-export interface FXRampSegment {
+/**
+ * One piece of a ramp: from `position` on it adds a polynomial of the fraction of its span passed,
+ * `clamp((t - position) * inverseSpan, 0, 1)`. The polynomial has no constant term, so before the
+ * piece it adds nothing, and past it the sum of its coefficients.
+ */
+export interface FXRampPiece {
   readonly position: number;
   readonly inverseSpan: number;
-  readonly value: readonly number[];
+  /** The coefficient of each power, from the first up, as wide as the ramp: one makes a line. */
+  readonly coefficients: readonly (readonly number[])[];
 }
 
 /** Binary operators. Arithmetic returns `T`; comparisons return `float` (0/1). */

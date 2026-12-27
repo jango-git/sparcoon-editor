@@ -4,12 +4,13 @@
  * screen's Import/Export block.
  */
 
+import { errorText } from "../engine/core/errorText";
 import {
   type ImportedProject,
   importedSource,
   importParticleFiles,
 } from "../import/particleImport";
-import { setProjectName, setSharedPrograms } from "../model/commands";
+import { setProjectName, setSharedPrograms, setWebGL2Only } from "../model/commands";
 import { emitProjectModule } from "../persistence/exportTypeScript";
 import { loadPresetSource, PROJECT_PRESETS } from "../persistence/presets";
 import { deserializeProject, serializeProject } from "../persistence/projectFile";
@@ -73,6 +74,12 @@ export interface ProjectApi {
    * exported the same way, run one program on WebGL2. Off in a new project.
    */
   setSharedPrograms(shared: boolean): void;
+  /**
+   * Whether the TypeScript export runs on WebGL2 only (one undo step). The module then has no
+   * WebGL1 shaders, and no CPU simulation for the emitters that every WebGL2 GPU simulates, and the
+   * effect throws when it is created without a WebGL2 renderer. Off in a new project.
+   */
+  setWebGL2Only(only: boolean): void;
   /** The self-contained TypeScript effect module the editor exports. */
   exportTypeScript(): string;
   /** The zip of the library's images, meshes and volumes the editor exports, as base64. */
@@ -157,14 +164,18 @@ export function createProjectApi(target: DocumentReplaceTarget): ProjectApi {
       setSharedPrograms(target.store, shared);
     },
 
+    setWebGL2Only: (only): void => {
+      if (typeof only !== "boolean") {
+        throw new AgentError("invalid_argument", "only must be a boolean.");
+      }
+      setWebGL2Only(target.store, only);
+    },
+
     exportTypeScript: (): string => {
       try {
         return emitProjectModule(target.store.getSource());
       } catch (error) {
-        throw new AgentError(
-          "compile_failed",
-          error instanceof Error ? error.message : String(error),
-        );
+        throw new AgentError("compile_failed", errorText(error));
       }
     },
 

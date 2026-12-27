@@ -1,10 +1,9 @@
 import { attachTooltip } from "../components/tooltip";
-import { createElement } from "../dom";
+import { createElement, SVG_NAMESPACE } from "../dom";
 
 /** Swallows pointerdown so clicking the icon never drags or selects the node. */
 export function buildHelpIcon(title: string, description: string): HTMLElement {
-  const svgNamespace = "http://www.w3.org/2000/svg";
-  const svg = document.createElementNS(svgNamespace, "svg");
+  const svg = document.createElementNS(SVG_NAMESPACE, "svg");
   svg.setAttribute("viewBox", "0 0 24 24");
   svg.setAttribute("aria-hidden", "true");
   const parts = [
@@ -13,7 +12,7 @@ export function buildHelpIcon(title: string, description: string): HTMLElement {
     ["path", { d: "M12 17h.01" }],
   ] as const;
   for (const [tag, attributes] of parts) {
-    const node = document.createElementNS(svgNamespace, tag);
+    const node = document.createElementNS(SVG_NAMESPACE, tag);
     for (const [name, value] of Object.entries(attributes)) {
       node.setAttribute(name, value);
     }

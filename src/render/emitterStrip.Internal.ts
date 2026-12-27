@@ -13,9 +13,10 @@ import {
   RenderBudgetMemo,
   stripRenderBudgetFindings,
 } from "../domain/renderBudget";
+import type { RenderMode } from "../domain/renderMode";
 import { depthFadeModeErrors } from "../domain/sceneDepthChecks";
-import { stripRuntimeFields, type StripSinkConfigs } from "../domain/sinkMeta";
 import { STRIP_GEOMETRY, stripAttributeErrors, stripSortError } from "../domain/stripChecks";
+import { stripRuntimeFields, type StripSinkConfigs } from "../domain/stripSinks";
 import { collectAttributeRequests } from "../engine/core/compiler/collectAttributeRequests";
 import type { FXCompilerError } from "../engine/core/compiler/FXCompilerError";
 import { FXGraphReconciler } from "../engine/core/live/FXGraphReconciler";
@@ -31,7 +32,7 @@ import { FXRenderLiveBackend } from "../engine/render/live/FXRenderLiveBackend";
 import { buildStripTarget } from "../engine/render/target/FXParticleRenderTarget";
 import type { StripName } from "../model/graphSlots";
 import { type SinkOperations, surfaceOperations } from "../model/objectOperations";
-import { everyTierShaders } from "./everyTierShaders";
+import { everyTierArtifacts } from "./everyTierArtifacts";
 
 /** A strip assembled for one apply: the runtime options and the sink config they came from. */
 export interface AssembledStrip<K extends StripName = StripName> {
@@ -68,6 +69,7 @@ export class EmitterStrip<K extends StripName = StripName> {
     private readonly registry: FXNodeRegistry<FXRenderNode>,
     private readonly tier: FXGLSLRenderTier,
     private readonly simulationSpace: () => FXSimulationSpace,
+    private readonly isWebGL2Only: () => boolean = () => false,
   ) {
     const live: FXLiveGraph<FXRenderNode, FXCompiledShader> = new FXLiveGraph(
       new FXGraphReconciler(registry),
@@ -137,12 +139,7 @@ export class EmitterStrip<K extends StripName = StripName> {
     if (this.shader === undefined) {
       throw new Error(`EmitterStrip: no compiled ${this.strip} IR`);
     }
-    const render = assembleRenderArtifact(
-      this.shader,
-      STRIP_GEOMETRY,
-      this.attributes,
-      config.renderMode,
-    );
+    const render = this.assembleShader(this.shader, config.renderMode);
     // The runtime options are the render artifact and the fields the sink config gives, which
     // TypeScript cannot follow through the generic `K`.
     const options = { render, ...stripRuntimeFields(this.strip, config) } as FXStripOptions[K];
@@ -152,8 +149,9 @@ export class EmitterStrip<K extends StripName = StripName> {
   /**
    * What `assembled`'s material takes of a GPU, against each tier's minimums (see
    * `stripRenderBudgetFindings`; `kernelBuffers` is the emitter's GPU kernel's slot, when it has a
-   * kernel the strip could draw from) - memoized on the installed IR, the render mode,
-   * `kernelBuffers` and `behaviorKey` (what `behaviorBuffers` was derived from), all by identity.
+   * kernel the strip could draw from) - memoized on the installed IR, the render mode, the tiers
+   * the project ships, `kernelBuffers` and `behaviorKey` (what `behaviorBuffers` was derived from),
+   * all by identity.
    */
   public budgetFindings(
     assembled: AssembledStrip,
@@ -162,7 +160,7 @@ export class EmitterStrip<K extends StripName = StripName> {
     kernelBuffers: readonly FXBufferLayout[] | undefined,
   ): RenderBudgetFindings {
     return this.budget.get(
-      [this.shader, behaviorKey, assembled.config.renderMode, kernelBuffers],
+      [this.shader, behaviorKey, assembled.config.renderMode, kernelBuffers, this.isWebGL2Only()],
       () =>
         stripRenderBudgetFindings(
           this.strip,
@@ -195,29 +193,23 @@ export class EmitterStrip<K extends StripName = StripName> {
     this.live.destroy();
   }
 
-  private everyTier(assembled: AssembledStrip): FXRenderArtifactsByTier {
-    const render = assembled.options.render;
-    const shader = this.shader;
-    const snapshot = this.snapshot;
-    if (shader === undefined || snapshot === undefined) {
-      return { baseline: render, standard: render };
+  private everyTier({ options, config }: AssembledStrip): FXRenderArtifactsByTier {
+    if (this.shader === undefined || this.snapshot === undefined) {
+      throw new Error(`EmitterStrip: no compiled ${this.strip} IR`);
     }
-    const shaders = everyTierShaders({
+    return everyTierArtifacts({
       tier: this.tier,
-      shader,
-      snapshot,
+      shader: this.shader,
+      artifact: options.render,
+      webgl2Only: this.isWebGL2Only(),
+      snapshot: this.snapshot,
       registry: this.registry,
       buildTarget: (attributes) => buildStripTarget(this.strip, attributes, this.simulationSpace()),
+      assemble: (shader) => this.assembleShader(shader, config.renderMode),
     });
-    const assemble = (compiled: FXCompiledShader): FXRenderArtifact =>
-      compiled === shader
-        ? render
-        : assembleRenderArtifact(
-            compiled,
-            STRIP_GEOMETRY,
-            this.attributes,
-            assembled.config.renderMode,
-          );
-    return { baseline: assemble(shaders.baseline), standard: assemble(shaders.standard) };
+  }
+
+  private assembleShader(shader: FXCompiledShader, renderMode: RenderMode): FXRenderArtifact {
+    return assembleRenderArtifact(shader, STRIP_GEOMETRY, this.attributes, renderMode);
   }
 }

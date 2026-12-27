@@ -15,9 +15,9 @@ import {
   type VolumeBakeResult,
   type VolumeBakeSettings,
 } from "../domain/volumeBake";
+import type { MeshAsset } from "./assets";
 import { BakeRun } from "./bakeRun";
 import { addVolumeAsset } from "./commands";
-import type { MeshAsset } from "./editorState";
 import type { Store } from "./store";
 import { volumeAssetOf } from "./volumeAssets";
 

@@ -29,7 +29,7 @@ import { refNamesIn } from "../core/ir/visit.Internal";
 import { FX_ASSET_KINDS, type FXAssetKind } from "../core/nodes/FXAssetKind";
 import { socketRefKey } from "../core/socket/FXSocket";
 import type { FXValueType } from "../core/socket/FXValueType";
-import { FX_VALUE_TYPES } from "../core/socket/FXValueType";
+import { FX_VALUE_TYPES, FX_VECTOR_COMPONENTS } from "../core/socket/FXValueType";
 import type { FXBehaviorNode } from "./FXBehaviorNode";
 import { FXBehaviorPhase } from "./FXBehaviorPhase";
 import type {
@@ -79,8 +79,6 @@ export {
 export type { FXParticleSpawnKernel, FXParticleUpdateKernel } from "./FXKernelShared.Internal";
 export { previewBehaviorHash } from "./FXKernelStructuralHash.Internal";
 export { resolvePlacementPhases, validateBehavior } from "./FXKernelValidation.Internal";
-
-const VEC_COMPONENT_NAMES = ["x", "y", "z", "w"] as const;
 
 class FXKernelState {
   private readonly preLoopLines: string[] = [];
@@ -322,7 +320,7 @@ class FXParticleKernelContext
     }
     const components = value as readonly number[];
     const handles = components.map((component, i) =>
-      this.allocateBinding({ value: component, hint: `${hint}${VEC_COMPONENT_NAMES[i]}` }),
+      this.allocateBinding({ value: component, hint: `${hint}${FX_VECTOR_COMPONENTS[i]}` }),
     );
     return {
       expr: construct(

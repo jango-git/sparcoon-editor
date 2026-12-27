@@ -7,6 +7,7 @@ import type { Store } from "./store";
 const UNSEEN: ReadonlySet<string> = new Set<keyof SourceState>([
   "name",
   "sharedPrograms",
+  "webgl2Only",
   "palette",
   "spriteSheet",
 ]);

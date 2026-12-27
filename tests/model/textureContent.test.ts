@@ -1,8 +1,9 @@
 import { NoColorSpace, SRGBColorSpace, Texture, TextureLoader } from "three";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type { TextureAsset } from "../../src/model/assets";
 import { addTextureAsset, setTextureContent } from "../../src/model/commands";
-import { createInitialState, type TextureAsset } from "../../src/model/editorState";
+import { createInitialState } from "../../src/model/defaultDocuments";
 import { Store } from "../../src/model/store";
 import { normalizeSource } from "../../src/persistence/loadState";
 import { AssetDecodes } from "../../src/render/assetDecodes";

@@ -4,7 +4,8 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { DEFAULT_VIEWPORT_VIEW } from "../../src/domain/viewportView";
 import { addVfxMesh, setEmitterMinQuality, setVfxMeshMinQuality } from "../../src/model/commands";
-import { createInitialState, type SourceState } from "../../src/model/editorState";
+import { createInitialState } from "../../src/model/defaultDocuments";
+import type { SourceState } from "../../src/model/editorState";
 import { selectEmitters } from "../../src/model/selectors";
 import { Store } from "../../src/model/store";
 import { emitProjectModule } from "../../src/persistence/exportTypeScript";

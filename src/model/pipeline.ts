@@ -43,9 +43,6 @@ export interface StripApplyInput<K extends StripName = StripName> {
   readonly config: StripSinkConfigs[K];
 }
 
-/** An emitter's trail graph as one apply takes it; omitted when the emitter has no trail. */
-export type TrailApplyInput = StripApplyInput<"trail">;
-
 /** Every strip graph an emitter has, by name; a strip it does not have is omitted. */
 export type StripApplyInputs = { readonly [K in StripName]?: StripApplyInput<K> };
 

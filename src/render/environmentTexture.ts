@@ -15,7 +15,7 @@ import {
 } from "three";
 import { RGBELoader } from "three/examples/jsm/loaders/RGBELoader.js";
 
-import type { EnvironmentAsset } from "../model/editorState";
+import type { EnvironmentAsset } from "../model/assets";
 import type { AssetDecodes } from "./assetDecodes";
 import { AsyncLibraryCache } from "./libraryCache";
 import { type DerivedSun, deriveSunFromEquirect } from "./sunFromEnvironment";

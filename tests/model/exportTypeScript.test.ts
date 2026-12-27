@@ -12,7 +12,8 @@ import {
   SPAWN_TRY_GPU_SIMULATION_PARAM,
 } from "../../src/domain/nodePalette";
 import { ensureSinks } from "../../src/domain/sinks";
-import { createDefaultVfxMesh, type SourceState } from "../../src/model/editorState";
+import { createDefaultVfxMesh } from "../../src/model/defaultDocuments";
+import type { SourceState } from "../../src/model/editorState";
 import { eventsLiteral } from "../../src/persistence/exportLiterals";
 import { emitProjectModule } from "../../src/persistence/exportTypeScript";
 import { loadModule } from "../helpers/loadModule";

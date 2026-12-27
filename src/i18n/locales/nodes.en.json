@@ -414,11 +414,16 @@
     "searchTags": ["mix", "composite", "over"]
   },
   "camera-distance": {
-    "description": "View-space distance from the camera to the particle.",
+    "description": "Distance from the camera. With \"surface\" it is measured to each point of the particle's surface. With \"particle\" it is measured to the particle's center and also works for the transform's inputs, such as the scale.",
     "label": "Distance to Camera",
     "outputs": {
       "out": {
         "label": "Distance"
+      }
+    },
+    "params": {
+      "to": {
+        "label": "Measured To"
       }
     },
     "searchTags": ["depth", "view", "z"]

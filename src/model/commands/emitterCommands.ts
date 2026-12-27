@@ -1,23 +1,20 @@
-/** Emitter edits. Add, remove and select are structural, rename is a view edit. */
+/** Emitter edits. Add, remove, move and select are structural, rename is a view edit. */
 
 import type { FXQualityLevel } from "sparcoon";
 
 import type { EditorGraph, GraphNode } from "../../domain/graphModel";
 import { isSink } from "../../domain/sinks";
 import {
-  canRemoveObject,
   createDefaultEmitter,
   createDefaultRibbonGraph,
   createDefaultTrailGraph,
-  type EmitterDoc,
-  emitterGraphs,
-  type SceneModel,
-  withMinQuality,
-} from "../editorState";
+} from "../defaultDocuments";
+import { canRemoveObject, type EmitterDoc, emitterGraphs, withMinQuality } from "../editorState";
 import { type StripName, stripSlot } from "../graphSlots";
 import type { Store } from "../store";
 import { withDeclaredTimelineValues } from "../timelineValues";
 import { nextIdentifier } from "./identifier";
+import { commitScene, uniqueName } from "./sceneObjects.Internal";
 
 /**
  * Re-mints every node/connection/comment id in `graph` (sinks keep their fixed ids), remapping
@@ -49,10 +46,6 @@ export function withFreshIds(graph: EditorGraph): EditorGraph {
   };
 }
 
-function commitScene(store: Store, scene: SceneModel, kind: "structural" | "view"): void {
-  store.commit({ ...store.getSource(), scene }, kind);
-}
-
 /**
  * Adds a fresh emitter (seeded with the default visible effect, its own freshly-minted node
  * ids) to the end of the scene and makes it the active one. Returns the new emitter's id.
@@ -60,7 +53,7 @@ function commitScene(store: Store, scene: SceneModel, kind: "structural" | "view
 export function addEmitter(store: Store): string {
   const scene = store.getSource().scene;
   const id = nextIdentifier("emitter");
-  const seed = createDefaultEmitter(id, uniqueName(scene.emitters));
+  const seed = createDefaultEmitter(id, uniqueName("Emitter", scene.emitters));
   const emitter: EmitterDoc = {
     ...seed,
     renderGraph: withFreshIds(seed.renderGraph),
@@ -117,6 +110,24 @@ export function removeEmitter(store: Store, id: string): void {
       : next,
     "structural",
   );
+}
+
+/**
+ * Moves emitter `id` to `index` among the emitters, the others keeping their order. Emitters are
+ * drawn in this order, the first one under the rest. No-op if unknown or already there.
+ */
+export function moveEmitter(store: Store, id: string, index: number): void {
+  const scene = store.getSource().scene;
+  const moved = scene.emitters.find((emitter) => emitter.id === id);
+  if (moved === undefined) {
+    return;
+  }
+  const emitters = scene.emitters.filter((emitter) => emitter !== moved);
+  emitters.splice(index, 0, moved);
+  if (emitters.every((emitter, position) => emitter === scene.emitters[position])) {
+    return;
+  }
+  commitScene(store, { ...scene, emitters }, "structural");
 }
 
 /**
@@ -233,16 +244,4 @@ export function renameEmitter(store: Store, id: string, name: string): void {
     },
     "view",
   );
-}
-
-function uniqueName(emitters: readonly EmitterDoc[]): string {
-  const taken = new Set(emitters.map((emitter) => emitter.name));
-  if (!taken.has("Emitter")) {
-    return "Emitter";
-  }
-  let number = 2;
-  while (taken.has(`Emitter ${number}`)) {
-    number += 1;
-  }
-  return `Emitter ${number}`;
 }

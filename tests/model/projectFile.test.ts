@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import { SPAWN_SINK_ID } from "../../src/domain/nodePalette";
 import { DEFAULT_VIEWPORT_VIEW, type ViewportView } from "../../src/domain/viewportView";
-import { createInitialState, type SourceState } from "../../src/model/editorState";
+import { createInitialState } from "../../src/model/defaultDocuments";
+import type { SourceState } from "../../src/model/editorState";
 import { plainPayload } from "../../src/persistence/payloadCodec";
 import { wrapProject } from "../../src/persistence/projectEnvelope";
 import { deserializeProject, serializeProject } from "../../src/persistence/projectFile";
@@ -118,6 +119,13 @@ describe("projectFile: serialize/deserialize round-trip", () => {
     const saved = await serializeProject({ ...base, sharedPrograms: true }, DEFAULT_VIEWPORT_VIEW);
     expect((await loadedProject(saved))?.sharedPrograms).toBe(true);
     expect(await serializeProject(base, DEFAULT_VIEWPORT_VIEW)).not.toContain("sharedPrograms");
+  });
+
+  it("preserves WebGL2 only, and leaves the setting out of a project without it", async () => {
+    const base = createInitialState().source;
+    const saved = await serializeProject({ ...base, webgl2Only: true }, DEFAULT_VIEWPORT_VIEW);
+    expect((await loadedProject(saved))?.webgl2Only).toBe(true);
+    expect(await serializeProject(base, DEFAULT_VIEWPORT_VIEW)).not.toContain("webgl2Only");
   });
 
   it("tolerates a bare source with no envelope", async () => {

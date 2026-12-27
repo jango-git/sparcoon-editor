@@ -4,10 +4,10 @@ import type {
   EnvironmentAsset,
   MeshAsset,
   SceneAsset,
-  SourceState,
   TextureAsset,
   VolumeAsset,
-} from "../../src/model/editorState";
+} from "../../src/model/assets";
+import type { SourceState } from "../../src/model/editorState";
 import type * as assetBlobStore from "../../src/persistence/assetBlobStore";
 import { decodePayload, type StoredPayload } from "../../src/persistence/payloadCodec";
 

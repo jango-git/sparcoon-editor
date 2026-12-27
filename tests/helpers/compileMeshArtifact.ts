@@ -1,11 +1,11 @@
 import type { FXGeometrySource, FXRenderArtifact, FXRenderMode } from "sparcoon";
 
-import type { FXCompilerError } from "../core/compiler/FXCompilerError";
-import type { FXGraph } from "../core/FXGraph";
-import { FXCompilerBaseline } from "../render/compiler/FXCompilerBaseline";
-import type { FXRenderNode } from "../render/FXRenderNode";
-import { FX_MESH_TARGET } from "../render/target/FXParticleRenderTarget";
-import { assembleRenderArtifact } from "./assembleArtifacts";
+import type { FXCompilerError } from "../../src/engine/core/compiler/FXCompilerError";
+import type { FXGraph } from "../../src/engine/core/FXGraph";
+import { assembleRenderArtifact } from "../../src/engine/emit/assembleArtifacts";
+import { FXCompilerBaseline } from "../../src/engine/render/compiler/FXCompilerBaseline";
+import type { FXRenderNode } from "../../src/engine/render/FXRenderNode";
+import { FX_MESH_TARGET } from "../../src/engine/render/target/FXParticleRenderTarget";
 
 /**
  * Compiles the render graph of a VFX mesh: one non-instanced mesh, no simulation or attributes

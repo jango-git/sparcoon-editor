@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { findIncomingEdge } from "../../src/domain/graphEdges";
 import { RENDER_SINK_ID, UPDATE_SINK_ID } from "../../src/domain/nodePalette";
 import { connectSockets, disconnectInput } from "../../src/model/commands";
-import { createDefaultEmitter, createInitialState } from "../../src/model/editorState";
+import { createDefaultEmitter, createInitialState } from "../../src/model/defaultDocuments";
 import { selectBehaviorGraph, selectRenderGraph } from "../../src/model/selectors";
 import { Store } from "../../src/model/store";
 

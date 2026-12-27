@@ -31,13 +31,8 @@ import {
   setEmitterStrip,
   updateNodeParam,
 } from "../../src/model/commands";
-import {
-  createDefaultEmitter,
-  createDefaultTrailGraph,
-  type EditorState,
-  type EmitterDoc,
-  emitterGraphs,
-} from "../../src/model/editorState";
+import { createDefaultEmitter, createDefaultTrailGraph } from "../../src/model/defaultDocuments";
+import { type EditorState, type EmitterDoc, emitterGraphs } from "../../src/model/editorState";
 import { emitterEntity } from "../../src/model/entity";
 import { Pipeline } from "../../src/model/pipeline";
 import { Store } from "../../src/model/store";

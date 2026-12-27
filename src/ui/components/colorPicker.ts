@@ -5,7 +5,7 @@
  */
 
 import { t } from "../../i18n";
-import type { PaletteSwatch } from "../../model/editorState";
+import type { PaletteSwatch } from "../../model/assets";
 import {
   cssRgba,
   hslToRgb,

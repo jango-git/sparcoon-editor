@@ -6,7 +6,9 @@
 import type { FXSocketMeta } from "../engine/core/nodes/FXSocketSpec";
 import type { FXGLSLTypeName, FXValueType } from "../engine/core/socket/FXValueType";
 import {
+  componentIndex,
   FX_VALUE_TYPES,
+  FX_VECTOR_COMPONENTS,
   isMatrixType,
   matrixDimension,
   NUMERIC_VALUE_TYPES,
@@ -14,11 +16,8 @@ import {
 
 export type ResolveWired = (inputKey: string) => FXGLSLTypeName | undefined;
 
-/** Component socket keys a family reuses across every variant (so wires/inline values survive a reshape). */
-const COMPONENT_KEYS = ["x", "y", "z", "w"] as const;
-
 /** Default inline value per component, matching the engine `fxCombine` defaults (x/y/z = 0, w = 1). */
-const COMPONENT_DEFAULTS: Readonly<Record<(typeof COMPONENT_KEYS)[number], number>> = {
+const COMPONENT_DEFAULTS: Readonly<Record<(typeof FX_VECTOR_COMPONENTS)[number], number>> = {
   x: 0,
   y: 0,
   z: 0,
@@ -101,7 +100,7 @@ const COMBINE_FAMILY: NodeFamily = {
     if (isMatrixType(valueType)) {
       const dimension = matrixDimension(valueType.components);
       const columnType = `vec${dimension.toString()}` as FXGLSLTypeName;
-      const inputs = COMPONENT_KEYS.slice(0, dimension).map((key, i) => ({
+      const inputs = FX_VECTOR_COMPONENTS.slice(0, dimension).map((key, i) => ({
         key,
         type: columnType,
         label: `Column ${i.toString()}`,
@@ -111,7 +110,7 @@ const COMBINE_FAMILY: NodeFamily = {
       return { inputs, outputs: [{ key: "out", type: valueType.id, label: "Matrix" }] };
     }
     // Vector: N float inputs, defaults from COMPONENT_DEFAULTS (x/y/z = 0, w = 1).
-    const inputs = COMPONENT_KEYS.slice(0, valueType.components).map((key) => ({
+    const inputs = FX_VECTOR_COMPONENTS.slice(0, valueType.components).map((key) => ({
       key,
       // Read from FX_VALUE_TYPES because a bare "float" literal widens to string through this
       // array's inference.
@@ -129,7 +128,7 @@ const COMBINE_FAMILY: NodeFamily = {
     // `applyParams` coerces every component socket and throws on a mismatched-length array, so a
     // stale vecN value from a prior matrix variant must be dropped, not passed through.
     const columnWidth = matrix ? dimension : 1;
-    const activeCount = matrix ? dimension : COMPONENT_KEYS.length;
+    const activeCount = matrix ? dimension : FX_VECTOR_COMPONENTS.length;
     const engineType = matrix ? `combine-mat${dimension.toString()}` : this.facadeType;
     const cleaned: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(parameters)) {
@@ -139,9 +138,9 @@ const COMBINE_FAMILY: NodeFamily = {
         }
         continue;
       }
-      const componentIndex = (COMPONENT_KEYS as readonly string[]).indexOf(key);
-      if (componentIndex !== -1) {
-        if (componentIndex < activeCount && valueFitsWidth(value, columnWidth)) {
+      const component = componentIndex(key);
+      if (component !== -1) {
+        if (component < activeCount && valueFitsWidth(value, columnWidth)) {
           cleaned[key] = value;
         }
         continue;
@@ -154,7 +153,7 @@ const COMBINE_FAMILY: NodeFamily = {
 
 /** The `split` facade's neutral (unresolved) shape: a generic input + four float component outputs. */
 function splitNeutralSockets(): FamilySockets {
-  const outputs = COMPONENT_KEYS.map((key) => ({
+  const outputs = FX_VECTOR_COMPONENTS.map((key) => ({
     key,
     type: FX_VALUE_TYPES.float.id,
     label: key.toUpperCase(),
@@ -179,7 +178,7 @@ const SPLIT_FAMILY: NodeFamily = {
     if (isMatrixType(valueType)) {
       const dimension = matrixDimension(valueType.components);
       const columnType = `vec${dimension.toString()}` as FXGLSLTypeName;
-      const outputs = COMPONENT_KEYS.slice(0, dimension).map((key, i) => ({
+      const outputs = FX_VECTOR_COMPONENTS.slice(0, dimension).map((key, i) => ({
         key,
         type: columnType,
         label: `Column ${i.toString()}`,
@@ -192,7 +191,7 @@ const SPLIT_FAMILY: NodeFamily = {
     if (!isVectorType(valueType)) {
       return splitNeutralSockets();
     }
-    const outputs = COMPONENT_KEYS.slice(0, valueType.components).map((key) => ({
+    const outputs = FX_VECTOR_COMPONENTS.slice(0, valueType.components).map((key) => ({
       key,
       type: FX_VALUE_TYPES.float.id,
       label: key.toUpperCase(),
@@ -226,7 +225,7 @@ const CUSTOM_ATTRIBUTE_SPLIT_FAMILY: NodeFamily = {
   },
   sockets(resolvedType) {
     const valueType = valueTypeOf(resolvedType) ?? FX_VALUE_TYPES.vec4;
-    const outputs = COMPONENT_KEYS.slice(0, valueType.components).map((key) => ({
+    const outputs = FX_VECTOR_COMPONENTS.slice(0, valueType.components).map((key) => ({
       key,
       type: FX_VALUE_TYPES.float.id,
       label: key.toUpperCase(),

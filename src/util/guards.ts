@@ -9,6 +9,19 @@ export function isFiniteNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
 }
 
+/** `value` as a number, a numeric string read as one, or `undefined` when that is not finite. */
+export function parseFiniteNumber(value: unknown): number | undefined {
+  const parsed = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(parsed) ? parsed : undefined;
+}
+
+/** The first three numbers of an array as a vector, or `undefined` when one is missing or not
+ *  finite. */
+export function asVec3(value: unknown): readonly [number, number, number] | undefined {
+  const [x, y, z] = Array.isArray(value) ? (value as unknown[]) : [];
+  return isFiniteNumber(x) && isFiniteNumber(y) && isFiniteNumber(z) ? [x, y, z] : undefined;
+}
+
 export function asBoolean(value: unknown, fallback: boolean): boolean {
   return typeof value === "boolean" ? value : fallback;
 }

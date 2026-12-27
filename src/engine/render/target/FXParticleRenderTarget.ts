@@ -59,8 +59,7 @@ const PARTICLE_BUILTINS: readonly FXTargetInput[] = [
   { name: "u_time", type: FLOAT, stages: BOTH_STAGES, rate: "frame" },
   // Time elapsed since the previous frame (seconds), updated per frame likewise.
   { name: "u_deltaTime", type: FLOAT, stages: BOTH_STAGES, rate: "frame" },
-  // View-space distance from the camera to the particle center, computed in the vertex stage
-  // and interpolated. Enables distance-based fades.
+  /** Distance from the camera to the shaded point, computed per vertex and interpolated. */
   { name: "p_cameraDistance", type: FLOAT, stages: [FXShaderStage.FRAGMENT], rate: "vertex" },
   { name: "modelMatrix", type: MAT4, stages: BOTH_STAGES, rate: "frame" },
   /** The simulation space into the world (the identity but in an emitter-space emitter). */

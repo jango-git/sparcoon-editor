@@ -87,7 +87,7 @@ export function commonSubexpressionElimination(
           `sw:${expression.channels}:${typeId}:${identifier(childAt(children, 0))}`,
         );
       case "ramp": {
-        const numbers = JSON.stringify([expression.start, expression.segments]);
+        const numbers = JSON.stringify([expression.start, expression.pieces]);
         return register(node, `ramp:${typeId}:${numbers}:${identifier(childAt(children, 0))}`);
       }
       case "column":

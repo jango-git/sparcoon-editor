@@ -7,7 +7,7 @@ import { curveAnchors, sampleCurveAnchors } from "../../engine/core/nodes/FXCurv
 import type { FXCurveData } from "../../engine/core/nodes/FXParamSpec";
 import { t } from "../../i18n";
 import { clamp, clamp01 } from "../../util/math";
-import { createElement } from "../dom";
+import { createElement, SVG_NAMESPACE } from "../dom";
 import { actionIcons } from "../icons";
 import { field } from "../primitives/field";
 import { fractionAcross } from "../primitives/geometry";
@@ -26,7 +26,6 @@ export interface CurveEditorConfig {
   readonly lowestValue?: number;
 }
 
-const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 /** Segments the preview polyline is drawn with (visual only; the node bakes its own sampling). */
 const PREVIEW_STEPS = 64;
 /** SVG-unit head/foot room so an anchor sitting exactly at the value min/max is not clipped by the frame. */

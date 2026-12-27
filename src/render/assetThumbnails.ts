@@ -16,7 +16,7 @@ import {
 } from "three";
 import { RGBELoader } from "three/examples/jsm/loaders/RGBELoader.js";
 
-import type { EnvironmentAsset, MeshAsset } from "../model/editorState";
+import type { EnvironmentAsset, MeshAsset } from "../model/assets";
 import { imageCanvas } from "../util/imageCanvas";
 import { downsampleEquirect, loadHdrTexture } from "./environmentTexture";
 import { buildGeometryFromArrays } from "./meshGeometryBaking";

@@ -4,6 +4,7 @@ import type { FXConstantStorage } from "../../core/codegen/constantStorage.Inter
 import type { FXTypedLocal } from "../../core/codegen/drawStage.Internal";
 import { localsOperationCount } from "../../core/codegen/operations.Internal";
 import { componentIndices } from "../../core/codegen/projectComponents.Internal";
+import { withRampsInCode } from "../../core/codegen/rampLocals.Internal";
 import type { FXRenderCapabilities } from "../../core/compiler/collectRenderCapabilities";
 import { FXCompilerErrorException } from "../../core/compiler/FXCompilerError";
 import { FX_FUNCTIONS, isImpureFunction } from "../../core/ir/FXFunctions.Internal";
@@ -170,7 +171,8 @@ export function finalizeRenderPrograms<L extends FXTypedLocal>(
       const vertex = stage === FXShaderStage.VERTEX;
       const locals = vertex ? placed.vertex : placed.fragment;
       if (!sharing) {
-        return { ...tier.printStage(locals, reads), functions: [] };
+        const inCode = withRampsInCode(locals, () => tier.uniqueName());
+        return { ...tier.printStage(inCode, reads), functions: [] };
       }
       const slotReads = [...programSlots.values()]
         .filter((slot) => slot.stage === stage)

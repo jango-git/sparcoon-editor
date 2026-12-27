@@ -18,7 +18,7 @@ import type {
   SceneAsset,
   TextureAsset,
   VolumeAsset,
-} from "../model/editorState";
+} from "../model/assets";
 import { arrayBufferBytes, dataUrlBytes } from "../util/bytes";
 import { isRecord } from "../util/guards";
 import {

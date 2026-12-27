@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { createSpriteSheetApi } from "../../src/agent/spriteSheet";
 import { SheetLight } from "../../src/domain/spriteSheetLight";
 import { DEFAULT_VIEWPORT_VIEW } from "../../src/domain/viewportView";
-import { createDefaultEmitter, createInitialState } from "../../src/model/editorState";
+import { createDefaultEmitter, createInitialState } from "../../src/model/defaultDocuments";
 import {
   type BakeSpriteSheet,
   type FitBakeCamera,

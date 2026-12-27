@@ -1,5 +1,6 @@
 import type { FXCompilerError } from "../compiler/FXCompilerError";
 import { FXCompilerErrorException } from "../compiler/FXCompilerError";
+import { errorText } from "../errorText";
 import type { FXGraph, FXGraphDiff } from "../FXGraph";
 import type { FXGraphNode } from "../FXGraphNode";
 import type { FXNodeRegistry } from "./FXNodeRegistry";
@@ -148,7 +149,7 @@ function reconcileError(error: unknown, nodeId: string): FXCompilerErrorExceptio
   }
   return new FXCompilerErrorException({
     code: "bad-param",
-    message: error instanceof Error ? error.message : String(error),
+    message: errorText(error),
     nodeId,
   });
 }
@@ -166,7 +167,7 @@ function foldError(
   }
   return {
     code,
-    message: error instanceof Error ? error.message : String(error),
+    message: errorText(error),
     ...(nodeId !== undefined ? { nodeId } : {}),
   };
 }

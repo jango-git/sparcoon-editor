@@ -5,7 +5,13 @@
 
 import { type EditorGraph, type GraphSocketReference, incomingConnection } from "./graphModel";
 import { GraphKind } from "./nodePalette";
-import { isSinkType, RENDER_SINK_ID, sinkPhase, SPAWN_SINK_ID, UPDATE_SINK_ID } from "./sinkMeta";
+import {
+  isSinkType,
+  RENDER_SINK_ID,
+  sinkPhase,
+  SPAWN_SINK_ID,
+  UPDATE_SINK_ID,
+} from "./sinkIdentity";
 
 /** The edge feeding one input socket: a node connection (by id) or a sink output binding. */
 export type IncomingEdge =

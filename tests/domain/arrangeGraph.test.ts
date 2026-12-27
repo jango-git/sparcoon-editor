@@ -21,7 +21,7 @@ import {
   arrangeActiveGraph,
   connectSockets,
 } from "../../src/model/commands";
-import { createInitialState } from "../../src/model/editorState";
+import { createInitialState } from "../../src/model/defaultDocuments";
 import { Store } from "../../src/model/store";
 import { GRID_SIZE } from "../../src/ui/graph/grid";
 import { ROUTE_GEOMETRY } from "../../src/ui/graph/routeView";

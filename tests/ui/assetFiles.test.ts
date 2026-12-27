@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 
-import type { BakedMeshGeometry, SourceState } from "../../src/model/editorState";
-import { createInitialState } from "../../src/model/editorState";
+import type { BakedMeshGeometry } from "../../src/model/assets";
+import { createInitialState } from "../../src/model/defaultDocuments";
+import type { SourceState } from "../../src/model/editorState";
 import { readZip } from "../helpers/zip";
 
 // Three's GLTFExporter needs a browser FileReader. The GLB here only stands for "the mesh's bytes".

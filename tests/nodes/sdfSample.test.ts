@@ -17,7 +17,7 @@ import {
   assembleGpuKernelArtifact,
 } from "../../src/engine/emit/assembleArtifacts";
 import { FX_STANDARD_NODES } from "../../src/engine/nodes-std";
-import { VOLUME_DESCRIPTION_KEYS } from "../../src/model/editorState";
+import { VOLUME_DESCRIPTION_KEYS } from "../../src/model/assets";
 import { attributeSlot, storeAttr } from "../helpers/attr";
 import { bind, buffersFor, edge, fieldUpdateKernel, graphOf } from "../helpers/graphBuild";
 import { fullBehaviorRegistry } from "../helpers/stdRegistry";

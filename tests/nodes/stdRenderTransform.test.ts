@@ -3,7 +3,10 @@ import { describe, expect, it } from "vitest";
 import type { FXGraph } from "../../src/engine/core/FXGraph";
 import { FXCompilerBaseline } from "../../src/engine/render/compiler/FXCompilerBaseline";
 import type { FXRenderNode } from "../../src/engine/render/FXRenderNode";
-import { FX_PARTICLE_TARGET } from "../../src/engine/render/target/FXParticleRenderTarget";
+import {
+  buildParticleTarget,
+  FX_PARTICLE_TARGET,
+} from "../../src/engine/render/target/FXParticleRenderTarget";
 import { bind, edge, graphOf } from "../helpers/graphBuild";
 import { renderRegistry } from "../helpers/stdRegistry";
 
@@ -119,5 +122,70 @@ describe('camera-facing rotations with cameraModel: "point"', () => {
     // Particle position is already world space by convention - no modelMatrix conversion.
     expect(vertex).not.toContain("modelMatrix");
     expect(vertex).not.toContain("viewMatrix");
+  });
+});
+
+describe("camera-distance", () => {
+  /** A distance to `to` scaling the particle. */
+  function scaledByDistance(to: string): FXGraph<FXRenderNode> {
+    return graphOf(
+      {
+        distance: reg.create("camera-distance", { to }),
+        size: reg.create("combine"),
+        compose: reg.create("compose-transform"),
+        col: reg.create("constant", { type: "color", value: [1, 1, 1, 1] }),
+      },
+      [edge("distance", "out", "size", "x"), edge("size", "out", "compose", "scale")],
+      [bind("particleTransform", "compose", "out"), bind("albedo", "col", "out")],
+    );
+  }
+
+  /** A distance to `to` as the alpha threshold. */
+  function cutByDistance(to: string): FXGraph<FXRenderNode> {
+    return graphOf(
+      {
+        distance: reg.create("camera-distance", { to }),
+        col: reg.create("constant", { type: "color", value: [1, 1, 1, 1] }),
+      },
+      [],
+      [bind("alphaThreshold", "distance", "out"), bind("albedo", "col", "out")],
+    );
+  }
+
+  it("scales a particle by the distance to its center", () => {
+    const vertex = vertexOf(scaledByDistance("particle"));
+    expect(vertex).toMatch(/length\(\(cameraPosition - PARTICLE_POSITION\)\)/);
+  });
+
+  it("is not for the vertex stage when measured to the surface", () => {
+    expect(() => vertexOf(scaledByDistance("surface"))).toThrow();
+  });
+
+  it("computes the distance to the center once per vertex for the fragment stage", () => {
+    const { color } = compiler.compile(cutByDistance("particle"), FX_PARTICLE_TARGET);
+    expect(color.vertex.body.join("\n")).toContain("cameraPosition");
+    expect(color.fragment.body.join("\n")).not.toMatch(/cameraPosition|p_cameraDistance/);
+  });
+
+  it("measures to the surface by default", () => {
+    const byDefault = graphOf(
+      {
+        distance: reg.create("camera-distance"),
+        col: reg.create("constant", { type: "color", value: [1, 1, 1, 1] }),
+      },
+      [],
+      [bind("alphaThreshold", "distance", "out"), bind("albedo", "col", "out")],
+    );
+    const { color } = compiler.compile(byDefault, FX_PARTICLE_TARGET);
+    expect(color.fragment.body.join("\n")).toContain("p_cameraDistance");
+  });
+
+  it("measures an emitter-space particle in the world's units", () => {
+    const target = buildParticleTarget([], false, "emitter");
+    const vertex = compiler
+      .compile(scaledByDistance("particle"), target)
+      .color.vertex.body.join("\n");
+    expect(vertex).toContain("modelViewMatrix");
+    expect(vertex).not.toContain("cameraPosition");
   });
 });

@@ -3,6 +3,8 @@
  * their own DOM in response to model events rather than diffing.
  */
 
+export const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
+
 type ElementChild = Node | string;
 
 /** Typed listener map so `on: { click }` keeps the right event type per event name. */

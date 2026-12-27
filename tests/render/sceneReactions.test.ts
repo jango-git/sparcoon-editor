@@ -8,7 +8,8 @@ import {
   SPAWN_EXPECTED_CAPACITY_PARAM,
   SPAWN_SINK_ID,
 } from "../../src/domain/nodePalette";
-import { RENDER_MODE_PARAM_KEY, UPDATE_SINK_ID } from "../../src/domain/sinkMeta";
+import { RENDER_MODE_PARAM_KEY } from "../../src/domain/renderMode";
+import { UPDATE_SINK_ID } from "../../src/domain/sinkIdentity";
 import {
   addReaction,
   removeEmitter,
@@ -16,7 +17,8 @@ import {
   updateNodeParam,
   updateReaction,
 } from "../../src/model/commands";
-import { createDefaultEmitter, type EmitterDoc } from "../../src/model/editorState";
+import { createDefaultEmitter } from "../../src/model/defaultDocuments";
+import type { EmitterDoc } from "../../src/model/editorState";
 import { Store } from "../../src/model/store";
 import type { SceneEmitters } from "../../src/render/sceneEmitters";
 import { createPreview, destroyPreviews } from "../helpers/previewScene";

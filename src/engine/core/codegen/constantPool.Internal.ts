@@ -1,7 +1,7 @@
 import type { FXExpr } from "../ir/FXExpr";
 import { pureRaw } from "../ir/FXExprBuilder";
 import type { FXValueType } from "../socket/FXValueType";
-import { isMatrixType, matrixDimension } from "../socket/FXValueType";
+import { componentSwizzle, isMatrixType, matrixDimension } from "../socket/FXValueType";
 import { CONSTANT_VECTOR_COMPONENTS, type FXConstantArray } from "./constantStorage.Internal";
 
 /** A value's room in a pool, and the expression that reads it. */
@@ -66,9 +66,7 @@ export class FXConstantPool {
 
   private readOf({ vector, first, components }: FXComponentRun): string {
     const swizzle =
-      components === CONSTANT_VECTOR_COMPONENTS
-        ? ""
-        : `.${"xyzw".slice(first, first + components)}`;
+      components === CONSTANT_VECTOR_COMPONENTS ? "" : `.${componentSwizzle(first, components)}`;
     return `${this.name}[${String(vector)}]${swizzle}`;
   }
 }

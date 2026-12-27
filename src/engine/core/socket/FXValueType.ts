@@ -63,6 +63,19 @@ export const FX_VALUE_TYPES: Readonly<Record<FXValueTypeId, FXValueType>> = Obje
   ivec4: Object.freeze({ id: "ivec4", glslTypeName: "ivec4", components: 4, instantiable: true }),
 });
 
+/** The components of a vector by name, in order. */
+export const FX_VECTOR_COMPONENTS = ["x", "y", "z", "w"] as const;
+
+/** The index of the vector component `name`, -1 for another name. */
+export function componentIndex(name: string): number {
+  return (FX_VECTOR_COMPONENTS as readonly string[]).indexOf(name);
+}
+
+/** The swizzle of `count` components of a vector from the one at `first`. */
+export function componentSwizzle(first: number, count: number): string {
+  return FX_VECTOR_COMPONENTS.slice(first, first + count).join("");
+}
+
 export function resolveValueType(name: FXValueTypeId): FXValueType {
   return FX_VALUE_TYPES[name];
 }

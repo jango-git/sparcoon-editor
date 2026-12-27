@@ -6,7 +6,7 @@
 
 import type { FXCurveData, FXGradientStop } from "../engine/core/nodes/FXParamSpec";
 import { srgbToLinearRgba } from "../util/color";
-import type { Color, ColorValue, Curve, Gradient, Scalar } from "./particleModel";
+import type { Color, Curve, Gradient, Scalar } from "./particleModel";
 
 /** Samples a curve is checked at, between its keys, when it is turned into the editor's curve. */
 const CURVE_SAMPLES = 64;
@@ -229,43 +229,6 @@ export function gradientAlphaAt(gradient: Gradient, time: number): number {
       (from, to, fraction) => from + (to - from) * fraction,
     ) ?? 1
   );
-}
-
-/** The sRGB color a {@link ColorValue} averages to, a gradient's over `[0, 1]`. */
-export function meanColor(value: ColorValue): Color {
-  switch (value.kind) {
-    case "color":
-      return value.color;
-    case "colorRange":
-      return mixColors(value.min, value.max, 0.5);
-    case "gradient":
-    case "randomColor":
-      return gradientMean(value.gradient);
-    case "gradientRange":
-      return mixColors(gradientMean(value.min), gradientMean(value.max), 0.5);
-  }
-}
-
-function gradientMean(gradient: Gradient): Color {
-  const samples = Array.from({ length: 17 }, (_, index) => index / 16);
-  const sum = samples.reduce<[number, number, number, number]>(
-    (total, time) => {
-      const color = gradientColorAt(gradient, time);
-      return [
-        total[0] + color[0],
-        total[1] + color[1],
-        total[2] + color[2],
-        total[3] + gradientAlphaAt(gradient, time),
-      ];
-    },
-    [0, 0, 0, 0],
-  );
-  return [
-    sum[0] / samples.length,
-    sum[1] / samples.length,
-    sum[2] / samples.length,
-    sum[3] / samples.length,
-  ];
 }
 
 export function mixColors(from: Color, to: Color, fraction: number): Color {

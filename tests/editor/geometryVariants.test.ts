@@ -1,21 +1,18 @@
 import { fxAcquireVariantGeometry } from "sparcoon/helpers";
 import { describe, expect, it } from "vitest";
 
-import type { EditorGraph } from "../../src/domain/graphModel";
-import { serializeGraph } from "../../src/domain/serialize";
 import {
   artifactMeshNames,
   coerceGeometrySource,
-  readRenderSinkConfig,
-  RENDER_SINK_ID,
-  RENDER_SINK_TYPE,
   RENDER_VARIANTS_PARAM,
-  renderGraphVariants,
-  sinkMeta,
   toArtifactGeometrySource,
   VARIANTS_GEOMETRY,
   variantThresholds,
-} from "../../src/domain/sinkMeta";
+} from "../../src/domain/geometrySource";
+import type { EditorGraph } from "../../src/domain/graphModel";
+import { serializeGraph } from "../../src/domain/serialize";
+import { RENDER_SINK_ID, RENDER_SINK_TYPE } from "../../src/domain/sinkIdentity";
+import { readRenderSinkConfig, renderGraphVariants, sinkMeta } from "../../src/domain/sinkMeta";
 
 const slotsOf = (options: Parameters<typeof sinkMeta>[1]): string[] =>
   sinkMeta(RENDER_SINK_TYPE, options).inputs.map((socket) => socket.key);

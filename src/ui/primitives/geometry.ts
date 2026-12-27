@@ -107,31 +107,6 @@ export function pointInBounds(point: Point2, bounds: Bounds): boolean {
   );
 }
 
-/** Whether two axis-aligned boxes overlap (marquee-vs-node selection). */
-export function boundsIntersect(first: Bounds, second: Bounds): boolean {
-  return (
-    first.left <= second.right &&
-    first.right >= second.left &&
-    first.top <= second.bottom &&
-    first.bottom >= second.top
-  );
-}
-
-/**
- * Client-pixel coordinates -> normalized device coordinates ([-1, 1], y up) for a canvas whose
- * screen box is `rectangle`. The preview pick and the transform tool both need this from a raw event.
- */
-export function toNormalizedDeviceCoordinates(
-  clientX: number,
-  clientY: number,
-  rectangle: DOMRect,
-): Point2 {
-  return {
-    x: ((clientX - rectangle.left) / rectangle.width) * 2 - 1,
-    y: -((clientY - rectangle.top) / rectangle.height) * 2 + 1,
-  };
-}
-
 /**
  * Horizontal position of `clientX` within `rectangle` as a fraction clamped to [0, 1] (0 for a
  * zero-width rectangle). The 1D pointer-to-value map shared by gradient bars, curve plots and time lanes.

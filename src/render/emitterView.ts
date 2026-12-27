@@ -61,22 +61,20 @@ import {
   mergeAttributeCollections,
 } from "../engine/core/compiler/collectAttributeRequests";
 import type { FXCompilerError } from "../engine/core/compiler/FXCompilerError";
+import { errorText } from "../engine/core/errorText";
 import { FXGraphReconciler } from "../engine/core/live/FXGraphReconciler";
 import { FXLiveGraph } from "../engine/core/live/FXLiveGraph";
 import type { FXNodeRegistry } from "../engine/core/live/FXNodeRegistry";
 import type { FXGraphSnapshotData } from "../engine/core/live/FXSnapshotData";
 import { FX_ASSET_KIND_LIST, FX_ASSET_KINDS } from "../engine/core/nodes/FXAssetKind";
 import type { FXAttributeRequest } from "../engine/core/socket/FXAttribute";
+import { FX_VECTOR_COMPONENTS } from "../engine/core/socket/FXValueType";
 import {
   assembleBehaviorArtifact,
   assembleGpuKernelArtifact,
   assembleRenderArtifact,
 } from "../engine/emit/assembleArtifacts";
-import {
-  PARAM_COMPONENTS,
-  paramBindingName,
-  paramUniformName,
-} from "../engine/nodes-std/paramSupport.Internal";
+import { paramBindingName, paramUniformName } from "../engine/nodes-std/paramSupport.Internal";
 import type { FXCompiledShader } from "../engine/render/compiler/FXCompiledShader";
 import type { FXGLSLRenderTier } from "../engine/render/compiler/FXRenderCompilers";
 import type { FXRenderNode } from "../engine/render/FXRenderNode";
@@ -107,7 +105,7 @@ import {
 } from "./applyStatus.Internal";
 import { createGizmoMarker, type GizmoMarker } from "./emitterMarker";
 import { type AssembledStrip, EmitterStrip } from "./emitterStrip.Internal";
-import { everyTierShaders } from "./everyTierShaders";
+import { everyTierArtifacts } from "./everyTierArtifacts";
 import { externalSlots } from "./externalSlots";
 import { KernelBuildWait } from "./kernelBuildWait";
 import { ParticleEventForward } from "./particleEventForward";
@@ -176,10 +174,6 @@ const NO_HANDLER = -1;
 // What a view with no running emitter inherits and hands out: nothing.
 const NOTHING_INHERITED = new Float32Array(0);
 const EMPTY_SLOT: FXSlotLayout = { stride: 0, fields: [] };
-
-function describeError(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
 
 /**
  * One emitter's preview, built from live graphs and the runtime emitter they produce, rebuilt on a
@@ -261,6 +255,7 @@ export class EmitterView implements GraphApplier, FXSpawnTarget, FXParticleEvent
     behaviorRegistry: FXNodeRegistry<FXBehaviorNode>,
     renderBackend: FXGLSLRenderTier,
     private readonly resolveAssets: () => PreviewAssets = () => NO_PREVIEW_ASSETS,
+    private readonly isWebGL2Only: () => boolean = () => false,
   ) {
     this.renderRegistry = renderRegistry;
     this.renderBackend = renderBackend;
@@ -535,7 +530,7 @@ export class EmitterView implements GraphApplier, FXSpawnTarget, FXParticleEvent
         ),
       };
     } catch (error) {
-      const held = invalid([describeError(error)]);
+      const held = invalid([errorText(error)]);
       return hold({
         render: held,
         behavior: held,
@@ -557,7 +552,7 @@ export class EmitterView implements GraphApplier, FXSpawnTarget, FXParticleEvent
           config.sortInterval > 0,
         );
       } catch (error) {
-        return hold({ render: invalid([describeError(error)]) });
+        return hold({ render: invalid([errorText(error)]) });
       }
       if (budget.errors.length > 0) {
         return hold({ render: invalidFromErrors(budget.errors) });
@@ -578,7 +573,7 @@ export class EmitterView implements GraphApplier, FXSpawnTarget, FXParticleEvent
           this.standardProgram?.buffers,
         );
       } catch (error) {
-        return hold({ [name]: invalid([describeError(error)]) });
+        return hold({ [name]: invalid([errorText(error)]) });
       }
       if (findings.errors.length > 0) {
         return hold({ [name]: invalidFromErrors(findings.errors) });
@@ -757,6 +752,7 @@ export class EmitterView implements GraphApplier, FXSpawnTarget, FXParticleEvent
         this.renderRegistry,
         this.renderBackend,
         () => this.currentSimulationSpace,
+        this.isWebGL2Only,
       ));
       return [{ name, live, input }];
     });
@@ -820,7 +816,7 @@ export class EmitterView implements GraphApplier, FXSpawnTarget, FXParticleEvent
             strip === undefined ? {} : this.resolveExternalTextures(strip.options.render),
           );
         } catch (error) {
-          return heldResult([name], { [name]: invalid([describeError(error)]) });
+          return heldResult([name], { [name]: invalid([errorText(error)]) });
         }
         strip?.live.markBuilt(strip);
       }
@@ -875,9 +871,9 @@ export class EmitterView implements GraphApplier, FXSpawnTarget, FXParticleEvent
   }
 
   /**
-   * Budget of the materials against each tier's minimums, memoized. The GPU kernel is in the key
-   * because its slot layout decides the Standard-tier count and it is replaced on every behavior
-   * recompile.
+   * Budget of the materials against the minimums of each tier the project ships, memoized. The GPU
+   * kernel is in the key because its slot layout decides the Standard-tier count and it is replaced
+   * on every behavior recompile.
    */
   private budgetFindings(
     artifacts: PreviewArtifacts,
@@ -896,6 +892,7 @@ export class EmitterView implements GraphApplier, FXSpawnTarget, FXParticleEvent
         renderMode,
         castShadow,
         sorted,
+        this.isWebGL2Only(),
       ],
       () =>
         emitterRenderBudgetFindings(
@@ -914,24 +911,21 @@ export class EmitterView implements GraphApplier, FXSpawnTarget, FXParticleEvent
     geometry: FXGeometrySource,
     renderMode: RenderMode,
   ): FXRenderArtifactsByTier {
-    const shader = this.shader;
-    const snapshot = this.renderSnapshot;
-    if (shader === undefined || snapshot === undefined) {
-      return { baseline: render, standard: render };
+    if (this.shader === undefined || this.renderSnapshot === undefined) {
+      throw new Error("EmitterView: no compiled render IR");
     }
-    const shaders = everyTierShaders({
+    return everyTierArtifacts({
       tier: this.renderBackend,
-      shader,
-      snapshot,
+      shader: this.shader,
+      artifact: render,
+      webgl2Only: this.isWebGL2Only(),
+      snapshot: this.renderSnapshot,
       registry: this.renderRegistry,
       buildTarget: (attributes) =>
         buildParticleTarget(attributes, this.currentCastShadow, this.currentSimulationSpace),
+      assemble: (shader) =>
+        assembleRenderArtifact(shader, geometry, this.renderAttributes, renderMode),
     });
-    const assemble = (compiled: FXCompiledShader): FXRenderArtifact =>
-      compiled === shader
-        ? render
-        : assembleRenderArtifact(compiled, geometry, this.renderAttributes, renderMode);
-    return { baseline: assemble(shaders.baseline), standard: assemble(shaders.standard) };
   }
 
   private sampledAssets(artifacts: PreviewArtifacts): readonly unknown[] {
@@ -963,7 +957,7 @@ export class EmitterView implements GraphApplier, FXSpawnTarget, FXParticleEvent
       this.installEmitter(artifacts, config, spawnConfig);
     } catch (error) {
       this.kernelBuild.release();
-      const held = invalid([describeError(error)]);
+      const held = invalid([errorText(error)]);
       return {
         render: held,
         behavior: held,
@@ -1073,7 +1067,7 @@ export class EmitterView implements GraphApplier, FXSpawnTarget, FXParticleEvent
       return;
     }
     const vector = typeof value === "number" ? [value] : value;
-    PARAM_COMPONENTS.forEach((component, index) => {
+    FX_VECTOR_COMPONENTS.forEach((component, index) => {
       const key = `${bindingKey}_${component}`;
       if (key in artifacts.behavior.bindings) {
         bindings[key] = vector[index] ?? 0;

@@ -15,16 +15,11 @@ import {
   FX_TRAIL_TARGET,
 } from "../engine/render/target/FXParticleRenderTarget";
 import { ROUTE_TYPE, routeMeta } from "./fakeNodes";
+import { coerceGeometrySource } from "./geometrySource";
 import type { AttributeTypeName, EditorAttribute, EditorGraph, GraphNode } from "./graphModel";
-import {
-  coerceGeometrySource,
-  coerceRenderMode,
-  DEFAULT_RENDER_HOST,
-  isSinkType,
-  type RenderHost,
-  signalNamesOf,
-  sinkMeta,
-} from "./sinkMeta";
+import { coerceRenderMode } from "./renderMode";
+import { DEFAULT_RENDER_HOST, isSinkType, type RenderHost } from "./sinkIdentity";
+import { signalNamesOf, sinkMeta } from "./sinkMeta";
 
 export type { FXNodeMeta, FXParamMeta, FXSocketMeta } from "../engine/core/nodes/FXSocketSpec";
 export {
@@ -33,65 +28,73 @@ export {
   coerceGeometry,
   coerceGeometrySource,
   coerceGeometryVariants,
-  coerceRenderMode,
-  coerceSortInterval,
   DEFAULT_GEOMETRY,
-  DEFAULT_RENDER_HOST,
-  DEFAULT_RENDER_MODE,
   DEFAULT_VARIANT_WEIGHT,
   drawnGeometryVariants,
   type GeometryKind,
   type GeometrySource,
   type GeometryVariant,
   isGeometryVariant,
+  RENDER_VARIANTS_PARAM,
+  toArtifactGeometrySource,
+  VARIANTS_GEOMETRY,
+  variantThresholds,
+} from "./geometrySource";
+export {
+  coerceRenderMode,
+  DEFAULT_RENDER_MODE,
+  RENDER_MODE_PARAM_KEY,
+  type RenderMode,
+} from "./renderMode";
+export {
+  DEFAULT_RENDER_HOST,
   isSinkType,
   isStripHost,
-  readRenderSinkConfig,
-  readRibbonSinkConfig,
-  readSpawnSinkConfig,
-  readStripSinkConfig,
-  readTrailSinkConfig,
-  RENDER_CAST_SHADOW_PARAM,
-  RENDER_DRAW_PARTICLES_PARAM,
-  RENDER_MODE_PARAM_KEY,
-  RENDER_RECEIVE_SHADOW_PARAM,
   RENDER_SINK_ID,
   RENDER_SINK_TYPE,
-  RENDER_SORT_INTERVAL_PARAM,
-  RENDER_VARIANTS_PARAM,
-  renderGraphVariants,
   type RenderHost,
-  type RenderMode,
+  sinkPhase,
+  SPAWN_SINK_ID,
+  SPAWN_SINK_TYPE,
+  STRIP_HOSTS,
+  type StripHost,
+  UPDATE_SINK_ID,
+  UPDATE_SINK_TYPE,
+} from "./sinkIdentity";
+export {
+  coerceSortInterval,
+  readRenderSinkConfig,
+  readSpawnSinkConfig,
+  RENDER_CAST_SHADOW_PARAM,
+  RENDER_DRAW_PARTICLES_PARAM,
+  RENDER_RECEIVE_SHADOW_PARAM,
+  RENDER_SORT_INTERVAL_PARAM,
+  renderGraphVariants,
   type RenderSinkConfig,
+  sinkMeta,
+  type SinkMetaOptions,
+  SPAWN_EXPECTED_CAPACITY_PARAM,
+  SPAWN_SIMULATION_SPACE_PARAM,
+  SPAWN_TRY_GPU_SIMULATION_PARAM,
+  type SpawnSinkConfig,
+} from "./sinkMeta";
+export {
+  readRibbonSinkConfig,
+  readStripSinkConfig,
+  readTrailSinkConfig,
   RIBBON_HEAD_PARAM_KEY,
   RIBBON_SECTION_PARAM_KEY,
   RIBBON_TILE_PARAM_KEY,
   RIBBON_UV_PARAM_KEY,
   type RibbonSinkConfig,
   type RibbonUVMode,
-  sinkMeta,
-  type SinkMetaOptions,
-  sinkPhase,
-  SPAWN_EXPECTED_CAPACITY_PARAM,
-  SPAWN_SIMULATION_SPACE_PARAM,
-  SPAWN_SINK_ID,
-  SPAWN_SINK_TYPE,
-  SPAWN_TRY_GPU_SIMULATION_PARAM,
-  type SpawnSinkConfig,
-  STRIP_HOSTS,
-  type StripHost,
   type StripRuntimeFields,
   stripRuntimeFields,
   type StripSinkConfigs,
-  toArtifactGeometrySource,
   TRAIL_FRAMES_PARAM_KEY,
   TRAIL_INTERVAL_PARAM_KEY,
   type TrailSinkConfig,
-  UPDATE_SINK_ID,
-  UPDATE_SINK_TYPE,
-  VARIANTS_GEOMETRY,
-  variantThresholds,
-} from "./sinkMeta";
+} from "./stripSinks";
 
 /** Which authored graph a node belongs to. Maps to the engine node `domain`. */
 export enum GraphKind {

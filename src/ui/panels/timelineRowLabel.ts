@@ -56,6 +56,8 @@ interface RowEventControls extends RowEventActions {
 /** What a removable/renamable row label needs to render and drive its rename/remove actions. */
 interface RowLabelConfig {
   readonly glyph: string;
+  /** What dragging the row does, shown on its glyph; only emitter rows can be dragged. */
+  readonly moveHint?: { readonly title: string; readonly description: string };
   readonly name: string;
   readonly removable: boolean;
   readonly removeLabel: string;
@@ -202,7 +204,11 @@ function buildRowLabel(config: RowLabelConfig): HTMLElement {
     beginRename(config.name, config.onRename, name);
   });
 
-  const children: HTMLElement[] = [timelineIcon(config.glyph), name];
+  const glyph = timelineIcon(config.glyph);
+  if (config.moveHint !== undefined) {
+    attachTooltip(glyph, config.moveHint.title, config.moveHint.description);
+  }
+  const children: HTMLElement[] = [glyph, name];
   if (config.eventActions !== undefined) {
     children.push(
       rowActionButton(
@@ -255,6 +261,7 @@ export function buildLabel(
 ): HTMLElement {
   return buildRowLabel({
     glyph: viewportIcons.emitter,
+    moveHint: { title: t("timeline.moveEmitter"), description: t("timeline.moveEmitterTip") },
     name: emitter.name,
     removable,
     removeLabel: t("timeline.removeEmitter"),

@@ -33,17 +33,9 @@ import { effectiveSpawnConfig } from "../domain/reactions";
 import { serializeGraph } from "../domain/serialize";
 import { runtimeSpawnAction } from "../domain/spawnActions";
 import { emitterDrawsNothingWarnings, stripSpawnWarnings } from "../domain/stripChecks";
-import type { FXBehaviorNode } from "../engine/behavior/FXBehaviorNode";
-import { registerManualBehaviorNodes } from "../engine/behavior/nodes/FXManualBehaviorNodes";
-import { FXNodeRegistry } from "../engine/core/live/FXNodeRegistry";
 import type { FXGraphSnapshotData } from "../engine/core/live/FXSnapshotData";
-import {
-  registerStandardBehaviorNodes,
-  registerStandardRenderNodes,
-} from "../engine/nodes-std/index";
+import { createBehaviorRegistry, createRenderRegistry } from "../engine/nodes-std/nodeRegistries";
 import type { FXGLSLRenderTier } from "../engine/render/compiler/FXRenderCompilers";
-import type { FXRenderNode } from "../engine/render/FXRenderNode";
-import { registerManualRenderNodes } from "../engine/render/nodes/FXManualRenderNodes";
 import { compilerErrorMessage } from "../i18n/compilerErrors";
 import {
   type EmitterDoc,
@@ -119,6 +111,7 @@ export class SceneEmitters implements SceneApplier {
     // Time a rebuild re-poses at, the caret frame when parked and the caret time while playing.
     private readonly currentTime: () => number = () => 0,
     private readonly resolveAssets: () => PreviewAssets = () => NO_PREVIEW_ASSETS,
+    private readonly isWebGL2Only: () => boolean = () => false,
   ) {
     this.vfxGroup.name = "VFX";
     this.vfxGroup.add(this.vfxMarker.object);
@@ -175,6 +168,7 @@ export class SceneEmitters implements SceneApplier {
         recompiled = true;
       }
     }
+    this.orderObjects(scene);
     this.wireReactions(scene);
     active = active === undefined ? undefined : this.withReactionWarnings(active, scene);
     this.applySceneTransforms(scene, this.currentTime());
@@ -530,6 +524,16 @@ export class SceneEmitters implements SceneApplier {
     this.reactionLinks = [];
   }
 
+  /** Puts the objects under the VFX group in the scene's order, emitters first, as an exported
+   *  effect builds them. A rebuilt object was added last. */
+  private orderObjects(scene: SceneModel): void {
+    const ordered = this.objectsOf([...scene.emitters, ...scene.meshes].map(({ id }) => id));
+    const places = new Map(ordered.map((object, index) => [object, index]));
+    this.vfxGroup.children.sort(
+      (first, second) => (places.get(first) ?? -1) - (places.get(second) ?? -1),
+    );
+  }
+
   private applyEmitter(emitter: EmitterDoc, scene: SceneModel): SceneApplyResult {
     let view = this.views.get(emitter.id);
     if (view === undefined) {
@@ -542,6 +546,7 @@ export class SceneEmitters implements SceneApplier {
         this.behaviorRegistry,
         this.renderBackend,
         this.resolveAssets,
+        this.isWebGL2Only,
       );
       this.views.set(emitter.id, view);
     }
@@ -641,6 +646,7 @@ export class SceneEmitters implements SceneApplier {
         this.renderRegistry,
         this.renderBackend,
         () => this.resolveAssets().geometries,
+        this.isWebGL2Only,
       );
       this.meshViews.set(mesh.id, view);
     }
@@ -690,20 +696,6 @@ function meshSceneResult(result: MeshApplyResult): SceneApplyResult {
     renderStatus: result.renderStatus,
     behaviorStatus: IDLE,
   };
-}
-
-function createRenderRegistry(): FXNodeRegistry<FXRenderNode> {
-  const registry = new FXNodeRegistry<FXRenderNode>();
-  registerStandardRenderNodes(registry);
-  registerManualRenderNodes(registry);
-  return registry;
-}
-
-function createBehaviorRegistry(): FXNodeRegistry<FXBehaviorNode> {
-  const registry = new FXNodeRegistry<FXBehaviorNode>();
-  registerStandardBehaviorNodes(registry);
-  registerManualBehaviorNodes(registry);
-  return registry;
 }
 
 function emptyResult(): SceneApplyResult {

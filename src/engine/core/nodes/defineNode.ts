@@ -18,6 +18,7 @@ import type {
   FXSocketSpec,
   FXTargetInputDefault,
 } from "./FXSocketSpec";
+import { isTargetInputDefault } from "./socketDescriptors.Internal";
 
 export type FXNodeBackend = "render" | "behavior";
 /** GLSL stage name (mirrors `FXShaderStage`; kept as a literal to keep core three-/backend-free). */
@@ -65,30 +66,6 @@ type FXResolvedInput<S extends FXSocketSpec> =
 
 export type FXResolvedInputs<I extends Record<string, FXSocketSpec>> = {
   readonly [K in keyof I]: FXResolvedInput<I[K]>;
-};
-
-/** Resolves a parameter specification to the input type its factory / snapshot accepts. */
-type FXParamInput<S extends FXParamSpec> = S extends { type: "float" }
-  ? number
-  : S extends { type: "vec2" | "vec3" | "vec4" }
-    ? readonly number[]
-    : S extends { type: "generic" }
-      ? number | readonly number[]
-      : S extends { type: "curve" }
-        ? FXCurveData
-        : S extends { type: "gradient" }
-          ? FXGradientData
-          : S extends { type: "enum" }
-            ? string
-            : S extends { type: "flag" }
-              ? boolean
-              : S extends { type: "valueType" }
-                ? FXGLSLTypeName
-                : never;
-
-/** Typed, all-optional parameter bag accepted when creating a descriptor instance. */
-export type FXNodeParams<P extends Record<string, FXParamSpec>> = {
-  readonly [K in keyof P]?: FXParamInput<P[K]>;
 };
 
 /**
@@ -183,14 +160,6 @@ export interface FXNodeDefinition {
   createInstance(backend: FXNodeBackend, params?: Readonly<Record<string, unknown>>): FXGraphNode;
   /** JSON-serializable metadata for the editor palette / inspector. */
   describe(): FXNodeMeta;
-}
-
-function isTargetInputDefault(value: unknown): value is FXTargetInputDefault {
-  // A null is also `typeof "object"`; `!value` excludes it.
-  if (typeof value !== "object" || !value) {
-    return false;
-  }
-  return "targetInput" in value;
 }
 
 /**

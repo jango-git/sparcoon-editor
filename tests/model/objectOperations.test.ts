@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { RENDER_SINK_ID, SPAWN_SINK_ID, UPDATE_SINK_ID } from "../../src/domain/sinkMeta";
-import { createDefaultEmitter } from "../../src/model/editorState";
+import { RENDER_SINK_ID, SPAWN_SINK_ID, UPDATE_SINK_ID } from "../../src/domain/sinkIdentity";
+import { createDefaultEmitter } from "../../src/model/defaultDocuments";
 import {
   behaviorOperations,
   objectOperationsTotal,

@@ -10,14 +10,13 @@
 
 import type { EditorGraph } from "../../domain/graphModel";
 import type { GraphKind } from "../../domain/nodePalette";
+import { SVG_NAMESPACE } from "../dom";
 import { distance, lerpPoint } from "../primitives/geometry";
 import type { GraphPoint } from "./graphViewport";
 import { GRID_SIZE } from "./grid";
 import type { SocketRef, SocketSide } from "./nodeView";
 import { socketTypeColor } from "./socketColors";
 import { resolveSocketCarriedType } from "./typeResolution";
-
-const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 
 /** A wire being dragged from a fixed `anchor` socket to the cursor (graph coordinates). */
 export interface PendingWire {

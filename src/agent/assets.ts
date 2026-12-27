@@ -13,6 +13,7 @@ import {
   isClosedMesh,
   type VolumeBakeSettings,
 } from "../domain/volumeBake";
+import { isSceneName, type TextureContent } from "../model/assets";
 import {
   addVolumeAsset,
   type MeshAssetPreview,
@@ -26,7 +27,7 @@ import {
   setMeshAssetPreview,
   setTextureContent,
 } from "../model/commands";
-import { isSceneName, type SourceState, type TextureContent } from "../model/editorState";
+import type { SourceState } from "../model/editorState";
 import { libraryAssetNames } from "../model/selectors";
 import type { Store } from "../model/store";
 import { volumeAssetOf } from "../model/volumeAssets";

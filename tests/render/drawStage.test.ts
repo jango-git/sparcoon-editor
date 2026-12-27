@@ -76,6 +76,31 @@ describe("the draw stage, compiled", () => {
     expect(matrix.slice(12, 15)).toEqual([-4, 2, 3]);
   });
 
+  it("composes the scale, the rotation and the pivot shift into one matrix", () => {
+    const graph = graphOf(
+      {
+        world: reg.create("world-matrix"),
+        rotation: reg.create("matrix-to-mat3"),
+        compose: reg.create("compose-transform", {
+          position: [10, 20, 30],
+          scale: [2, 3, 4],
+          pivot: [1, 0.5, 0.25],
+        }),
+        col: reg.create("constant", { type: "color", value: [1, 1, 1, 1] }),
+      },
+      [edge("world", "out", "rotation", "m"), edge("rotation", "out", "compose", "rotation")],
+      [bind("particleTransform", "compose", "out"), bind("albedo", "col", "out")],
+    );
+    const shader = compiler.compile(graph, FX_PARTICLE_TARGET);
+    /* A quarter turn about z: x goes to y, y to -x. */
+    const modelMatrix = [0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+    const transform = shader.color.outputs["particleTransform"] ?? "";
+    const matrix = computed(shader, { modelMatrix })[transform] as number[];
+    [0, 2, 0, 0, -3, 0, 0, 0, 0, 0, 4, 0, 11.5, 18, 29, 1].forEach((value, index) =>
+      expect(matrix[index]).toBeCloseTo(value),
+    );
+  });
+
   it("computes the camera of an emitter-space emitter's frame once per tick", () => {
     const graph = graphOf(
       {

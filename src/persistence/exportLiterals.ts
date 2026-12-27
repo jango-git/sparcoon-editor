@@ -12,6 +12,8 @@ import {
   FX_ASSET_KINDS,
   type FXAssetKind,
 } from "../engine/core/nodes/FXAssetKind";
+import type { FXByGLSLTier } from "../engine/render/compiler/FXRenderCompilers";
+import type { TextureContent } from "../model/assets";
 import type {
   AnimationTrack,
   EmitterDoc,
@@ -19,7 +21,6 @@ import type {
   Keyframe,
   Reaction,
   SourceState,
-  TextureContent,
   TimelineEvent,
   VfxMeshDoc,
 } from "../model/editorState";
@@ -162,12 +163,9 @@ export function reactionsLiteral(
   );
 }
 
-/** The two names an entity's compiled render artifacts were bound to, keyed by tier -
+/** The names an entity's compiled render artifacts were bound to, keyed by tier -
  *  matches `FXRenderArtifactsByGLSLTier`'s shape once embedded in the spec literal. */
-export interface RenderArtifactNames {
-  readonly baseline: string;
-  readonly standard: string;
-}
+export type RenderArtifactNames = FXByGLSLTier<string>;
 
 /** The constants an emitter's render artifacts were written to: its particles' (absent when they
  *  are not drawn), and its trail's and ribbon's when it has them. */
@@ -181,20 +179,32 @@ function stripLiteral(names: RenderArtifactNames, fields: object): string {
   return `{ ${[`render: ${byTier(names)}`, ...entries].join(", ")} }`;
 }
 
-/** `{ baseline, standard }` of `names`, as `FXRenderArtifactsByGLSLTier`. */
-function byTier(names: RenderArtifactNames): string {
-  return `{ baseline: ${names.baseline}, standard: ${names.standard} }`;
+/** `names` as `FXRenderArtifactsByGLSLTier`. */
+function byTier({ baseline, standard }: RenderArtifactNames): string {
+  return baseline === undefined
+    ? `{ standard: ${standard} }`
+    : `{ baseline: ${baseline}, standard: ${standard} }`;
+}
+
+/** What an emitter's spec refers to in the rest of the module. */
+export interface EmitterReferences {
+  readonly names: EmitterArtifactNames;
+  /** The constant its behavior was written to. */
+  readonly behaviorName: string;
+  /** The constant its GPU kernel was written to, `undefined` when it has none. */
+  readonly gpuKernelName: string | undefined;
+  /** The names of its external textures. */
+  readonly slots: readonly string[];
+  /** Every exported emitter's index, by its id. */
+  readonly emitterIndex: ReadonlyMap<string, number>;
+  /** What the births of a reaction inherit (see {@link reactionsLiteral}). */
+  readonly copiesOf: (reaction: Reaction) => readonly number[];
 }
 
 export function emitterSpecLiteral(
   emitter: EmitterDoc,
-  names: EmitterArtifactNames,
-  behaviorName: string,
   ir: EmitterIR,
-  slots: readonly string[],
-  emitterIndex: ReadonlyMap<string, number>,
-  copiesOf: (reaction: Reaction) => readonly number[],
-  gpuKernelName?: string,
+  { names, behaviorName, gpuKernelName, slots, emitterIndex, copiesOf }: EmitterReferences,
 ): string {
   // The names are the constants each artifact was written to - one without the other is a caller
   // bug, never an emitter to export without its particles or a strip.
@@ -214,8 +224,8 @@ export function emitterSpecLiteral(
     `      name: ${JSON.stringify(emitter.name)},`,
     ...(names.render === undefined ? [] : [`      render: ${byTier(names.render)},`]),
     `      behavior: ${behaviorName},`,
-    // Present only when GPU simulation compiled (ir.gpuProgram); the JS `behavior` above is
-    // always present, so an omitted gpuBehavior just means this emitter falls back to JS, as at runtime.
+    // Present only when GPU simulation compiled (ir.gpuProgram). Without it the emitter simulates
+    // on the CPU.
     ...(gpuKernelName !== undefined ? [`      gpuBehavior: ${gpuKernelName},`] : []),
     `      expectedCapacity: ${String(ir.expectedCapacity)},`,
     ...(ir.maxLifetime !== undefined ? [`      maxLifetime: ${String(ir.maxLifetime)},`] : []),
@@ -298,22 +308,26 @@ export function projectSpecLiteral(
   ].join("\n");
 }
 
-export function importLine(
-  specifier: string,
-  needsEmitterType: boolean,
-  needsGpuKernelType = false,
-  needsExternalTextureType = false,
-): string {
+/** The runtime types a module imports only when it uses them, in the order it imports them. */
+const OPTIONAL_TYPES = [
+  "FXBehaviorArtifact",
+  "FXBehaviorInterface",
+  "FXParticleKernelArtifact",
+  "FXEmitter",
+  "FXExternalTexture",
+] as const;
+
+export type OptionalType = (typeof OPTIONAL_TYPES)[number];
+
+/** The import of the runtime from `specifier`, with the optional types `used`. */
+export function importLine(specifier: string, used: ReadonlySet<OptionalType>): string {
   const lines = [
     "import {",
     "  FXEffect,",
     "  type FXEffectOptions,",
     "  type FXEffectSpec,",
     "  type FXRenderArtifact,",
-    "  type FXBehaviorArtifact,",
-    ...(needsGpuKernelType ? ["  type FXParticleKernelArtifact,"] : []),
-    ...(needsEmitterType ? ["  type FXEmitter,"] : []),
-    ...(needsExternalTextureType ? ["  type FXExternalTexture,"] : []),
+    ...OPTIONAL_TYPES.filter((type) => used.has(type)).map((type) => `  type ${type},`),
     `} from ${JSON.stringify(specifier)};`,
   ];
   return lines.join("\n");

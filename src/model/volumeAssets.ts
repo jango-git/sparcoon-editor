@@ -1,6 +1,7 @@
 import { volumeAtlasDataUrl } from "../domain/volumeAtlas";
 import type { VolumeBakeResult } from "../domain/volumeBake";
-import type { MeshAsset, SourceState, VolumeAsset } from "./editorState";
+import type { MeshAsset, VolumeAsset } from "./assets";
+import type { SourceState } from "./editorState";
 
 /**
  * The volume asset of `baked`, baked from `mesh`. It is named after the mesh and apart from every

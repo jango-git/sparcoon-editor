@@ -16,6 +16,7 @@ import { FX_ASSET_KIND_LIST, mapAssetKinds } from "../engine/core/nodes/FXAssetK
 import type { FXAttributeRequest } from "../engine/core/socket/FXAttribute";
 import {
   behaviorArtifactBody,
+  behaviorInterfaceBody,
   collectBehaviorHelpers,
   collectDrawHelpers,
   collectKernelDrawHelpers,
@@ -23,7 +24,9 @@ import {
 } from "../engine/emit/artifactLiterals";
 import { FXKernelModuleWriter } from "../engine/emit/FXKernelModuleWriter";
 import { FXRenderModuleWriter } from "../engine/emit/FXRenderModuleWriter";
-import { type Reaction, type SourceState, textureContentOf } from "../model/editorState";
+import { glslTierValues, mapGLSLTiers } from "../engine/render/compiler/FXRenderCompilers";
+import { textureContentOf } from "../model/assets";
+import type { Reaction, SourceState } from "../model/editorState";
 import { STRIP_NAMES, type StripName } from "../model/graphSlots";
 import type { CompiledShadersByGLSLTier } from "./exportCompile";
 import { compileProject, externalParamNames } from "./exportCompile";
@@ -38,17 +41,18 @@ import {
   importLine,
   meshSpecLiteral,
   needsLiveGetter,
+  type OptionalType,
   projectSpecLiteral,
   type RenderArtifactNames,
   threeAssetTypes,
 } from "./exportLiterals";
 
-/** The GLSL tiers every render artifact ships in, in the order their constants are written. */
-const RENDER_TIERS = ["baseline", "standard"] as const;
+/** What a tier's render artifact adds to the name of its constant, e.g. `render0Standard`. */
+const TIER_SUFFIXES = { baseline: "Baseline", standard: "Standard" } as const;
 
-/** The per-tier constant names for one render artifact, e.g. `render0Baseline`/`render0Standard`. */
-function tierNames(stem: string): RenderArtifactNames {
-  return { baseline: `${stem}Baseline`, standard: `${stem}Standard` };
+/** The external texture names of a render graph, whichever tier samples them. */
+function externalNamesOf(shaders: CompiledShadersByGLSLTier): string[] {
+  return [...new Set(glslTierValues(shaders).flatMap(externalParamNames))];
 }
 
 export interface EmitProjectOptions {
@@ -71,32 +75,28 @@ export function emitProjectModule(source: SourceState, options: EmitProjectOptio
   const artifactBlocks: string[] = [];
   const emitterSpecs: string[] = [];
   const meshSpecs: string[] = [];
-  // True once any emitter actually compiled a GPU kernel (not merely opted in - see
-  // compileBehaviorBundle's standardProgram field) - gates the FXParticleKernelArtifact type
-  // import so a project with no GPU-driven emitters never imports a type it never uses.
-  let needsGpuKernelType = false;
-  // One `FXRenderArtifact` constant per GLSL tier, in tier order - an emitter's render and trail
-  // and a mesh's render alike.
+  const usedTypes = new Set<OptionalType>();
+  // One `FXRenderArtifact` constant per GLSL tier the project ships, in tier order - an emitter's
+  // render and trail and a mesh's render alike.
   const renderWriter = new FXRenderModuleWriter();
   const kernelWriter = new FXKernelModuleWriter();
   const pushRenderArtifacts = (
-    names: RenderArtifactNames,
+    stem: string,
     shaders: CompiledShadersByGLSLTier,
     geometry: FXGeometrySource,
     attributes: readonly FXAttributeRequest[],
     renderMode: FXRenderMode,
-  ): void => {
-    for (const tier of RENDER_TIERS) {
-      importHelpers(collectDrawHelpers(shaders[tier]));
+  ): RenderArtifactNames => {
+    const artifacts = mapGLSLTiers(shaders, (shader, tier) => ({
+      name: `${stem}${TIER_SUFFIXES[tier]}`,
+      shader,
+    }));
+    const tiers = glslTierValues(artifacts);
+    for (const { shader } of tiers) {
+      importHelpers(collectDrawHelpers(shader));
     }
-    artifactBlocks.push(
-      ...renderWriter.tierDeclarations(
-        RENDER_TIERS.map((tier) => ({ name: names[tier], shader: shaders[tier] })),
-        geometry,
-        attributes,
-        renderMode,
-      ),
-    );
+    artifactBlocks.push(...renderWriter.tierDeclarations(tiers, geometry, attributes, renderMode));
+    return mapGLSLTiers(artifacts, ({ name }) => name);
   };
 
   const collectGeometryName = (geometry: FXGeometrySource): void => {
@@ -120,20 +120,32 @@ export function emitProjectModule(source: SourceState, options: EmitProjectOptio
     const inherits = ir.kernel.inherit?.entries ?? [];
     const copiesOf = (reaction: Reaction): readonly number[] =>
       linkReaction(reactionSources.get(reaction.source), reaction.on, inherits).copies;
-    importHelpers(collectBehaviorHelpers(ir.kernel));
     const behaviorName = `behavior${String(index)}`;
-    let renderNames: RenderArtifactNames | undefined;
-    if (ir.drawParticles) {
-      renderNames = tierNames(`render${String(index)}`);
-      pushRenderArtifacts(renderNames, ir.shaders, ir.geometry, ir.renderAttributes, ir.renderMode);
+    const renderNames = ir.drawParticles
+      ? pushRenderArtifacts(
+          `render${String(index)}`,
+          ir.shaders,
+          ir.geometry,
+          ir.renderAttributes,
+          ir.renderMode,
+        )
+      : undefined;
+    if (ir.simulatesOnCPU) {
+      usedTypes.add("FXBehaviorArtifact");
+      importHelpers(collectBehaviorHelpers(ir.kernel));
+      artifactBlocks.push(
+        `const ${behaviorName}: FXBehaviorArtifact = ${behaviorArtifactBody(ir.kernel)};`,
+      );
+    } else {
+      usedTypes.add("FXBehaviorInterface");
+      artifactBlocks.push(
+        `const ${behaviorName}: FXBehaviorInterface = ${behaviorInterfaceBody(ir.kernel)};`,
+      );
     }
-    artifactBlocks.push(
-      `const ${behaviorName}: FXBehaviorArtifact = ${behaviorArtifactBody(ir.kernel)};`,
-    );
     let gpuKernelName: string | undefined;
     if (ir.gpuProgram !== undefined) {
       gpuKernelName = `gpuKernel${String(index)}`;
-      needsGpuKernelType = true;
+      usedTypes.add("FXParticleKernelArtifact");
       importHelpers(collectKernelDrawHelpers(ir.gpuProgram));
       artifactBlocks.push(...kernelWriter.declarations(gpuKernelName, ir.gpuProgram));
     }
@@ -143,15 +155,13 @@ export function emitProjectModule(source: SourceState, options: EmitProjectOptio
       if (strip === undefined) {
         return undefined;
       }
-      const names = tierNames(`${name}${String(index)}`);
-      pushRenderArtifacts(
-        names,
+      return pushRenderArtifacts(
+        `${name}${String(index)}`,
         strip.shaders,
         STRIP_GEOMETRY,
         strip.renderAttributes,
         strip.renderMode,
       );
-      return names;
     };
     const names: EmitterArtifactNames = {
       ...(renderNames === undefined ? {} : { render: renderNames }),
@@ -165,10 +175,10 @@ export function emitProjectModule(source: SourceState, options: EmitProjectOptio
     // One external-slot list per emitter: the textures of every graph it ships, together.
     const slots = [
       ...new Set([
-        ...(renderNames === undefined ? [] : externalParamNames(ir.shaders.baseline)),
+        ...(renderNames === undefined ? [] : externalNamesOf(ir.shaders)),
         ...STRIP_NAMES.flatMap((name) => {
           const strip = ir[name];
-          return strip === undefined ? [] : externalParamNames(strip.shaders.baseline);
+          return strip === undefined ? [] : externalNamesOf(strip.shaders);
         }),
       ]),
     ];
@@ -183,23 +193,26 @@ export function emitProjectModule(source: SourceState, options: EmitProjectOptio
       return from === undefined || reportsEvent(from, reaction.on);
     });
     emitterSpecs.push(
-      emitterSpecLiteral(
-        { ...emitter, reactions: raised },
+      emitterSpecLiteral({ ...emitter, reactions: raised }, ir, {
         names,
         behaviorName,
-        ir,
+        gpuKernelName,
         slots,
         emitterIndex,
         copiesOf,
-        gpuKernelName,
-      ),
+      }),
     );
   });
 
   compiledMeshes.forEach(({ mesh, ir }, index) => {
-    const renderNames = tierNames(`meshRender${String(index)}`);
-    pushRenderArtifacts(renderNames, ir.shaders, ir.geometry, [], ir.renderMode);
-    const slots = externalParamNames(ir.shaders.baseline);
+    const renderNames = pushRenderArtifacts(
+      `meshRender${String(index)}`,
+      ir.shaders,
+      ir.geometry,
+      [],
+      ir.renderMode,
+    );
+    const slots = externalNamesOf(ir.shaders);
     slots.forEach((name) => externalTextureNames.add(name));
     collectGeometryName(ir.geometry);
     meshSpecs.push(meshSpecLiteral(mesh, renderNames, ir, slots));
@@ -218,7 +231,12 @@ export function emitProjectModule(source: SourceState, options: EmitProjectOptio
     externalNames,
     new Map(source.assets.map((asset) => [asset.name, textureContentOf(asset)])),
   );
-  const needsEmitterType = source.scene.emitters.some(needsLiveGetter);
+  if (source.scene.emitters.some(needsLiveGetter)) {
+    usedTypes.add("FXEmitter");
+  }
+  if (externalTextureNames.size > 0) {
+    usedTypes.add("FXExternalTexture");
+  }
   const needsMeshType = source.scene.meshes.some(needsLiveGetter);
 
   const lines: string[] = [];
@@ -228,14 +246,7 @@ export function emitProjectModule(source: SourceState, options: EmitProjectOptio
   lines.push("/* eslint-disable */");
   lines.push("// Generated by the Sparcoon editor. Do not edit by hand.");
   lines.push(`// Built against sparcoon ${FX_RUNTIME_VERSION}.`);
-  lines.push(
-    importLine(
-      importSpecifier,
-      needsEmitterType,
-      needsGpuKernelType,
-      externalTextureNames.size > 0,
-    ),
-  );
+  lines.push(importLine(importSpecifier, usedTypes));
   const threeTypeImports = [
     ...new Set([...(needsMeshType ? ["Mesh"] : []), ...threeAssetTypes(externalNames)]),
   ].map((type) => `type ${type}`);

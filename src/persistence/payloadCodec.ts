@@ -7,12 +7,8 @@
  * wherever a browser runs.
  */
 
-import type {
-  BakedMeshGeometry,
-  BakedMeshSkin,
-  BakedTrack,
-  SourceState,
-} from "../model/editorState";
+import type { BakedMeshGeometry, BakedMeshSkin, BakedTrack } from "../model/assets";
+import type { SourceState } from "../model/editorState";
 import { arrayBufferBytes, base64ToBytes, bytesToBase64, pipeBytes } from "../util/bytes";
 import { isRecord } from "../util/guards";
 

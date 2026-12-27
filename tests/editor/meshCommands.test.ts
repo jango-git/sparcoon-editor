@@ -13,7 +13,7 @@ import {
   setKeyframe,
   updateNodeParam,
 } from "../../src/model/commands";
-import { createInitialState } from "../../src/model/editorState";
+import { createInitialState } from "../../src/model/defaultDocuments";
 import { vfxMeshEntity } from "../../src/model/entity";
 import { selectActiveMesh, selectActiveMeshId, selectMeshes } from "../../src/model/selectors";
 import { Store } from "../../src/model/store";

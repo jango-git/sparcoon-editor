@@ -2,6 +2,7 @@ import type { FXCompilerError } from "../compiler/FXCompilerError";
 import { isFXCompilerErrorException } from "../compiler/FXCompilerError";
 import { collectReachableNodeIds } from "../compiler/FXGraphTraversal.Internal";
 import { wiringFingerprint } from "../compiler/FXStructuralHash.Internal";
+import { errorText } from "../errorText";
 import type { FXGraphDiff } from "../FXGraph";
 import { FXGraph } from "../FXGraph";
 import type { FXGraphNode } from "../FXGraphNode";
@@ -219,9 +220,7 @@ export class FXLiveGraph<N extends FXGraphNode = FXGraphNode, A = unknown> {
 
 /** Unpacks a typed throw's payload, or folds any other throw into `code`. */
 function foldThrow(error: unknown, code: FXCompilerError["code"]): FXCompilerError {
-  return isFXCompilerErrorException(error)
-    ? error.error
-    : { code, message: error instanceof Error ? error.message : String(error) };
+  return isFXCompilerErrorException(error) ? error.error : { code, message: errorText(error) };
 }
 
 function sameIdSet(first: ReadonlySet<string>, second: ReadonlySet<string>): boolean {

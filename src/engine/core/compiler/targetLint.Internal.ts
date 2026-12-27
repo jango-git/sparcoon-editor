@@ -59,3 +59,19 @@ export function byJSON(first: unknown, second: unknown): number {
   const secondJson = JSON.stringify(second);
   return firstJson < secondJson ? -1 : firstJson > secondJson ? 1 : 0;
 }
+
+export function duplicateInputError(targetName: string, inputName: string): FXCompilerError {
+  return {
+    code: "duplicate-target-input",
+    message: `target "${targetName}" declares input "${inputName}" more than once`,
+    params: { targetName, inputName },
+  };
+}
+
+export function duplicateOutputError(targetName: string, outputSlot: string): FXCompilerError {
+  return {
+    code: "duplicate-target-output",
+    message: `target "${targetName}" declares output slot "${outputSlot}" more than once`,
+    params: { targetName, outputSlot },
+  };
+}

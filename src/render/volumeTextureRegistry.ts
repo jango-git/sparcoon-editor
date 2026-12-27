@@ -6,7 +6,7 @@
 import { Data3DTexture, RedFormat, UnsignedByteType } from "three";
 
 import { volumeFromAtlasDataUrl } from "../domain/volumeAtlas";
-import type { VolumeAsset } from "../model/editorState";
+import type { VolumeAsset } from "../model/assets";
 import type { AssetDecodes } from "./assetDecodes";
 import { LibraryCache } from "./libraryCache";
 

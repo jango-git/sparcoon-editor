@@ -17,12 +17,8 @@ import {
   removeReaction,
   updateReaction,
 } from "../../src/model/commands";
-import {
-  createDefaultEmitter,
-  type EmitterDoc,
-  type Reaction,
-  type SourceState,
-} from "../../src/model/editorState";
+import { createDefaultEmitter } from "../../src/model/defaultDocuments";
+import type { EmitterDoc, Reaction, SourceState } from "../../src/model/editorState";
 import { Store } from "../../src/model/store";
 import { emitProjectModule } from "../../src/persistence/exportTypeScript";
 import { normalizeSource } from "../../src/persistence/loadState";

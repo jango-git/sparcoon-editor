@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { createEmptyGraph } from "../../src/domain/graphModel";
+import { createDefaultEmitter, createInitialState } from "../../src/model/defaultDocuments";
 import { drawnRenderGraphs } from "../../src/model/drawnGraphs";
-import { createDefaultEmitter, createInitialState } from "../../src/model/editorState";
 
 describe("drawn render graphs", () => {
   it("are those of shown objects that are not left out, strips included", () => {

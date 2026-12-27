@@ -4,6 +4,7 @@
  * loads. Keys are runtime strings, so `tests/i18n/nodeText.test.ts` checks completeness. Each
  * resolver returns `undefined` on a miss in both dictionaries and the caller picks the fallback.
  */
+import { loadDictionaryPair } from "./dictionaryFiles";
 
 interface NodeTextVariant {
   readonly [context: string]: string;
@@ -31,33 +32,14 @@ interface NodeTextEntry {
 
 type NodeTextDictionary = Readonly<Record<string, NodeTextEntry>>;
 
-const DEFAULT_LOCALE = "en";
-
 let activeDictionary: NodeTextDictionary = {};
 let fallbackDictionary: NodeTextDictionary = {};
 
-async function loadNodeDictionary(code: string): Promise<NodeTextDictionary> {
-  const url = new URL(`locales/nodes.${code}.json`, import.meta.url);
-  const response = await fetch(url);
-  if (!response.ok) {
-    throw new Error(`Failed to load node text "${code}": ${response.status}`);
-  }
-  return (await response.json()) as NodeTextDictionary;
-}
-
 /** Must be awaited before any resolver call - see {@link initGraphText}, which calls this. */
 export async function initNodeText(locale: string): Promise<void> {
-  const [fallback, current] = await Promise.all([
-    loadNodeDictionary(DEFAULT_LOCALE),
-    locale === DEFAULT_LOCALE
-      ? Promise.resolve(undefined)
-      : loadNodeDictionary(locale).catch((error: unknown) => {
-          console.warn(error);
-          return undefined;
-        }),
-  ]);
-  fallbackDictionary = fallback;
-  activeDictionary = current ?? fallback;
+  const pair = await loadDictionaryPair<NodeTextDictionary>("nodes.", locale);
+  fallbackDictionary = pair.fallback;
+  activeDictionary = pair.active;
 }
 
 export function nodeLabel(type: string): string | undefined {

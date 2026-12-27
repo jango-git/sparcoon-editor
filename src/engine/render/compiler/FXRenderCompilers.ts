@@ -21,6 +21,28 @@ export interface FXRenderCompiler<TArtifact = FXCompiledShader> {
 
 export type { FXGLSLRenderTier };
 
+/** One value for each GLSL tier an effect ships. One exported for WebGL2 only has no Baseline. */
+export interface FXByGLSLTier<T> {
+  readonly baseline?: T;
+  readonly standard: T;
+}
+
+/** `values` in tier order, Baseline's first. */
+export function glslTierValues<T>({ baseline, standard }: FXByGLSLTier<T>): readonly T[] {
+  return baseline === undefined ? [standard] : [baseline, standard];
+}
+
+/** `values` with each tier's value converted by `convert`, Baseline's first. */
+export function mapGLSLTiers<T, U>(
+  values: FXByGLSLTier<T>,
+  convert: (value: T, tier: FXGLSLRenderTier) => U,
+): FXByGLSLTier<U> {
+  return {
+    ...(values.baseline === undefined ? {} : { baseline: convert(values.baseline, "baseline") }),
+    standard: convert(values.standard, "standard"),
+  };
+}
+
 /** The registered GLSL render compilers by tier. The export iterates this map. */
 export const FX_GLSL_RENDER_COMPILERS = glslRenderCompilers("code");
 

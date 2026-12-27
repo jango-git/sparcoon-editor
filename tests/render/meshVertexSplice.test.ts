@@ -6,8 +6,8 @@ import type { FXBehaviorNode } from "../../src/engine/behavior/FXBehaviorNode";
 import { FXBehaviorPhase } from "../../src/engine/behavior/FXBehaviorPhase";
 import type { FXConnection } from "../../src/engine/core/FXGraph";
 import { FXGraph } from "../../src/engine/core/FXGraph";
-import { compileToArtifacts } from "../../src/engine/emit/compileToArtifacts";
 import type { FXRenderNode } from "../../src/engine/render/FXRenderNode";
+import { compileToArtifacts } from "../helpers/compileToArtifacts";
 import { behaviorRegistry, renderRegistry } from "../helpers/stdRegistry";
 
 // End-to-end: the engine compiles a graph whose `particleTransform` is a camera-facing
@@ -126,7 +126,7 @@ describe("mesh vertex epilogue splice", () => {
     expect(render.color.outputs["particleTransform"]).toBeDefined();
     expect(vertexShader).toContain("mat4 fxParticleXform =");
     expect(vertexShader).toContain(
-      "vec3 fxModelPos = particleCenter + (fxParticleXform * (fxVertexXform * vec4(position, 1.0))).xyz;",
+      "vec3 fxModelPos = particleCenter + (fxParticleXform * vec4(position, 1.0)).xyz;",
     );
     expect(vertexShader).toContain("vec4 mvPosition = viewMatrix * vec4(fxModelPos, 1.0);");
     expect(vertexShader).toContain("gl_Position = projectionMatrix * mvPosition;");
@@ -136,8 +136,8 @@ describe("mesh vertex epilogue splice", () => {
     expect(vertexShader).not.toContain("mvPosition.xy +=");
   });
 
-  it("unlit: identity transforms when the slot is unwired", () => {
-    // A render graph binding only albedo leaves both transform slots at identity.
+  it("unlit: applies no transform when the slot is unwired", () => {
+    // A render graph binding only albedo leaves both transform slots out.
     const rr = renderRegistry();
     const g = new FXGraph<FXRenderNode>();
     g.ingest({
@@ -147,17 +147,15 @@ describe("mesh vertex epilogue splice", () => {
     });
     const { render, behavior } = compileToArtifacts(g, spawnBehavior());
     const { vertexShader } = assembled(render, behavior);
-    expect(vertexShader).toContain("mat4 fxParticleXform = mat4(1.0);");
-    expect(vertexShader).toContain("mat4 fxVertexXform = mat4(1.0);");
+    expect(vertexShader).toContain("vec3 fxModelPos = particleCenter + position;");
+    expect(vertexShader).not.toMatch(/fxParticleXform|fxVertexXform/);
   });
 
   it("lit (lambert-shading node): transforms real mesh normals (no billboard sin/cos)", () => {
     const { render, behavior } = compile(litRender());
     const { vertexShader, fragmentShader } = assembled(render, behavior);
     expect(render.lightingIntrinsics).toEqual(["fxLambertShade"]);
-    expect(vertexShader).toContain(
-      "mat3 fxNormalXform = mat3(fxParticleXform) * mat3(fxVertexXform);",
-    );
+    expect(vertexShader).toContain("mat3 fxNormalXform = mat3(fxParticleXform);");
     expect(vertexShader).toContain("vec3 objectNormal = fxNormalXform * normal;");
     // The lit material lights up Three's chunks; the shade loop lives in the fxLambertShade intrinsic.
     expect(fragmentShader).toContain("#include <lights_fragment_begin>");

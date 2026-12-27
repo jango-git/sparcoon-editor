@@ -5,6 +5,33 @@ Every notable change to the Sparcoon Editor, as it affects someone making effect
 an exported effect needs from the game are in the
 [runtime's changelog](https://github.com/jango-git/sparcoon/blob/main/CHANGELOG.md).
 
+## 0.11.2 - 2026-12-27
+
+### Added
+
+- **WebGL2 only** on the **Content** screen: the TypeScript export has no WebGL1 shaders, and no CPU
+  simulation for the emitters the GPU simulates, so the module is smaller. The effect then does not
+  run on WebGL1. It is off by default. See [WebGL2 only](README.md#webgl2-only).
+- The agent API's `project.setWebGL2Only` switches it.
+- An emitter dragged by its name on the timeline moves up or down. Emitters are drawn in this order,
+  the lower over the upper. See [What an effect is made of](README.md#what-an-effect-is-made-of).
+- The agent API's `scene.moveEmitter` moves an emitter in that order.
+- **Distance to Camera** measures to the particle's center with **Measured To** set to `particle`.
+  This distance can also feed the transform, for example to scale particles by it.
+
+### Changed
+
+- Curves and gradients cost less on the GPU and in the exported module. A smooth curve compiles to
+  the smooth pieces it is made of instead of many straight ones, still within 1/256 of its range.
+  Export the effects again to get it. How much an effect gains shows in its operation counts.
+- **Compose Transform** costs less for every vertex, with the same result. Export the effects again
+  to get it.
+
+### Fixed
+
+- An edit that rebuilds an emitter no longer moves it over the others in the viewport, in captures
+  and in sprite sheet bakes. The viewport draws the emitters in the order the exported effect does.
+
 ## 0.11.1 - 2026-12-23
 
 ### Added

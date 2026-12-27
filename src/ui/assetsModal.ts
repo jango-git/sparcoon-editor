@@ -12,7 +12,7 @@
  */
 
 import { t } from "../i18n";
-import type { MeshAsset } from "../model/editorState";
+import type { MeshAsset } from "../model/assets";
 import { selectTextureAssetUsage } from "../model/selectors";
 import { DECODED_IMAGE_EXTENSIONS } from "../util/imageFiles";
 import {

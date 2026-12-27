@@ -20,6 +20,7 @@ import type { FXKernelOperations } from "../core/codegen/operations.Internal";
 import { canonicalNames } from "../core/codegen/uniqueName.Internal";
 import { type FXGLSLHelperName, glslHelperSource } from "../core/ir/FXHelpers.Internal";
 import type { FXValueType } from "../core/socket/FXValueType";
+import { FX_VECTOR_COMPONENTS } from "../core/socket/FXValueType";
 import type {
   FXKernelBindingHandle,
   FXKernelBufferLayout,
@@ -175,7 +176,7 @@ function assignBuffer(
   const componentAssign = (offset: number, expr: string): string =>
     buffer.stride === 1
       ? `  ${varyingName} = ${expr};`
-      : `  ${varyingName}.${["x", "y", "z", "w"][offset]} = ${expr};`;
+      : `  ${varyingName}.${FX_VECTOR_COMPONENTS[offset]} = ${expr};`;
   for (const write of bufferWrites) {
     lines.push(componentAssign(write.offset, write.expr));
   }

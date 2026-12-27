@@ -23,7 +23,7 @@ import type { EditorGraph } from "./graphModel";
 import { resolveNodeType } from "./graphTypeResolution";
 import { type GeometryVariant, GraphKind, metaForNode } from "./nodePalette";
 import { serializeGraph } from "./serialize";
-import type { RenderHost } from "./sinkMeta";
+import type { RenderHost } from "./sinkIdentity";
 
 /** The nodes of `graph` an output binding reaches: what would compile, not what merely exists.
  *  `variants` are those a particle emitter's render graph draws (see `serializeGraph`). */

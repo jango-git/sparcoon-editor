@@ -4,12 +4,12 @@
  */
 
 import { sameParticleEvent } from "../../domain/particleEvents";
+import { UPDATE_SINK_ID } from "../../domain/sinkIdentity";
 import {
   graphSignals,
   isValidSignalName,
   signalSlot,
   UPDATE_SIGNALS_PARAM,
-  UPDATE_SINK_ID,
 } from "../../domain/sinkMeta";
 import { resolveGraphOwner, type SourceState } from "../editorState";
 import type { Store } from "../store";

@@ -10,7 +10,7 @@
  * shell - the distance less a thickness.
  */
 
-import type { BakedMeshGeometry } from "../model/editorState";
+import type { BakedMeshGeometry } from "../model/assets";
 import { TaskClock, type TaskProgress } from "../util/taskClock";
 import type { VolumeSize, VolumeTexels } from "./volumeAtlas";
 

@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 
 import { createEmptyGraph, type EditorGraph } from "../../src/domain/graphModel";
 import { GraphKind } from "../../src/domain/nodePalette";
-import { readSpawnSinkConfig, SPAWN_SINK_ID } from "../../src/domain/sinkMeta";
+import { SPAWN_SINK_ID } from "../../src/domain/sinkIdentity";
+import { readSpawnSinkConfig } from "../../src/domain/sinkMeta";
 import { ensureSinks } from "../../src/domain/sinks";
 import type { FXBehaviorNode } from "../../src/engine/behavior/FXBehaviorNode";
 import { compileBehaviorBundle } from "../../src/engine/behavior/FXCompiledBehaviorBundle";

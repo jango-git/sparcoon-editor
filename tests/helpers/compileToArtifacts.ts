@@ -7,24 +7,33 @@ import type {
 import type { FXApplyValues } from "sparcoon/editor";
 import type { Texture } from "three";
 
-import type { FXBehaviorNode } from "../behavior/FXBehaviorNode";
-import type { FXCompiledKernel, FXCompiledKernelPhase } from "../behavior/FXCompiledKernel";
-import { compileBehavior, validateBehavior } from "../behavior/FXParticleBehaviorKernel.Internal";
-import { particleBehaviorTargetsFor } from "../behavior/FXParticleBehaviorTarget";
-import type { FXAttributeCollection } from "../core/compiler/collectAttributeRequests";
+import type { FXBehaviorNode } from "../../src/engine/behavior/FXBehaviorNode";
+import type {
+  FXCompiledKernel,
+  FXCompiledKernelPhase,
+} from "../../src/engine/behavior/FXCompiledKernel";
+import {
+  compileBehavior,
+  validateBehavior,
+} from "../../src/engine/behavior/FXParticleBehaviorKernel.Internal";
+import { particleBehaviorTargetsFor } from "../../src/engine/behavior/FXParticleBehaviorTarget";
+import type { FXAttributeCollection } from "../../src/engine/core/compiler/collectAttributeRequests";
 import {
   collectAttributeRequests,
   mergeAttributeCollections,
-} from "../core/compiler/collectAttributeRequests";
-import type { FXCompilerError } from "../core/compiler/FXCompilerError";
-import { FXCompilerErrorException } from "../core/compiler/FXCompilerError";
-import type { FXGraph } from "../core/FXGraph";
-import type { FXAttributeRequest } from "../core/socket/FXAttribute";
-import type { FXCompiledShader } from "../render/compiler/FXCompiledShader";
-import { FXCompilerBaseline } from "../render/compiler/FXCompilerBaseline";
-import type { FXRenderNode } from "../render/FXRenderNode";
-import { buildParticleTarget } from "../render/target/FXParticleRenderTarget";
-import { assembleBehaviorArtifact, assembleRenderArtifact } from "./assembleArtifacts";
+} from "../../src/engine/core/compiler/collectAttributeRequests";
+import type { FXCompilerError } from "../../src/engine/core/compiler/FXCompilerError";
+import { FXCompilerErrorException } from "../../src/engine/core/compiler/FXCompilerError";
+import type { FXGraph } from "../../src/engine/core/FXGraph";
+import type { FXAttributeRequest } from "../../src/engine/core/socket/FXAttribute";
+import {
+  assembleBehaviorArtifact,
+  assembleRenderArtifact,
+} from "../../src/engine/emit/assembleArtifacts";
+import type { FXCompiledShader } from "../../src/engine/render/compiler/FXCompiledShader";
+import { FXCompilerBaseline } from "../../src/engine/render/compiler/FXCompilerBaseline";
+import type { FXRenderNode } from "../../src/engine/render/FXRenderNode";
+import { buildParticleTarget } from "../../src/engine/render/target/FXParticleRenderTarget";
 
 /**
  * Compiles both graphs into live `{ render, behavior }` objects for `FXEmitter.fromArtifacts`.

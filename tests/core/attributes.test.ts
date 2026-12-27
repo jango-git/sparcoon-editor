@@ -13,9 +13,8 @@ import {
   assertValidAttributeName,
   isValidAttributeName,
 } from "../../src/engine/core/socket/FXAttribute";
-import { FX_VALUE_TYPES } from "../../src/engine/core/socket/FXValueType";
+import { FX_VALUE_TYPES, FX_VECTOR_COMPONENTS } from "../../src/engine/core/socket/FXValueType";
 import {
-  PARAM_COMPONENTS,
   paramBindingName,
   paramUniformName,
 } from "../../src/engine/nodes-std/paramSupport.Internal";
@@ -103,7 +102,7 @@ describe("attribute name validation", () => {
         attributeVaryingName(name), // render varying `p_fx_<name>`
         `a_fx_${name}`, // material-adapter's mirrored BufferAttribute name convention
         paramUniformName(name), // timeline-value/texture uniform `u_param_<name>`
-        ...PARAM_COMPONENTS.map((component) => `${paramBindingName(name)}_${component}`),
+        ...FX_VECTOR_COMPONENTS.map((component) => `${paramBindingName(name)}_${component}`),
       ];
       for (const identifier of identifiers) {
         expect(identifier).toMatch(legalIdentifier);

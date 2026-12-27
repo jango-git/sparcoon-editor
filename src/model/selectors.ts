@@ -1,29 +1,31 @@
 /** Read-only selectors over the live state. */
 
 import type { LibraryAssetNames } from "../domain/assetChecks";
-import type { EditorGraph } from "../domain/graphModel";
-import { metaFor } from "../domain/nodePalette";
 import {
   artifactMeshNames,
   coerceGeometrySource,
-  RENDER_SINK_TYPE,
   toArtifactGeometrySource,
-} from "../domain/sinkMeta";
+} from "../domain/geometrySource";
+import type { EditorGraph } from "../domain/graphModel";
+import { metaFor } from "../domain/nodePalette";
+import { RENDER_SINK_TYPE } from "../domain/sinkIdentity";
 import { assetParamsOf, type FXAssetKind, mapAssetKinds } from "../engine/core/nodes/FXAssetKind";
 import type {
-  AnimationTrack,
-  EmitterDoc,
   EnvironmentAsset,
-  GraphOwnerKind,
-  LiveApplyStatus,
   MeshAsset,
   PaletteSwatch,
   SceneAsset,
-  SourceState,
   TextureAsset,
+  VolumeAsset,
+} from "./assets";
+import type {
+  AnimationTrack,
+  EmitterDoc,
+  GraphOwnerKind,
+  LiveApplyStatus,
+  SourceState,
   VfxDoc,
   VfxMeshDoc,
-  VolumeAsset,
 } from "./editorState";
 import { resolveGraphOwner } from "./editorState";
 import type { SceneEntity } from "./entity";
@@ -56,6 +58,10 @@ export function selectSceneAssets(store: Store): readonly SceneAsset[] {
 
 export function selectMeshAssets(store: Store): readonly MeshAsset[] {
   return store.getSource().meshAssets;
+}
+
+export function selectMeshAssetNames(store: Store): readonly string[] {
+  return selectMeshAssets(store).map((asset) => asset.name);
 }
 
 /** The volume-asset library, in bake order. */

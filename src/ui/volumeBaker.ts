@@ -8,7 +8,7 @@
 import { atlasLayout } from "../domain/volumeAtlas";
 import { bakeGridSize, VOLUME_RESOLUTION_RANGE, type VolumeBakeMode } from "../domain/volumeBake";
 import { t } from "../i18n";
-import type { MeshAsset } from "../model/editorState";
+import type { MeshAsset } from "../model/assets";
 import type { Store } from "../model/store";
 import { VolumeBakeSession } from "../model/volumeBakeSession";
 import { VolumeBakePreview } from "../render/volumeBakePreview";

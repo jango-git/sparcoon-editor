@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { defaultSpriteSheetSettings } from "../../src/domain/spriteSheet";
 import { DEFAULT_VIEWPORT_VIEW } from "../../src/domain/viewportView";
-import { createInitialState } from "../../src/model/editorState";
+import { createInitialState } from "../../src/model/defaultDocuments";
 import { deserializeProject, serializeProject } from "../../src/persistence/projectFile";
 
 async function reloaded(spriteSheet: unknown) {

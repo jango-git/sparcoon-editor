@@ -6,13 +6,13 @@
 import { Mesh } from "three";
 
 import { uniqueAssetName } from "../domain/assetNames";
+import { BUILT_IN_SCENE_NAMES } from "../model/assets";
 import {
   addEnvironmentAsset,
   addMeshAsset,
   addSceneAsset,
   addTextureAsset,
 } from "../model/commands";
-import { BUILT_IN_SCENE_NAMES } from "../model/editorState";
 import {
   selectEnvironmentAssets,
   selectMeshAssets,

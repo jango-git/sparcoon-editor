@@ -2,12 +2,11 @@ import { construct, ref } from "../../core/ir/FXExprBuilder";
 import type { FXNodeMeta } from "../../core/nodes/FXSocketSpec";
 import type { FXSocketDescriptor } from "../../core/socket/FXSocket";
 import type { FXGLSLTypeName, FXValueType } from "../../core/socket/FXValueType";
-import { FX_VALUE_TYPES } from "../../core/socket/FXValueType";
+import { FX_VALUE_TYPES, FX_VECTOR_COMPONENTS } from "../../core/socket/FXValueType";
 import { TIMELINE_VALUE_BEHAVIOR_META } from "../../nodes-std/manualNodeMetas";
 import {
   coerceParamValue,
   FXTimelineValueState,
-  PARAM_COMPONENTS,
   PARAM_VALUE_TYPES,
   paramBindingName,
 } from "../../nodes-std/paramSupport.Internal";
@@ -93,7 +92,7 @@ export class FXBehaviorNodeTimelineValue extends FXBehaviorNode {
       return;
     }
     const handles = value.map((component, i) =>
-      ctx.allocateBinding({ value: component, name: `${base}_${PARAM_COMPONENTS[i]}` }),
+      ctx.allocateBinding({ value: component, name: `${base}_${FX_VECTOR_COMPONENTS[i]}` }),
     );
     this.handles = handles;
     ctx.setOutput(

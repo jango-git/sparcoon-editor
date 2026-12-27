@@ -32,7 +32,7 @@ export interface FXGradientStop {
 
 /**
  * Serializable color gradient, the color counterpart of {@link FXCurveData}. Unlike a curve
- * (a live LUT binding), a gradient bakes inline as a piecewise-linear `mix` chain, so it
+ * (a live LUT binding), a gradient bakes inline as a piecewise-linear ramp, so it
  * participates in the structural hash and editing it recompiles.
  */
 export interface FXGradientData {
@@ -120,7 +120,7 @@ export interface FXInlineCurveParamSpec {
 }
 
 /**
- * A color gradient baked inline into the node's code (a piecewise `mix` chain). `structural`:
+ * A color gradient baked inline into the node's code (a piecewise-linear ramp). `structural`:
  * participates in {@link cacheKey} and editing it recompiles.
  */
 export interface FXGradientParamSpec {

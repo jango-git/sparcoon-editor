@@ -2,20 +2,12 @@
 
 import type { FXQualityLevel } from "sparcoon";
 
-import {
-  canRemoveObject,
-  createDefaultVfxMesh,
-  type SceneModel,
-  type VfxMeshDoc,
-  withMinQuality,
-} from "../editorState";
+import { createDefaultVfxMesh } from "../defaultDocuments";
+import { canRemoveObject, type VfxMeshDoc, withMinQuality } from "../editorState";
 import type { Store } from "../store";
 import { withFreshIds } from "./emitterCommands";
 import { nextIdentifier } from "./identifier";
-
-function commitScene(store: Store, scene: SceneModel, kind: "structural" | "view"): void {
-  store.commit({ ...store.getSource(), scene }, kind);
-}
+import { commitScene, uniqueName } from "./sceneObjects.Internal";
 
 /**
  * Adds a fresh VFX mesh (a plane with a minimal visible material, its own freshly-minted node ids)
@@ -24,7 +16,7 @@ function commitScene(store: Store, scene: SceneModel, kind: "structural" | "view
 export function addVfxMesh(store: Store): string {
   const scene = store.getSource().scene;
   const id = nextIdentifier("mesh");
-  const seed = createDefaultVfxMesh(id, uniqueName(scene.meshes));
+  const seed = createDefaultVfxMesh(id, uniqueName("Mesh", scene.meshes));
   const mesh: VfxMeshDoc = { ...seed, renderGraph: withFreshIds(seed.renderGraph) };
   commitScene(
     store,
@@ -124,16 +116,4 @@ export function renameVfxMesh(store: Store, id: string, name: string): void {
     },
     "view",
   );
-}
-
-function uniqueName(meshes: readonly VfxMeshDoc[]): string {
-  const taken = new Set(meshes.map((mesh) => mesh.name));
-  if (!taken.has("Mesh")) {
-    return "Mesh";
-  }
-  let suffix = 2;
-  while (taken.has(`Mesh ${suffix}`)) {
-    suffix += 1;
-  }
-  return `Mesh ${suffix}`;
 }

@@ -1,27 +1,26 @@
 /**
  * How an editable scalar curve reads. Its smooth or sharp anchors are sampled the same way by the
- * Curve node's bake, the curve editor's preview and a play's rate curve, and so are the linear
- * knots it bakes to.
+ * Curve node's compile, the curve editor's preview and a play's rate curve, which bakes to linear
+ * knots.
  */
 
 import type { FXCurveData } from "./FXParamSpec";
 
 /**
- * Cap on adaptive subdivision, which bounds the shader cost. Placement stops splitting once the
- * curve has this many knots, so the `mix` chain stays within `CURVE_MAX_POINTS - 1` segments. The
+ * Cap on adaptive subdivision: placement stops splitting once the curve has this many knots. The
  * curve's own anchors are never dropped, so a curve authored with more anchors bakes to one knot
  * per anchor.
  */
 const CURVE_MAX_POINTS = 32;
 
 /**
- * Target error for adaptive knot placement, as a fraction of the curve's output range, so it does
- * not depend on the output's units. `1/256` matches the precision of an 8-bit LUT.
+ * How far a curve may be drawn from what its author set, as a fraction of its output range, so it
+ * does not depend on the output's units. `1/256` matches the precision of an 8-bit LUT.
  */
 const CURVE_ERROR_FRACTION = 1 / 256;
 
 /** A curve anchor as sampled, with its position, output value and smoothing. */
-interface FXCurveAnchor {
+export interface FXCurveAnchor {
   readonly position: number;
   readonly value: number;
   readonly smooth: boolean;
@@ -162,6 +161,13 @@ export function curveAnchors(curve: FXCurveData): FXCurveAnchor[] {
     .sort((a, b) => a.position - b.position);
 }
 
+/** The error allowed in drawing the curve of `anchors` (see {@link CURVE_ERROR_FRACTION}). */
+export function curveTolerance(anchors: readonly FXCurveAnchor[]): number {
+  const values = anchors.map((anchor) => anchor.value);
+  const range = Math.max(...values) - Math.min(...values);
+  return Math.max(range, 1e-6) * CURVE_ERROR_FRACTION;
+}
+
 /**
  * The knots an editable scalar curve bakes to, adaptively placed (see {@link adaptiveCurveKnots})
  * within an error that is a fraction of the curve's output range. A flat curve never subdivides.
@@ -171,8 +177,5 @@ export function bakedCurveKnots(curve: FXCurveData): FXCurveKnot[] {
   if (anchors.length === 0) {
     return [];
   }
-  const values = anchors.map((anchor) => anchor.value);
-  const range = Math.max(...values) - Math.min(...values);
-  const epsilon = Math.max(range, 1e-6) * CURVE_ERROR_FRACTION;
-  return adaptiveCurveKnots(anchors, epsilon, CURVE_MAX_POINTS);
+  return adaptiveCurveKnots(anchors, curveTolerance(anchors), CURVE_MAX_POINTS);
 }

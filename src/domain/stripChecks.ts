@@ -11,13 +11,9 @@ import type { FXAttributeRequest } from "../engine/core/socket/FXAttribute";
 import type { EmitterDoc } from "../model/editorState";
 import type { EditorAttribute } from "./graphModel";
 import { undeclaredAttributeErrors } from "./serialize";
-import {
-  readRenderSinkConfig,
-  readRibbonSinkConfig,
-  RENDER_SINK_ID,
-  STRIP_HOSTS,
-  type StripHost,
-} from "./sinkMeta";
+import { RENDER_SINK_ID, STRIP_HOSTS, type StripHost } from "./sinkIdentity";
+import { readRenderSinkConfig } from "./sinkMeta";
+import { readRibbonSinkConfig } from "./stripSinks";
 
 /** The geometry every strip artifact carries. */
 export const STRIP_GEOMETRY: FXGeometrySource = { type: "primitive", primitive: "plane" };

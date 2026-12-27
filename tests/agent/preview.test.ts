@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createPreviewApi } from "../../src/agent/preview";
 import { DEFAULT_VIEWPORT_VIEW } from "../../src/domain/viewportView";
-import { createDefaultEmitter, createInitialState } from "../../src/model/editorState";
+import { createDefaultEmitter, createInitialState } from "../../src/model/defaultDocuments";
 import { Store } from "../../src/model/store";
 import { TransportStore } from "../../src/model/transport";
 import { AssetDecodes } from "../../src/render/assetDecodes";
@@ -234,6 +234,7 @@ describe("agent preview captures", () => {
       store: new Store(createInitialState()),
       transport,
       coordinator: {
+        isHeld: false,
         advance: () => {},
         capture: () => {
           throw new Error("GPU lost");

@@ -31,7 +31,7 @@ import {
   renameAttribute,
   setAttributeType,
 } from "../../src/model/commands";
-import { createInitialState } from "../../src/model/editorState";
+import { createInitialState } from "../../src/model/defaultDocuments";
 import { selectBehaviorGraph, selectRenderGraph } from "../../src/model/selectors";
 import { Store } from "../../src/model/store";
 import { nodeTextEntry } from "../helpers/nodeTextDictionary";

@@ -6,6 +6,7 @@
 
 import { readString, writeString } from "../util/storage";
 import { initCompilerErrors } from "./compilerErrors";
+import { DEFAULT_LOCALE, loadDictionaryPair } from "./dictionaryFiles";
 import { interpolate, type Params } from "./interpolate";
 import { initNodeText } from "./nodeText";
 
@@ -38,7 +39,6 @@ export function localeBadge(code: string): string {
   return code.split("-")[0]?.toUpperCase() ?? code.toUpperCase();
 }
 
-const DEFAULT_LOCALE = "en";
 const STORAGE_KEY = "sparcoon-editor.locale";
 
 export function availableLocales(): string[] {
@@ -73,31 +73,13 @@ let active = DEFAULT_LOCALE;
 let activeDictionary: DeepPartial<Dictionary> = {};
 let fallbackDictionary: DeepPartial<Dictionary> = {};
 
-async function loadDictionary(code: string): Promise<DeepPartial<Dictionary>> {
-  // Resolve next to the bundle (dist/locales/...), mirroring the copy-locales build step.
-  const url = new URL(`locales/${code}.json`, import.meta.url);
-  const response = await fetch(url);
-  if (!response.ok) {
-    throw new Error(`Failed to load locale "${code}": ${response.status}`);
-  }
-  return (await response.json()) as DeepPartial<Dictionary>;
-}
-
 /** Must be awaited before any t() call. Loads the English fallback and (if different) the
  *  detected active locale of the interface dictionary. A failed active load falls back to en. */
 export async function initI18n(): Promise<void> {
   active = detectLocale();
-  const [fallback, current] = await Promise.all([
-    loadDictionary(DEFAULT_LOCALE),
-    active === DEFAULT_LOCALE
-      ? Promise.resolve(undefined)
-      : loadDictionary(active).catch((error: unknown) => {
-          console.warn(error);
-          return undefined;
-        }),
-  ]);
-  fallbackDictionary = fallback;
-  activeDictionary = current ?? fallback;
+  const pair = await loadDictionaryPair<DeepPartial<Dictionary>>("", active);
+  fallbackDictionary = pair.fallback;
+  activeDictionary = pair.active;
 }
 
 /** Must be awaited, after {@link initI18n}, before any node-text or compiler-error resolver call

@@ -65,6 +65,11 @@ An effect is a root **VFX group** and the objects in it:
 - **VFX mesh** - a single mesh with a render graph, for example a shockwave, a shield or a scene
   object.
 
+Emitters are drawn in the order of the timeline, and a lower one is drawn over the upper ones. An
+emitter dragged by its name moves up or down. This order holds between emitters that stand at the
+same distance from the camera. Otherwise the nearer emitter is drawn over the farther one, and an
+**Opaque** one is hidden only by what is in front of it. Meshes come after the emitters.
+
 Every graph ends in sinks, the nodes its results flow into:
 
 - **Spawn** - values at a particle's birth: position, velocity, lifetime, attributes, and killing
@@ -146,7 +151,8 @@ time.
 ## Rendering and simulation
 
 Every graph compiles for two tiers, **Standard** (WebGL2) and **Baseline** (WebGL1). The preview
-switches between them, and the export carries both. The node set is the same, but the quality of
+switches between them, and the export carries both unless it is for
+[WebGL2 only](#webgl2-only). The node set is the same, but the quality of
 some nodes depends on the tier.
 
 An emitter simulates on the GPU if that is enabled (the default), the graph allows it and the device
@@ -277,11 +283,25 @@ one program. Emitters of different effects share programs too, if each effect wa
 - It works on WebGL2. WebGL1 shaders and CPU simulation are exported as without it.
 - Emitters share a program when their graphs hold the same nodes, connections and node settings.
   Textures must also have the same names.
-- Curves share a program while their total length stays in the same range, so a much more complex
-  curve can still need a program of its own.
+- Curves and gradients share a program while their total number of anchors stays in the same range,
+  so a much more complex curve can still need a program of its own.
 - The GPU limits how much data a program takes. The panel shows how much the fullest one uses, and an
   effect over the limit does not export.
 - The exported module is larger, and each drawn emitter takes slightly more CPU time every frame.
+- The setting is saved in the project.
+
+### WebGL2 only
+
+An exported effect carries shaders for WebGL2 and WebGL1, and a CPU simulation for every emitter.
+With **WebGL2 only** on, the TypeScript export leaves out what a WebGL2 device does not run, and the
+module is smaller.
+
+- The effect does not run on WebGL1. The game has to pass it a WebGL2 renderer, or creating the
+  effect throws an error.
+- The CPU simulation stays for the emitters that need it: those with **Try GPU Simulation** off or a
+  graph the GPU cannot simulate, those that other emitters react to, and those whose GPU simulation
+  some WebGL2 devices cannot hold.
+- The graphs no longer show warnings about the limits of WebGL1.
 - The setting is saved in the project.
 
 ### Sprite sheet

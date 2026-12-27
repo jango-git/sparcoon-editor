@@ -4,7 +4,7 @@ import type { EditorGraph } from "../../src/domain/graphModel";
 import { lifetimeUpperBound, unboundedLifetimeWarnings } from "../../src/domain/lifetimeBound";
 import { GraphKind } from "../../src/domain/nodePalette";
 import { serializeGraph } from "../../src/domain/serialize";
-import { createDefaultEmitter } from "../../src/model/editorState";
+import { createDefaultEmitter } from "../../src/model/defaultDocuments";
 import { compileEmitter } from "../../src/persistence/exportCompile";
 import { emitProjectModule } from "../../src/persistence/exportTypeScript";
 import { createTestState } from "../helpers/testDocument";

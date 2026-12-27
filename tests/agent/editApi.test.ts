@@ -5,7 +5,7 @@ import { createEditApi } from "../../src/agent/editApi";
 import { liveSession, runTransaction, stagedSession } from "../../src/agent/transaction.Internal";
 import { RENDER_SINK_ID, SPAWN_SINK_ID } from "../../src/domain/nodePalette";
 import { addMeshAsset } from "../../src/model/commands";
-import { createDefaultEmitter, createInitialState } from "../../src/model/editorState";
+import { createDefaultEmitter, createInitialState } from "../../src/model/defaultDocuments";
 import { Store } from "../../src/model/store";
 import { bakeGeometryArrays } from "../../src/render/meshGeometryBaking";
 
@@ -371,6 +371,16 @@ describe("agent scene and timeline edits", () => {
     expect(api.scene.get().emitters[1].name).toBe("Sparks");
     expect(() => api.scene.rename("emitter_b", "  ")).toThrow(/invalid_argument/);
     expect(() => api.scene.rename(api.scene.get().vfx.id, "Fireworks")).toThrow(/project\.setName/);
+  });
+
+  it("moves an emitter in the drawing order, and refuses an index past the list or a mesh", () => {
+    const store = twoEmitterStore();
+    const { api } = apis(store);
+    api.scene.moveEmitter("emitter_b", 0);
+    expect(api.scene.get().emitters.map(({ id }) => id)).toEqual(["emitter_b", "emitter_a"]);
+    expect(() => api.scene.moveEmitter("emitter_b", 2)).toThrow(/invalid_argument.*index/);
+    const mesh = api.scene.addMesh();
+    expect(() => api.scene.moveEmitter(mesh, 0)).toThrow(/invalid_argument.*not an emitter/);
   });
 
   it("takes rotations in degrees and reports them back the same way", () => {

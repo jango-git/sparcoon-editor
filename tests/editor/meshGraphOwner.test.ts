@@ -7,7 +7,7 @@ import {
   removeVfxMesh,
   selectEmitter,
 } from "../../src/model/commands";
-import { createInitialState } from "../../src/model/editorState";
+import { createInitialState } from "../../src/model/defaultDocuments";
 import { vfxMeshEntity } from "../../src/model/entity";
 import { SelectionStore } from "../../src/model/selectionStore";
 import {

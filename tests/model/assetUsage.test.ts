@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { RENDER_SINK_ID } from "../../src/domain/sinkMeta";
+import { RENDER_SINK_ID } from "../../src/domain/sinkIdentity";
+import type { VolumeAsset } from "../../src/model/assets";
 import {
   addCatalogNode,
   addVolumeAsset,
   updateNodeParam,
   updateNodeParams,
 } from "../../src/model/commands";
-import type { VolumeAsset } from "../../src/model/editorState";
 import { selectAssetUsage } from "../../src/model/selectors";
 import { Store } from "../../src/model/store";
 import { createTestState } from "../helpers/testDocument";

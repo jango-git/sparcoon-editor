@@ -1,10 +1,10 @@
-import { FXCompilerErrorException } from "../../core/compiler/FXCompilerError";
 import type { FXNodeMeta } from "../../core/nodes/FXSocketSpec";
 import type { FXAttributeRequest } from "../../core/socket/FXAttribute";
 import type { FXSocketDescriptor } from "../../core/socket/FXSocket";
 import type { FXValueType } from "../../core/socket/FXValueType";
 import {
   checkAttributeStructuralParams,
+  checkPlacementParam,
   resolveAttributeSource,
 } from "../../nodes-std/attributeSupport.Internal";
 import { CUSTOM_ATTRIBUTE_META } from "../../nodes-std/manualNodeMetas";
@@ -59,14 +59,7 @@ export class FXRenderNodeCustomAttribute extends FXRenderNode {
    *  and only checked for a legal spelling. */
   public override applyParams(params: Readonly<Record<string, unknown>>): void {
     checkAttributeStructuralParams(params, this.sourceName, this.valueType);
-    const stage = params["stage"];
-    if (stage !== undefined && stage !== FXShaderStage.VERTEX && stage !== FXShaderStage.FRAGMENT) {
-      throw new FXCompilerErrorException({
-        code: "bad-param-stage",
-        message: `custom-attribute: "stage" must be "vertex" | "fragment"`,
-        params: { context: "custom-attribute" },
-      });
-    }
+    checkPlacementParam(params, "stage", [FXShaderStage.VERTEX, FXShaderStage.FRAGMENT], this.type);
   }
 
   public override cacheKey(): string {

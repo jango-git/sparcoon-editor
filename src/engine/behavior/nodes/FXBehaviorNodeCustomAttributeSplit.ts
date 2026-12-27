@@ -1,21 +1,19 @@
-import { FXCompilerErrorException } from "../../core/compiler/FXCompilerError";
 import type { FXNodeMeta } from "../../core/nodes/FXSocketSpec";
 import type { FXAttributeRequest } from "../../core/socket/FXAttribute";
 import type { FXSocketDescriptor } from "../../core/socket/FXSocket";
 import type { FXValueType } from "../../core/socket/FXValueType";
-import { FX_VALUE_TYPES } from "../../core/socket/FXValueType";
 import {
   checkAttributeStructuralParams,
+  checkPlacementParam,
   resolveAttributeSource,
+  setSplitOutputs,
+  SPLIT_ATTRIBUTE_OUTPUTS,
 } from "../../nodes-std/attributeSupport.Internal";
 import { BEHAVIOR_CUSTOM_ATTRIBUTE_SPLIT_META } from "../../nodes-std/manualNodeMetas";
 import { FXBehaviorNode } from "../FXBehaviorNode";
 import { FXBehaviorPhase } from "../FXBehaviorPhase";
 import type { FXKernelContext } from "../FXKernelContext";
 import { attributeInputName } from "../FXParticleBehaviorTarget";
-
-/** Swizzle channel per output socket key, in declared order. */
-const COMPONENTS = ["x", "y", "z", "w"] as const;
 
 /**
  * Behavior node: reads a named per-particle attribute like
@@ -55,7 +53,7 @@ export class FXBehaviorNodeCustomAttributeSplit extends FXBehaviorNode {
     this.attributeRequest = source.attributeRequest;
     this.phase = phase;
     this.inputs = [];
-    this.outputs = COMPONENTS.map((key) => ({ key, type: FX_VALUE_TYPES.float }));
+    this.outputs = SPLIT_ATTRIBUTE_OUTPUTS;
   }
 
   public override get targetReads(): readonly string[] {
@@ -69,18 +67,12 @@ export class FXBehaviorNodeCustomAttributeSplit extends FXBehaviorNode {
 
   public override applyParams(params: Readonly<Record<string, unknown>>): void {
     checkAttributeStructuralParams(params, this.sourceName, this.valueType);
-    const phase = params["phase"];
-    if (
-      phase !== undefined &&
-      phase !== FXBehaviorPhase.SPAWN &&
-      phase !== FXBehaviorPhase.UPDATE
-    ) {
-      throw new FXCompilerErrorException({
-        code: "bad-param-phase",
-        message: `custom-attribute-split: "phase" must be "spawn" | "update"`,
-        params: { context: "custom-attribute-split" },
-      });
-    }
+    checkPlacementParam(
+      params,
+      "phase",
+      [FXBehaviorPhase.SPAWN, FXBehaviorPhase.UPDATE],
+      this.type,
+    );
   }
 
   public override cacheKey(): string {
@@ -88,15 +80,6 @@ export class FXBehaviorNodeCustomAttributeSplit extends FXBehaviorNode {
   }
 
   public build(ctx: FXKernelContext): void {
-    const value = ctx.readTargetInput(this.targetInput);
-    const componentCount = this.valueType.components;
-    // A scalar source has no swizzle-able components; `x` is the value itself.
-    if (componentCount === 1) {
-      ctx.setOutput("x", value);
-      return;
-    }
-    for (const channel of COMPONENTS.slice(0, componentCount)) {
-      ctx.setOutput(channel, ctx.builders.swizzle(value, channel));
-    }
+    setSplitOutputs(ctx, ctx.readTargetInput(this.targetInput));
   }
 }

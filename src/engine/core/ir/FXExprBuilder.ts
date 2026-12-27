@@ -2,13 +2,16 @@ import type { FXCompilerError, FXCompilerErrorCode } from "../compiler/FXCompile
 import { FXCompilerErrorException } from "../compiler/FXCompilerError";
 import type { FXGLSLTypeName, FXValueType } from "../socket/FXValueType";
 import {
+  componentIndex,
+  componentSwizzle,
   FX_VALUE_TYPES,
   isIntType,
   isMatrixType,
   matrixDimension,
   resolveValueType,
 } from "../socket/FXValueType";
-import type { FXBinOp, FXExpr, FXRampSegment, FXRefKind, FXUnOp } from "./FXExpr";
+import { exactRampSums } from "./exactRampSums.Internal";
+import type { FXBinOp, FXExpr, FXRampPiece, FXRefKind, FXUnOp } from "./FXExpr";
 
 /**
  * Typed constructors for {@link FXExpr} - the only sanctioned way to build the IR. Each
@@ -221,14 +224,10 @@ export function authoredLit(...values: number[]): FXExpr {
 }
 
 /**
- * A piecewise-linear ramp of the scalar `t` through the author's numbers (see the IR's `ramp`):
- * `start` is as wide as each segment's value. One with no segment is `start` itself.
+ * A ramp of the scalar `t` through the author's numbers (see the IR's `ramp`), rounded so that they
+ * add up exactly (see `exactRampSums`). One with no piece is `start` itself.
  */
-export function ramp(
-  t: FXExpr,
-  start: readonly number[],
-  segments: readonly FXRampSegment[],
-): FXExpr {
+export function ramp(t: FXExpr, start: readonly number[], pieces: readonly FXRampPiece[]): FXExpr {
   if (!isFloat(t.type)) {
     fail("ir-arithmetic-bad-operand-type", `ramp expects a float operand, got ${t.type.id}`, {
       op: "ramp",
@@ -236,9 +235,14 @@ export function ramp(
       bType: "float",
     });
   }
-  return segments.length === 0
+  return pieces.length === 0
     ? authoredLit(...start)
-    : { kind: "ramp", type: vectorTypeForComponents(start.length, "ramp"), t, start, segments };
+    : {
+        kind: "ramp",
+        type: vectorTypeForComponents(start.length, "ramp"),
+        t,
+        ...exactRampSums(start, pieces),
+      };
 }
 
 /** A named reference; how it prints is decided by {@link FXRefKind}. */
@@ -354,7 +358,7 @@ export function swizzle(a: FXExpr, channels: string): FXExpr {
   }
   const sourceComponents = a.type.components;
   for (const channel of channels) {
-    const index = SWIZZLE_CHANNELS.indexOf(channel);
+    const index = componentIndex(channel);
     if (index === -1) {
       fail(
         "ir-swizzle-unknown-channel",
@@ -497,7 +501,7 @@ export function coerceNumeric(expr: FXExpr, target: FXValueType): FXExpr {
   }
   if (target.components < from.components) {
     // wider -> narrower: keep the leading components, drop the rest.
-    return swizzle(expr, SWIZZLE_CHANNELS.slice(0, target.components));
+    return swizzle(expr, componentSwizzle(0, target.components));
   }
   // narrower -> wider: keep the components, pad the missing tail with zeros.
   const padding = Array.from({ length: target.components - from.components }, () => lit(0));
@@ -626,8 +630,6 @@ export function createBuilders(
 ): FXExprBuilderApi {
   return { ...pureExprBuilders, call: createCall(signatures) };
 }
-
-const SWIZZLE_CHANNELS = "xyzw";
 
 function vectorTypeForComponents(components: number, context: string): FXValueType {
   switch (components) {

@@ -7,7 +7,7 @@
 import type { FXCompilerError } from "../engine/core/compiler/FXCompilerError";
 import type { FXGraphSnapshotData } from "../engine/core/live/FXSnapshotData";
 import { fxLifetime } from "../engine/nodes-std/behavior/spawn";
-import { SPAWN_SINK_ID } from "./sinkMeta";
+import { SPAWN_SINK_ID } from "./sinkIdentity";
 
 const LIFETIME_SLOT = "lifetime";
 

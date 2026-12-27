@@ -15,11 +15,11 @@ import {
 } from "sparcoon/editor";
 
 import type { FXCompilerError } from "../engine/core/compiler/FXCompilerError";
-import type { FXGLSLRenderTier } from "../engine/render/compiler/FXRenderCompilers";
-import type { StripHost } from "./sinkMeta";
+import type { FXByGLSLTier } from "../engine/render/compiler/FXRenderCompilers";
+import type { StripHost } from "./sinkIdentity";
 
-/** One material's render artifact, assembled for each GLSL tier. */
-export type FXRenderArtifactsByTier = Readonly<Record<FXGLSLRenderTier, FXRenderArtifact>>;
+/** One material's render artifact, assembled for each GLSL tier the effect ships. */
+export type FXRenderArtifactsByTier = FXByGLSLTier<FXRenderArtifact>;
 
 /** How much of a GPU limit something takes. */
 export interface BudgetUsage {
@@ -129,19 +129,19 @@ const RESOURCES: readonly FXBudgetResource[] = [
 
 /**
  * Each resource past Standard's minimum in `budget` (what the Standard tier runs) is an error; one
- * within it but past Baseline's in `baselineBudget` (what the Baseline tier runs) is a warning -
- * never both for the same resource.
+ * within it but past Baseline's in `baselineBudget` (what the Baseline tier runs, when the effect
+ * ships it) is a warning - never both for the same resource.
  */
 export function renderBudgetFindings(
   budget: FXRenderBudget,
-  baselineBudget: FXRenderBudget,
+  baselineBudget?: FXRenderBudget,
 ): MeasuredRenderBudget {
   const { standard, baseline } = FX_RENDER_BUDGET_MINIMUMS;
   const errors: FXCompilerError[] = [];
   const warnings: FXCompilerError[] = [];
   for (const { key, noun, error, warning, advice, baselineFloor } of RESOURCES) {
     const used = budget[key];
-    const baselineUsed = baselineBudget[key];
+    const baselineUsed = baselineBudget?.[key];
     if (used > standard[key]) {
       errors.push({
         code: error,
@@ -150,7 +150,7 @@ export function renderBudgetFindings(
           `${String(standard[key])} - ${advice}`,
         params: { used, limit: standard[key] },
       });
-    } else if (baselineUsed > baseline[key]) {
+    } else if (baselineUsed !== undefined && baselineUsed > baseline[key]) {
       const floor =
         baselineFloor === "webgl1"
           ? `the Baseline tier on a WebGL1 GPU guarantees only ${String(baseline[key])}`
@@ -219,7 +219,7 @@ export function emitterRenderBudgetFindings(
     gpu === undefined
       ? fxEmitterRenderBudget(renders.standard, behaviorBuffers, { castShadow })
       : fxEmitterRenderBudget(renders.standard, gpu.buffers, { castShadow, sorted: gpu.sorted }),
-    fxEmitterRenderBudget(renders.baseline, behaviorBuffers, { castShadow }),
+    renders.baseline && fxEmitterRenderBudget(renders.baseline, behaviorBuffers, { castShadow }),
   );
 }
 
@@ -239,7 +239,7 @@ export function stripRenderBudgetFindings(
     kernelBuffers === undefined
       ? fxStripRenderBudget(strip, renders.standard, behaviorBuffers)
       : fxStripRenderBudget(strip, renders.standard, kernelBuffers, { backend: "gpu" }),
-    fxStripRenderBudget(strip, renders.baseline, behaviorBuffers),
+    renders.baseline && fxStripRenderBudget(strip, renders.baseline, behaviorBuffers),
   );
 }
 
@@ -250,6 +250,6 @@ export function meshRenderBudgetFindings(
 ): MeasuredRenderBudget {
   return renderBudgetFindings(
     fxMeshRenderBudget(renders.standard, { castShadow }),
-    fxMeshRenderBudget(renders.baseline, { castShadow }),
+    renders.baseline && fxMeshRenderBudget(renders.baseline, { castShadow }),
   );
 }

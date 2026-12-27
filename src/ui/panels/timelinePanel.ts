@@ -16,6 +16,7 @@ import {
   clipboardItemTime,
   type ClipboardTimelineItem,
   defaultSpawnAction,
+  moveEmitter,
   pasteTimelineItems,
   removeEvent,
   removeKeyframe,
@@ -74,6 +75,7 @@ import {
   type TimelineValueRow,
   timelineValueRows,
 } from "./timelineQueries";
+import { beginEmitterReorder, type EmitterBlock } from "./timelineReorder";
 import { buildLabel, buildMeshLabel } from "./timelineRowLabel";
 import {
   appendSummaryKeys,
@@ -105,6 +107,7 @@ export function createTimelinePanel(context: EditorContext): HTMLElement {
   // The death reaction picked for the inspector (from its sub-row's label). Not a timeline item -
   // it has no time - so it lives beside the item selection: picking one clears the other.
   let pickedReaction: { readonly emitterId: string; readonly reactionId: string } | undefined;
+  let emitterBlocks: EmitterBlock[] = [];
   let reactionLabels: { readonly reactionId: string; readonly element: HTMLElement }[] = [];
 
   const duration = (): number => store.getSource().timeline.duration;
@@ -254,6 +257,7 @@ export function createTimelinePanel(context: EditorContext): HTMLElement {
     clearChildren(rows);
     markers = [];
     reactionLabels = [];
+    emitterBlocks = [];
     // Recolor the caret while an infinite play exists.
     playhead.classList.toggle("timeline__playhead--infinite", transport.isInfinite());
     const total = duration();
@@ -267,9 +271,9 @@ export function createTimelinePanel(context: EditorContext): HTMLElement {
     const removable = canRemoveObject(store.getSource().scene);
     for (const emitter of emitters) {
       const expanded = sameEntity(active, emitterEntity(emitter.id));
-      for (const row of buildEmitterRows(emitter, expanded, removable, total)) {
-        rows.append(row);
-      }
+      const block = buildEmitterRows(emitter, expanded, removable, total);
+      emitterBlocks.push({ id: emitter.id, rows: block });
+      rows.append(...block);
     }
     for (const mesh of selectMeshes(store)) {
       const expanded = sameEntity(active, vfxMeshEntity(mesh.id));
@@ -393,6 +397,11 @@ export function createTimelinePanel(context: EditorContext): HTMLElement {
         }
       },
     });
+    label.addEventListener("pointerdown", (down) =>
+      beginEmitterReorder(down, label, emitter.id, emitterBlocks, (index) =>
+        moveEmitter(store, emitter.id, index),
+      ),
+    );
     const eventLane = buildLane(
       total,
       eventMarkers(emitter, total, onItemPointerDown),

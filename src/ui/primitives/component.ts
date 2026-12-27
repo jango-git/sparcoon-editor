@@ -13,31 +13,3 @@ export interface ValueComponent<TValue> extends UiComponent {
   /** Re-syncs the shown value from model state (undo / redo) without firing onChange. */
   setValue(value: TValue): void;
 }
-
-/**
- * Collects teardown callbacks so a component's `dispose()` is one call. `listen` pairs an
- * addEventListener with its removeEventListener automatically - the source of the current leaks.
- */
-export class DisposerBag {
-  private readonly disposers: (() => void)[] = [];
-
-  public add(disposer: () => void): void {
-    this.disposers.push(disposer);
-  }
-
-  public listen(
-    target: EventTarget,
-    type: string,
-    listener: EventListener,
-    options?: boolean | AddEventListenerOptions,
-  ): void {
-    target.addEventListener(type, listener, options);
-    this.add(() => target.removeEventListener(type, listener, options));
-  }
-
-  public dispose(): void {
-    for (const disposer of this.disposers.splice(0)) {
-      disposer();
-    }
-  }
-}

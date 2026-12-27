@@ -14,7 +14,8 @@ import {
 import { describe, expect, it } from "vitest";
 
 import { DEFAULT_VIEWPORT_VIEW } from "../../src/domain/viewportView";
-import { createInitialState, type MeshAsset } from "../../src/model/editorState";
+import type { MeshAsset } from "../../src/model/assets";
+import { createInitialState } from "../../src/model/defaultDocuments";
 import { serializeProject } from "../../src/persistence/projectFile";
 import { bakeMeshArrays, buildMesh } from "../../src/render/meshGeometryBaking";
 import { loadedProject } from "../helpers/loadedProject";

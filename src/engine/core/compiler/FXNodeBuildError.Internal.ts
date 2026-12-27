@@ -1,3 +1,4 @@
+import { errorText } from "../errorText";
 import type { FXCompilerErrorCode } from "./FXCompilerError";
 import { FXCompilerErrorException } from "./FXCompilerError";
 
@@ -17,7 +18,7 @@ export function tagNodeBuildError(
   }
   return new FXCompilerErrorException({
     code,
-    message: error instanceof Error ? error.message : String(error),
+    message: errorText(error),
     nodeId,
   });
 }

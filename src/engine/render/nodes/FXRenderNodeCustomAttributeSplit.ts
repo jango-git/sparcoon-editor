@@ -1,21 +1,19 @@
-import { FXCompilerErrorException } from "../../core/compiler/FXCompilerError";
 import type { FXNodeMeta } from "../../core/nodes/FXSocketSpec";
 import type { FXAttributeRequest } from "../../core/socket/FXAttribute";
 import type { FXSocketDescriptor } from "../../core/socket/FXSocket";
 import type { FXValueType } from "../../core/socket/FXValueType";
-import { FX_VALUE_TYPES } from "../../core/socket/FXValueType";
 import {
   checkAttributeStructuralParams,
+  checkPlacementParam,
   resolveAttributeSource,
+  setSplitOutputs,
+  SPLIT_ATTRIBUTE_OUTPUTS,
 } from "../../nodes-std/attributeSupport.Internal";
 import { CUSTOM_ATTRIBUTE_SPLIT_META } from "../../nodes-std/manualNodeMetas";
 import type { FXRenderContext } from "../compiler/FXRenderContext";
 import { FXRenderNode } from "../FXRenderNode";
 import { FXShaderStage } from "../FXShaderStage";
 import { attributeVaryingName } from "../target/FXParticleRenderTarget";
-
-/** Swizzle channel per output socket key, in declared order. */
-const COMPONENTS = ["x", "y", "z", "w"] as const;
 
 /**
  * Like custom-attribute, but outputs the float components (`x` to `w`) directly. Stage-flexible.
@@ -50,7 +48,7 @@ export class FXRenderNodeCustomAttributeSplit extends FXRenderNode {
     this.targetInput = source.targetInput;
     this.attributeRequest = source.attributeRequest;
     this.stageValue = stage;
-    this.outputs = COMPONENTS.map((key) => ({ key, type: FX_VALUE_TYPES.float }));
+    this.outputs = SPLIT_ATTRIBUTE_OUTPUTS;
   }
 
   /** Nominal fallback stage; the effective stage is inferred by the compiler (see {@link stageFlexible}). */
@@ -69,14 +67,7 @@ export class FXRenderNodeCustomAttributeSplit extends FXRenderNode {
 
   public override applyParams(params: Readonly<Record<string, unknown>>): void {
     checkAttributeStructuralParams(params, this.sourceName, this.valueType);
-    const stage = params["stage"];
-    if (stage !== undefined && stage !== FXShaderStage.VERTEX && stage !== FXShaderStage.FRAGMENT) {
-      throw new FXCompilerErrorException({
-        code: "bad-param-stage",
-        message: `custom-attribute-split: "stage" must be "vertex" | "fragment"`,
-        params: { context: "custom-attribute-split" },
-      });
-    }
+    checkPlacementParam(params, "stage", [FXShaderStage.VERTEX, FXShaderStage.FRAGMENT], this.type);
   }
 
   public override cacheKey(): string {
@@ -84,15 +75,6 @@ export class FXRenderNodeCustomAttributeSplit extends FXRenderNode {
   }
 
   public build(ctx: FXRenderContext): void {
-    const value = ctx.readTargetInput(this.targetInput);
-    const componentCount = this.valueType.components;
-    // A scalar source has no swizzle-able components; `x` is the value itself.
-    if (componentCount === 1) {
-      ctx.setOutput("x", value);
-      return;
-    }
-    for (const channel of COMPONENTS.slice(0, componentCount)) {
-      ctx.setOutput(channel, ctx.builders.swizzle(value, channel));
-    }
+    setSplitOutputs(ctx, ctx.readTargetInput(this.targetInput));
   }
 }

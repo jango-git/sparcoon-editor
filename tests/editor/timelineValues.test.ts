@@ -9,7 +9,7 @@ import {
   setKeyframe,
   setLiveParam,
 } from "../../src/model/commands";
-import { createInitialState } from "../../src/model/editorState";
+import { createInitialState } from "../../src/model/defaultDocuments";
 import { emitterEntity, vfxMeshEntity } from "../../src/model/entity";
 import { Store } from "../../src/model/store";
 import { normalizeSource } from "../../src/persistence/loadState";

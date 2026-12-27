@@ -6,7 +6,7 @@ import { serializeGraph } from "../../src/domain/serialize";
 import { FXGraph } from "../../src/engine/core/FXGraph";
 import { FXGraphReconciler } from "../../src/engine/core/live/FXGraphReconciler";
 import type { FXRenderNode } from "../../src/engine/render/FXRenderNode";
-import { createDefaultVfxMesh } from "../../src/model/editorState";
+import { createDefaultVfxMesh } from "../../src/model/defaultDocuments";
 import { fullRenderRegistry } from "../helpers/stdRegistry";
 
 function liveGraph(editorGraph: EditorGraph): FXGraph<FXRenderNode> {

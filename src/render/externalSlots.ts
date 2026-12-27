@@ -1,8 +1,6 @@
 import type { FXRenderArtifact } from "sparcoon";
 
-import { paramUniformName } from "../engine/nodes-std/paramSupport.Internal";
-
-export const PARAM_SLOT_PREFIX = paramUniformName("");
+import { paramNameOfUniform } from "../engine/nodes-std/paramSupport.Internal";
 
 export interface ExternalSlot {
   readonly uniformName: string;
@@ -14,7 +12,7 @@ export function externalSlots(render: FXRenderArtifact): readonly ExternalSlot[]
   const slots: ExternalSlot[] = [];
   for (const [name, init] of Object.entries(render.uniforms)) {
     if ("external" in init && typeof init.external === "string") {
-      slots.push({ uniformName: name, paramName: init.external.slice(PARAM_SLOT_PREFIX.length) });
+      slots.push({ uniformName: name, paramName: paramNameOfUniform(init.external) });
     }
   }
   return slots;

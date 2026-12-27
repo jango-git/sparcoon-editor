@@ -69,17 +69,48 @@ export const fxUV = defineNode({
   build: ({ target }) => ({ uv: target.read("p_uv") }),
 });
 
-/** View-space distance from the camera to the particle, as a float source. */
+/**
+ * Distance from the camera. `"surface"` measures it to the point being shaded and is read in the
+ * fragment stage only. `"particle"` measures it to the particle's center, one value a particle, in
+ * either stage: `length(cameraPosition - position)` in the world, and through the view matrix in an
+ * emitter-space emitter, whose scale the distance keeps.
+ */
 export const fxCameraDistance = defineNode({
   type: "camera-distance",
   domain: "render",
-  stage: "fragment",
+  stage: "param",
   category: "source",
   inputs: {},
   outputs: { out: { type: "float" } },
-  params: {},
-  reads: ["p_cameraDistance"],
-  build: ({ target }) => ({ out: target.read("p_cameraDistance") }),
+  params: {
+    to: {
+      kind: "structural",
+      type: "enum",
+      options: ["surface", "particle"],
+      default: "surface",
+    },
+  },
+  reads: (params) =>
+    params["to"] === "particle"
+      ? ["PARTICLE_POSITION", "cameraPosition", "viewMatrix"]
+      : ["p_cameraDistance"],
+  build: ({ params, target, fn }) => {
+    if (params.to === "surface") {
+      return { out: target.read("p_cameraDistance") };
+    }
+    const position = target.read("PARTICLE_POSITION");
+    const toCamera =
+      target.simulationSpace === "emitter"
+        ? fn.swizzle(
+            fn.mul(
+              target.read("viewMatrix"),
+              fn.construct(FX_VALUE_TYPES.vec4, position, fn.lit(1)),
+            ),
+            "xyz",
+          )
+        : fn.sub(target.read("cameraPosition"), position);
+    return { out: fn.call("length", toCamera) };
+  },
 });
 
 /**

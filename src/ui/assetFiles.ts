@@ -7,10 +7,10 @@ import type {
   EnvironmentAsset,
   MeshAsset,
   SceneAsset,
-  SourceState,
   TextureAsset,
   VolumeAsset,
-} from "../model/editorState";
+} from "../model/assets";
+import type { SourceState } from "../model/editorState";
 import { encodeMeshGlb } from "../render/meshGeometryBaking";
 import { dataUrlBytes } from "../util/bytes";
 import { writeZip, type ZipEntry } from "../util/zip";

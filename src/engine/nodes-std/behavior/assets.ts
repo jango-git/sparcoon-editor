@@ -19,7 +19,7 @@ import type { FXExpr } from "../../core/ir/FXExpr";
 import { seedHashFunctionName } from "../../core/ir/noise/FXSeedHash.Internal";
 import type { FXExprBuilderApi, FXNodeDefinition } from "../../core/nodes/defineNode";
 import { defineNode } from "../../core/nodes/defineNode";
-import { FX_VALUE_TYPES } from "../../core/socket/FXValueType";
+import { FX_VALUE_TYPES, FX_VECTOR_COMPONENTS } from "../../core/socket/FXValueType";
 import {
   VELOCITY_SPACE_READS,
   worldToSimulation,
@@ -311,21 +311,16 @@ export const fxRandomSkinnedMeshPoint = defineNode({
           fn.construct(
             MAT4,
             ...[0, 1, 2, 3].map((column) =>
-              (["x", "y", "z", "w"] as const)
-                .map((slot) =>
-                  fn.mul(
-                    fn.call(
-                      fetch,
-                      table,
-                      fn.add(
-                        fn.mul(fn.swizzle(bones, slot), fn.lit(FX_BONE_TEXELS)),
-                        fn.lit(column),
-                      ),
-                    ),
-                    fn.swizzle(weights, slot),
+              FX_VECTOR_COMPONENTS.map((slot) =>
+                fn.mul(
+                  fn.call(
+                    fetch,
+                    table,
+                    fn.add(fn.mul(fn.swizzle(bones, slot), fn.lit(FX_BONE_TEXELS)), fn.lit(column)),
                   ),
-                )
-                .reduce((sum, term) => fn.add(sum, term)),
+                  fn.swizzle(weights, slot),
+                ),
+              ).reduce((sum, term) => fn.add(sum, term)),
             ),
           ),
         );

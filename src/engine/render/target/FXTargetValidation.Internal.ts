@@ -1,5 +1,7 @@
 import type { FXCompilerError } from "../../core/compiler/FXCompilerError";
 import {
+  duplicateInputError,
+  duplicateOutputError,
   IDENTIFIER_PATTERN,
   isRecord,
   isValueTypeShape,
@@ -121,11 +123,7 @@ export function validateRenderTargetSemantics(target: FXTarget): FXCompilerError
       errors.push(inputTypeError);
     }
     if (seenInputs.has(input.name)) {
-      errors.push({
-        code: "duplicate-target-input",
-        message: `target "${target.name}" declares input "${input.name}" more than once`,
-        params: { targetName: target.name, inputName: input.name },
-      });
+      errors.push(duplicateInputError(target.name, input.name));
     }
     seenInputs.add(input.name);
     for (const stage of input.stages) {
@@ -160,11 +158,7 @@ export function validateRenderTargetSemantics(target: FXTarget): FXCompilerError
   const seenOutputs = new Set<string>();
   for (const output of target.outputs) {
     if (seenOutputs.has(output.slot)) {
-      errors.push({
-        code: "duplicate-target-output",
-        message: `target "${target.name}" declares output slot "${output.slot}" more than once`,
-        params: { targetName: target.name, outputSlot: output.slot },
-      });
+      errors.push(duplicateOutputError(target.name, output.slot));
     }
     seenOutputs.add(output.slot);
     const outputTypeError = valueTypeError(target.name, output.type, `output "${output.slot}"`);

@@ -11,7 +11,7 @@ import {
   type VolumeBakeResult,
   type VolumeBakeSettings,
 } from "../../src/domain/volumeBake";
-import type { BakedMeshGeometry } from "../../src/model/editorState";
+import type { BakedMeshGeometry } from "../../src/model/assets";
 import { bakeGeometryArrays } from "../../src/render/meshGeometryBaking";
 
 const sphere = (): BakedMeshGeometry => bakeGeometryArrays(new SphereGeometry(0.5, 48, 24));

@@ -13,7 +13,7 @@ import {
   insertRouteOnConnection,
   nextIdentifier,
 } from "../../src/model/commands";
-import { createInitialState } from "../../src/model/editorState";
+import { createInitialState } from "../../src/model/defaultDocuments";
 import { selectRenderGraph } from "../../src/model/selectors";
 import { Store } from "../../src/model/store";
 

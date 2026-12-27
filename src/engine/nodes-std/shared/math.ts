@@ -2,9 +2,9 @@ import type { FXExpr } from "../../core/ir/FXExpr";
 import type { FXExprBuilderApi, FXNodeDefinition } from "../../core/nodes/defineNode";
 import { defineNode } from "../../core/nodes/defineNode";
 import type { FXGLSLTypeName } from "../../core/socket/FXValueType";
-import { NUMERIC_VALUE_TYPES } from "../../core/socket/FXValueType";
+import { FX_VECTOR_COMPONENTS, NUMERIC_VALUE_TYPES } from "../../core/socket/FXValueType";
 import { fxColorRamp, fxCombineColor, fxHslAdjust, fxSplitColor } from "./color";
-import { fxRamp } from "./curveBake";
+import { fxRamp } from "./curve";
 import { fxCurlNoise, fxHash, fxNoise, fxVoronoi } from "./noise";
 
 /**
@@ -87,8 +87,6 @@ const UNARY_OPERATIONS: readonly FXUnaryOperation[] = [
   "saturate",
   "normalize",
 ];
-
-const COMPONENTS = ["x", "y", "z", "w"] as const;
 
 function binaryExpr(operation: string, a: FXExpr, b: FXExpr, fn: FXExprBuilderApi): FXExpr {
   switch (operation as FXBinaryOperation) {
@@ -429,7 +427,7 @@ export const fxSplit = defineNode({
   params: {},
   build: ({ inputs, resolvedT, fn }) => {
     const output: Record<string, FXExpr> = {};
-    for (const component of COMPONENTS.slice(0, resolvedT.components)) {
+    for (const component of FX_VECTOR_COMPONENTS.slice(0, resolvedT.components)) {
       output[component] = fn.swizzle(inputs["v"], component);
     }
     return output;
@@ -461,7 +459,7 @@ export const fxCombine = defineNode({
   },
   build: ({ inputs, resolvedT, fn }) => {
     const parts: FXExpr[] = [];
-    for (const component of COMPONENTS.slice(0, resolvedT.components)) {
+    for (const component of FX_VECTOR_COMPONENTS.slice(0, resolvedT.components)) {
       parts.push(inputs[component]);
     }
     return { out: fn.construct(resolvedT, ...parts) };

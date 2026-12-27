@@ -8,6 +8,8 @@ export interface PreviewOptions {
   readonly webgl2?: boolean;
   /** The content library's assets, by name. */
   readonly assets?: () => PreviewAssets;
+  /** Whether the project ships no Baseline tier, asked on each sync. */
+  readonly isWebGL2Only?: () => boolean;
 }
 
 const created: SceneEmitters[] = [];
@@ -31,6 +33,7 @@ export function createPreview(options: PreviewOptions = {}): SceneEmitters {
     "baseline",
     () => 0,
     options.assets ?? ((): PreviewAssets => NO_PREVIEW_ASSETS),
+    options.isWebGL2Only,
   );
   created.push(emitters);
   return emitters;

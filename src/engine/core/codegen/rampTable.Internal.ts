@@ -1,10 +1,11 @@
-import type { FXExpr, FXRampExpr } from "../ir/FXExpr";
+import type { FXExpr, FXRampExpr, FXRampPiece } from "../ir/FXExpr";
 import { pureRaw } from "../ir/FXExprBuilder";
+import { componentSwizzle } from "../socket/FXValueType";
 import { CONSTANT_VECTOR_COMPONENTS, type FXConstantArray } from "./constantStorage.Internal";
 
 /**
  * What the length of a ramp array is a multiple of, in vectors. The length is in the code, so
- * programs whose ramps have about as many knots share it, at the cost of the vectors left empty.
+ * programs whose ramps have about as many pieces share it, at the cost of the vectors left empty.
  */
 const LENGTH_STEP = 32;
 
@@ -30,25 +31,19 @@ export class FXRampTable {
     return [...this.usedFunctions];
   }
 
-  /** Adds `expr`'s numbers and gives its range: its first vector, and how many segments it has. */
-  public add({ type, start, segments }: FXRampExpr): readonly [number, number] {
+  /** Adds `expr`'s numbers and gives its range: its first vector, and how many pieces it has. */
+  public add({ type, start, pieces }: FXRampExpr): readonly [number, number] {
     const first = this.numbers.length / CONSTANT_VECTOR_COMPONENTS;
     if (type.components === 1) {
-      segments.forEach(({ position, inverseSpan, value }, index) => {
-        this.push([position, inverseSpan, value[0] ?? 0, index === 0 ? (start[0] ?? 0) : 0]);
-      });
+      this.addScalar(start[0] ?? 0, pieces);
     } else {
-      this.push(start);
-      for (const { position, inverseSpan, value } of segments) {
-        this.push([position, inverseSpan]);
-        this.push(value);
-      }
+      this.addVector(start, pieces);
     }
-    return [first, segments.length];
+    return [first, pieces.length];
   }
 
   /** The value at `t` of `expr`, whose range `range` reads. */
-  public read({ type, segments }: FXRampExpr, t: FXExpr, range: FXExpr): FXExpr {
+  public read({ type, pieces }: FXRampExpr, t: FXExpr, range: FXExpr): FXExpr {
     const scalar = type.components === 1;
     const functionName = `${scalar ? "fxRamp" : "fxVectorRamp"}${this.name}`;
     this.usedFunctions.add(
@@ -57,8 +52,32 @@ export class FXRampTable {
     const swizzle =
       scalar || type.components === CONSTANT_VECTOR_COMPONENTS
         ? ""
-        : `.${"xyzw".slice(0, type.components)}`;
-    return pureRaw(type, "glsl", `${functionName}($0, $1)${swizzle}`, segments.length, t, range);
+        : `.${componentSwizzle(0, type.components)}`;
+    return pureRaw(type, "glsl", `${functionName}($0, $1)${swizzle}`, pieces.length, t, range);
+  }
+
+  /** Two vectors a piece: its span and the first two powers, then the third and the value before. */
+  private addScalar(start: number, pieces: readonly FXRampPiece[]): void {
+    let before = start;
+    for (const { position, inverseSpan, coefficients } of pieces) {
+      requireDegree(coefficients.length, 3);
+      const [first = 0, second = 0, third = 0] = coefficients.map(([value = 0]) => value);
+      this.push([position, inverseSpan, first, second]);
+      this.push([third, before]);
+      before += first + second + third;
+    }
+  }
+
+  /** The start, then two vectors a piece: its span, and the value past it. */
+  private addVector(start: readonly number[], pieces: readonly FXRampPiece[]): void {
+    this.push(start);
+    let before = start;
+    for (const { position, inverseSpan, coefficients } of pieces) {
+      requireDegree(coefficients.length, 1);
+      before = before.map((value, channel) => value + (coefficients[0]?.[channel] ?? 0));
+      this.push([position, inverseSpan]);
+      this.push(before);
+    }
   }
 
   /** Adds one vector, the components `values` lacks zero. */
@@ -69,36 +88,45 @@ export class FXRampTable {
   }
 }
 
+/** Every ramp of a width is stored in one form, so that the code does not depend on its numbers. */
+function requireDegree(degree: number, stored: number): void {
+  if (degree > stored) {
+    throw new Error(
+      `FXRampTable: a piece of degree ${String(degree)} does not fit the stored ${String(stored)}`,
+    );
+  }
+}
+
 /**
- * The scalar ramp of `range` in `array` at `t`: a vector a segment, its position, inverse span and
- * value, the first one's fourth component the start. Segments lie in order, so the first one past
- * `t` ends it: it and the rest would leave the value as it is.
+ * The scalar ramp of `range` in `array` at `t`: the cubic of the last piece `t` is past, or of the
+ * first one, over the value before it. See `addScalar` for the vectors.
  */
 function scalarRampGLSL(functionName: string, array: string): string {
   return `float ${functionName}(float t, vec2 range) {
-  int first = int(range.x);
-  int end = first + int(range.y);
-  float value = ${array}[first].w;
-  for (int i = first; i < end; i++) {
-    vec4 segment = ${array}[i];
-    if (t <= segment.x) break;
-    value = mix(value, segment.z, clamp((t - segment.x) * segment.y, 0.0, 1.0));
+  int piece = int(range.x);
+  int end = piece + 2 * int(range.y);
+  for (int next = piece + 2; next < end; next += 2) {
+    if (t <= ${array}[next].x) break;
+    piece = next;
   }
-  return value;
+  vec4 head = ${array}[piece];
+  vec4 tail = ${array}[piece + 1];
+  float u = clamp((t - head.x) * head.y, 0.0, 1.0);
+  return tail.y + ((tail.x * u + head.w) * u + head.z) * u;
 }`;
 }
 
-/** The same of a vector ramp: the start, then two vectors a segment, its span and its value. */
+/** The same of a vector ramp, whose pieces are lines. See `addVector` for the vectors. */
 function vectorRampGLSL(functionName: string, array: string): string {
   return `vec4 ${functionName}(float t, vec2 range) {
-  int first = int(range.x);
-  int end = first + 2 * int(range.y);
-  vec4 value = ${array}[first];
-  for (int i = first + 1; i < end; i += 2) {
-    vec4 segment = ${array}[i];
-    if (t <= segment.x) break;
-    value = mix(value, ${array}[i + 1], clamp((t - segment.x) * segment.y, 0.0, 1.0));
+  int piece = int(range.x) + 1;
+  int end = piece + 2 * int(range.y);
+  for (int next = piece + 2; next < end; next += 2) {
+    if (t <= ${array}[next].x) break;
+    piece = next;
   }
-  return value;
+  vec4 span = ${array}[piece];
+  float u = clamp((t - span.x) * span.y, 0.0, 1.0);
+  return mix(${array}[piece - 1], ${array}[piece + 1], u);
 }`;
 }

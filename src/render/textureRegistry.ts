@@ -7,7 +7,7 @@
 import type { ColorSpace, Texture } from "three";
 import { DataTexture, NoColorSpace, SRGBColorSpace, TextureLoader } from "three";
 
-import { type TextureAsset, type TextureContent, textureContentOf } from "../model/editorState";
+import { type TextureAsset, type TextureContent, textureContentOf } from "../model/assets";
 import type { AssetDecodes } from "./assetDecodes";
 import { LibraryCache } from "./libraryCache";
 

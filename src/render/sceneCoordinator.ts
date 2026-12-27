@@ -34,6 +34,7 @@ import {
   viewDirection,
   worldCenter,
 } from "./cameraFraming";
+import { compareBlendedItems } from "./drawOrder";
 import { EDITOR_GIZMO_LAYER, EDITOR_OVERLAY_LAYER, EDITOR_SCENE_LAYER } from "./editorOverlay";
 import { EffectPass, type EffectShot, type EffectShotOptions } from "./effectPass";
 import { SceneEnvironment } from "./environment";
@@ -171,6 +172,7 @@ export class SceneCoordinator {
   ) {
     this.renderer = createSceneRenderer(canvas, renderBackend);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setTransparentSort(compareBlendedItems);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFSoftShadowMap;
     this.depthPass = new SceneDepthPass(this.renderer, this.scene);

@@ -2,7 +2,7 @@ import { FX_AGE, FX_CORE_LIFECYCLE, FX_LIFETIME } from "sparcoon";
 
 import { glslFloat } from "../core/codegen/printGLSL.Internal";
 import type { FXValidatableOutput } from "../core/compiler/FXValidation.Internal";
-import { FX_VALUE_TYPES } from "../core/socket/FXValueType";
+import { FX_VALUE_TYPES, FX_VECTOR_COMPONENTS } from "../core/socket/FXValueType";
 import { bufferAccess } from "./FXKernelShared.Internal";
 
 /**
@@ -66,11 +66,9 @@ export function deadSlotJS(): string {
   return `${bufferAccess(FX_CORE_LIFECYCLE, FX_AGE)} >= ${bufferAccess(FX_CORE_LIFECYCLE, FX_LIFETIME)}`;
 }
 
-const COMPONENTS = ["x", "y", "z", "w"] as const;
-
 /** The GLSL test of a dead slot, read from the lifecycle input; see {@link deadSlotJS}. */
 export function deadSlotGLSL(lifecycleIn: string): string {
-  return `${lifecycleIn}.${COMPONENTS[FX_AGE]} >= ${lifecycleIn}.${COMPONENTS[FX_LIFETIME]}`;
+  return `${lifecycleIn}.${FX_VECTOR_COMPONENTS[FX_AGE]} >= ${lifecycleIn}.${FX_VECTOR_COMPONENTS[FX_LIFETIME]}`;
 }
 
 /** The GLSL age of a newborn of `birthAge`: killed when `kill` says so (if bound), against the
@@ -83,7 +81,7 @@ export function bornLifecycleAgeGLSL(
   if (kill === undefined) {
     return birthAge;
   }
-  const lifetime = `${lifecycleOut}.${COMPONENTS[FX_LIFETIME]}`;
+  const lifetime = `${lifecycleOut}.${FX_VECTOR_COMPONENTS[FX_LIFETIME]}`;
   return `(${kill} > ${glslFloat(FX_KILL_THRESHOLD)} ? max(${birthAge}, ${lifetime}) : ${birthAge})`;
 }
 
@@ -93,10 +91,10 @@ export function agedLifecycleAgeGLSL(
   deltaTime: string,
   kill: string | undefined,
 ): string {
-  const age = `${lifecycleIn}.${COMPONENTS[FX_AGE]}`;
+  const age = `${lifecycleIn}.${FX_VECTOR_COMPONENTS[FX_AGE]}`;
   if (kill === undefined) {
     return `${age} + ${deltaTime}`;
   }
-  const lifetime = `${lifecycleIn}.${COMPONENTS[FX_LIFETIME]}`;
+  const lifetime = `${lifecycleIn}.${FX_VECTOR_COMPONENTS[FX_LIFETIME]}`;
   return `(${kill} > ${glslFloat(FX_KILL_THRESHOLD)} ? max(${age}, ${lifetime}) : ${age}) + ${deltaTime}`;
 }

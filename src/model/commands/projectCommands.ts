@@ -26,9 +26,27 @@ export function setProjectName(store: Store, name: string): void {
 
 /** Whether the TypeScript export shares GPU programs (see `SourceState.sharedPrograms`). */
 export function setSharedPrograms(store: Store, shared: boolean): void {
-  const { sharedPrograms, ...source } = store.getSource();
-  if ((sharedPrograms === true) === shared) {
+  setExportFlag(store, "sharedPrograms", shared, "view");
+}
+
+/**
+ * Whether the TypeScript export runs on WebGL2 only (see `SourceState.webgl2Only`). Structural,
+ * because the preview's warnings about WebGL1 come and go with it.
+ */
+export function setWebGL2Only(store: Store, only: boolean): void {
+  setExportFlag(store, "webgl2Only", only, "structural");
+}
+
+/** Sets a flag of the project that is present only when on. */
+function setExportFlag(
+  store: Store,
+  flag: "sharedPrograms" | "webgl2Only",
+  on: boolean,
+  kind: "structural" | "view",
+): void {
+  const { [flag]: current, ...rest } = store.getSource();
+  if ((current === true) === on) {
     return;
   }
-  store.commit(shared ? { ...source, sharedPrograms: true } : source, "view");
+  store.commit(on ? { ...store.getSource(), [flag]: true } : rest, kind);
 }

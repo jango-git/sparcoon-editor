@@ -207,6 +207,37 @@
   height: var(--row-height);
 }
 
+/* Reordering an emitter by its label: its rows fade, and a line marks where they would go. Drawn
+   over the row's label and lane. */
+.timeline-row.is-moving {
+  opacity: 0.5;
+}
+
+.timeline-row.is-drop-before,
+.timeline-row.is-drop-after {
+  position: relative;
+}
+
+.timeline-row.is-drop-before::before,
+.timeline-row.is-drop-after::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--accent);
+  z-index: 5;
+  pointer-events: none;
+}
+
+.timeline-row.is-drop-before::before {
+  top: 0;
+}
+
+.timeline-row.is-drop-after::after {
+  bottom: 0;
+}
+
 /* Filler row: grows to fill the space below the last object so the lane visual (ticks +
    gutters + caret) and its click/marquee/pan interactions continue to the bottom of the panel. */
 .timeline-row--filler {

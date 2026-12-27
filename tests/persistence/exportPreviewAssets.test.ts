@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { createDefaultEmitter, createInitialState } from "../../src/model/editorState";
+import { createDefaultEmitter, createInitialState } from "../../src/model/defaultDocuments";
 import { emitProjectModule } from "../../src/persistence/exportTypeScript";
 
 describe("the TypeScript export", () => {

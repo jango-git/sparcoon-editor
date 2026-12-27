@@ -21,6 +21,7 @@ import {
 } from "sparcoon";
 import { FX_RENDER_BUDGET_MINIMUMS, fxPackedShape, packedVectors } from "sparcoon/editor";
 
+import { componentSwizzle } from "../core/socket/FXValueType";
 import { FX_INHERIT_VECTOR_COMPONENTS } from "./FXInherit";
 
 export interface FXKernelUniform {
@@ -54,7 +55,7 @@ export function inheritedUniform(stride: number): FXKernelUniform | undefined {
 export function inheritedUniformRead(offset: number, components: number): string {
   const element = Math.floor(offset / FX_INHERIT_VECTOR_COMPONENTS);
   const first = offset % FX_INHERIT_VECTOR_COMPONENTS;
-  const swizzle = "xyzw".slice(first, first + components);
+  const swizzle = componentSwizzle(first, components);
   return `${FX_TRANSFORM_FEEDBACK_INHERITED_UNIFORM}[${element.toString()}].${swizzle}`;
 }
 

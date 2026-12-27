@@ -8,14 +8,14 @@ import { registerManualBehaviorNodes } from "../../src/engine/behavior/nodes/FXM
 import { FXGraph } from "../../src/engine/core/FXGraph";
 import { FXGraphReconciler } from "../../src/engine/core/live/FXGraphReconciler";
 import { FXNodeRegistry } from "../../src/engine/core/live/FXNodeRegistry";
-import { compileToArtifacts } from "../../src/engine/emit/compileToArtifacts";
 import {
   registerStandardBehaviorNodes,
   registerStandardRenderNodes,
 } from "../../src/engine/nodes-std/index";
 import type { FXRenderNode } from "../../src/engine/render/FXRenderNode";
 import { registerManualRenderNodes } from "../../src/engine/render/nodes/FXManualRenderNodes";
-import { createDefaultEmitter, createInitialState } from "../../src/model/editorState";
+import { createDefaultEmitter, createInitialState } from "../../src/model/defaultDocuments";
+import { compileToArtifacts } from "../helpers/compileToArtifacts";
 
 /**
  * The seeded starter emitter must actually render - otherwise the preview is empty.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { MeshAsset, TextureAsset } from "../../src/model/editorState";
+import type { MeshAsset, TextureAsset } from "../../src/model/assets";
 import type { BlobBackend } from "../../src/persistence/assetBlobStore";
 import {
   BlobSync,

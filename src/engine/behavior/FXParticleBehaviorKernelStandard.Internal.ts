@@ -20,6 +20,7 @@ import { withoutDeadLocals } from "../core/codegen/liveness.Internal";
 import { type FXKernelOperations, localsOperationCount } from "../core/codegen/operations.Internal";
 import { printGLSLStandard } from "../core/codegen/printGLSLStandard.Internal";
 import { FXProgramConstants } from "../core/codegen/programConstants.Internal";
+import { withRampsInCode } from "../core/codegen/rampLocals.Internal";
 import { classifyRates } from "../core/codegen/rates.Internal";
 import { type FXProgramNames, programNames } from "../core/codegen/uniqueName.Internal";
 import {
@@ -43,7 +44,7 @@ import { refNamesIn } from "../core/ir/visit.Internal";
 import { FX_ASSET_KINDS, type FXAssetKind } from "../core/nodes/FXAssetKind";
 import { socketRefKey } from "../core/socket/FXSocket";
 import type { FXValueType } from "../core/socket/FXValueType";
-import { FX_VALUE_TYPES } from "../core/socket/FXValueType";
+import { FX_VALUE_TYPES, FX_VECTOR_COMPONENTS } from "../core/socket/FXValueType";
 import type { FXBehaviorNode } from "./FXBehaviorNode";
 import { FXBehaviorPhase } from "./FXBehaviorPhase";
 import type {
@@ -85,12 +86,7 @@ import type { FXEmitterTransformField, FXKernelHostParameter } from "./FXParticl
  * fused by `FXKernelBuildStandard.Internal.ts`.
  */
 
-/** GLSL-safe swizzle channel for offset `0..3`. */
-const SWIZZLE_CHANNELS = ["x", "y", "z", "w"] as const;
-
 const FLOAT = FX_VALUE_TYPES.float;
-
-const VEC_COMPONENT_NAMES = ["x", "y", "z", "w"] as const;
 
 /**
  * Core registry only. A JS-only function (`sampleLut`) then throws "unknown function" at build time
@@ -313,7 +309,10 @@ class FXKernelStateStandard {
     }));
     const kill = killVariable === undefined ? undefined : read(killVariable);
     const [locals = []] = lifted.stages;
-    const body = (this.constants?.take(locals, roots.map(read)) ?? locals).map((local) => {
+    const stored =
+      this.constants?.take(locals, roots.map(read)) ??
+      withRampsInCode(locals, () => this.uniqueName());
+    const body = stored.map((local) => {
       const { code, helpers } = printGLSLStandard(local.expr, FX_FUNCTIONS, (candidate) =>
         resolveKernelRefStandard(target, candidate),
       );
@@ -463,7 +462,7 @@ class FXParticleKernelContextStandard
     }
     const components = value as readonly number[];
     const handles = components.map((component, i) =>
-      this.allocateBinding({ value: component, hint: `${hint}${VEC_COMPONENT_NAMES[i]}` }),
+      this.allocateBinding({ value: component, hint: `${hint}${FX_VECTOR_COMPONENTS[i]}` }),
     );
     return {
       expr: construct(type, ...handles.map((handle) => ref("binding", handle.name, FLOAT))),
@@ -568,7 +567,7 @@ function buildPhaseStandard(
       });
     } else {
       output.offsets.forEach((offset, i) => {
-        writes.push({ buffer, offset, variable, channel: SWIZZLE_CHANNELS[i] });
+        writes.push({ buffer, offset, variable, channel: FX_VECTOR_COMPONENTS[i] });
       });
     }
   }
@@ -716,5 +715,5 @@ function resolveTargetInputStandard(target: FXKernelTarget, name: string): strin
       `resolveTargetInputStandard: input "${name}" has no offset for a single-component read`,
     );
   }
-  return `${attributeName}.${SWIZZLE_CHANNELS[offset]}`;
+  return `${attributeName}.${FX_VECTOR_COMPONENTS[offset]}`;
 }

@@ -1,10 +1,11 @@
 /**
  * The Import/Export block of the Content sheet: full-height, borderless, grouped top-down - name,
- * JSON import/export, the TypeScript and asset zip exports, the shared programs switch, the sprite
- * sheet bake, the Unity and Cocos Creator import with the effects it found, then the bundled
+ * JSON import/export, the TypeScript and asset zip exports, the TypeScript export's switches, the
+ * sprite sheet bake, the Unity and Cocos Creator import with the effects it found, then the bundled
  * Examples list last.
  */
 
+import { errorText } from "../engine/core/errorText";
 import { t, type TKey } from "../i18n";
 import {
   type ImportedProject,
@@ -12,7 +13,7 @@ import {
   importParticleFiles,
   isImportFile,
 } from "../import/particleImport";
-import { setProjectName, setSharedPrograms } from "../model/commands";
+import { setProjectName, setSharedPrograms, setWebGL2Only } from "../model/commands";
 import type { SourceState } from "../model/editorState";
 import type { Store } from "../model/store";
 import { compileProject, projectUniformUsage } from "../persistence/exportCompile";
@@ -126,12 +127,14 @@ export function exportBlock(
   );
   spriteSheetButton.addEventListener("click", onBakeSpriteSheet);
 
+  const webgl2Only = exportSwitch(store, "webgl2Only", "content.webgl2OnlyTip", setWebGL2Only);
   const shared = sharedProgramsField(store);
   const imported = importedList(context);
   const form = createElement("div", { className: "content-export__form" }, [
     nameField,
     jsonRow,
     createElement("div", { className: "content-export__row" }, [typeScriptButton, zipButton]),
+    webgl2Only.element,
     shared.element,
     spriteSheetButton,
     imported.title,
@@ -145,10 +148,33 @@ export function exportBlock(
     if (document.activeElement !== nameInput) {
       nameInput.value = store.getSource().name;
     }
+    webgl2Only.sync();
     shared.sync();
   };
 
   return { element: createElement("div", { className: "content-export" }, [title, form]), sync };
+}
+
+/** The switch of one setting of the TypeScript export, `field` of the project. */
+function exportSwitch(
+  store: Store,
+  field: "sharedPrograms" | "webgl2Only",
+  tipKey: TKey,
+  set: (store: Store, on: boolean) => void,
+): { element: HTMLElement; sync: () => void } {
+  const isOn = (): boolean => store.getSource()[field] === true;
+  const title = t(`content.${field}`);
+  const control = createSwitchControl({
+    title,
+    description: t(tipKey),
+    value: isOn(),
+    onChange: (on) => set(store, on),
+  });
+  const element = createElement("div", { className: "content-export__switch" }, [
+    createElement("span", { className: "content-export__label", textContent: title }),
+    control.element,
+  ]);
+  return { element, sync: () => control.set(isOn()) };
 }
 
 /**
@@ -157,15 +183,15 @@ export function exportBlock(
  */
 function sharedProgramsField(store: Store): { element: HTMLElement; sync: () => void } {
   const usage = createElement("span", { className: "content-export__label" });
-  const control = createSwitchControl({
-    title: t("content.sharedPrograms"),
-    description: t("content.sharedProgramsTip"),
-    value: store.getSource().sharedPrograms === true,
-    onChange: (on) => {
-      setSharedPrograms(store, on);
+  const control = exportSwitch(
+    store,
+    "sharedPrograms",
+    "content.sharedProgramsTip",
+    (target, on) => {
+      setSharedPrograms(target, on);
       sync();
     },
-  });
+  );
   let shown: SourceState | undefined;
   const sync = (): void => {
     const source = store.getSource();
@@ -173,19 +199,13 @@ function sharedProgramsField(store: Store): { element: HTMLElement; sync: () => 
       return;
     }
     shown = source;
-    control.set(source.sharedPrograms === true);
+    control.sync();
     const text = source.sharedPrograms === true ? uniformUsageText(source) : "";
     usage.textContent = text;
     usage.hidden = text === "";
   };
   const element = createElement("div", { className: "content-export__field" }, [
-    createElement("div", { className: "content-export__switch" }, [
-      createElement("span", {
-        className: "content-export__label",
-        textContent: t("content.sharedPrograms"),
-      }),
-      control.element,
-    ]),
+    control.element,
     usage,
   ]);
   return { element, sync };
@@ -197,7 +217,7 @@ function uniformUsageText(source: SourceState): string {
     const usage = projectUniformUsage(compileProject(source));
     return usage === undefined ? "" : t("content.sharedProgramsUsage", { ...usage });
   } catch (error) {
-    return error instanceof Error ? error.message : String(error);
+    return errorText(error);
   }
 }
 
@@ -243,7 +263,7 @@ async function exportZip(store: Store): Promise<void> {
 }
 
 function reportExportError(labelKey: TKey, error: unknown): void {
-  window.alert(`${t(labelKey)}: ${error instanceof Error ? error.message : String(error)}`);
+  window.alert(`${t(labelKey)}: ${errorText(error)}`);
 }
 
 /** Reads a picked JSON file and replaces the document (viewport settings reset included - see

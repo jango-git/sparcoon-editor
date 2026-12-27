@@ -4,7 +4,6 @@
  * Viewport and Timeline only - the graph owns its own editing keys.
  */
 
-import { frameOf, timeOfFrame } from "../model/frames";
 import type { Store } from "../model/store";
 import type { TransportStore } from "../model/transport";
 import type { EditorContext } from "./editorContext";
@@ -12,6 +11,7 @@ import type { HotkeyRouter } from "./focus/hotkeyRouter";
 import type { Keymap } from "./focus/keymap";
 import { EditorPanel } from "./focus/panelFocus";
 import { saveProjectJson } from "./projectExportPanel";
+import { stepFrame } from "./stepFrame";
 
 export function installHotkeys(
   router: HotkeyRouter,
@@ -58,11 +58,4 @@ function transportKeymap(store: Store, transport: TransportStore): Keymap {
     { code: "ArrowLeft", run: () => stepFrame(store, transport, -1) },
     { code: "ArrowRight", run: () => stepFrame(store, transport, 1) },
   ];
-}
-
-/** Nudges the playhead by whole frames, clamped at the timeline start (seek clamps the end). */
-function stepFrame(store: Store, transport: TransportStore, delta: number): void {
-  const fps = store.getSource().timeline.fps;
-  const frame = frameOf(transport.getTime(), fps);
-  transport.seek(timeOfFrame(Math.max(0, frame + delta), fps));
 }

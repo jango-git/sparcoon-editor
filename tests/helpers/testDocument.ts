@@ -1,10 +1,10 @@
+import { STUDIO_SCENE_NAME } from "../../src/model/assets";
 import {
   createDefaultEmitter,
   createDefaultVfx,
   DEFAULT_TIMELINE,
-  type EditorState,
-  STUDIO_SCENE_NAME,
-} from "../../src/model/editorState";
+} from "../../src/model/defaultDocuments";
+import type { EditorState } from "../../src/model/editorState";
 
 /**
  * A document with one real, compilable starter emitter (constant albedo + billboard transform,

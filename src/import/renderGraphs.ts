@@ -7,12 +7,14 @@ import { FX_TRAIL_MAX_FRAMES } from "sparcoon/editor";
 
 import type { EditorGraph } from "../domain/graphModel";
 import { GraphKind } from "../domain/nodePalette";
+import { RENDER_MODE_PARAM_KEY } from "../domain/renderMode";
+import { RENDER_DRAW_PARTICLES_PARAM } from "../domain/sinkMeta";
 import {
-  RENDER_DRAW_PARTICLES_PARAM,
-  RENDER_MODE_PARAM_KEY,
+  MIN_TRAIL_INTERVAL,
   TRAIL_FRAMES_PARAM_KEY,
   TRAIL_INTERVAL_PARAM_KEY,
-} from "../domain/sinkMeta";
+} from "../domain/stripSinks";
+import { FX_VECTOR_COMPONENTS } from "../engine/core/socket/FXValueType";
 import {
   GraphBuilder,
   type InputValue,
@@ -50,8 +52,6 @@ import { isZeroScalar, linearColor, scalarBounds, scalarMean } from "./values";
 
 /** The points a trail is sampled at per second, at most. */
 const TRAIL_SAMPLE_RATE = 30;
-/** The trail sink's shortest sample interval, in seconds. */
-const MIN_TRAIL_INTERVAL = 0.001;
 
 export function renderGraphOf(
   system: ParticleSystem,
@@ -471,9 +471,7 @@ function bindSurface(
  */
 function bindPremultiplied(builder: GraphBuilder, surface: SocketRef): void {
   const parts = builder.add("split", { v: surface });
-  const [red, green, blue, alpha] = (["x", "y", "z", "w"] as const).map((key) =>
-    socket(parts, key),
-  );
+  const [red, green, blue, alpha] = FX_VECTOR_COMPONENTS.map((key) => socket(parts, key));
   const maximum = (a: InputValue, b: InputValue): SocketRef =>
     builder.value("binary-op", { a, b }, { op: "max" });
   const opacity = maximum(

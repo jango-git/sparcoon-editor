@@ -3,7 +3,13 @@ import { swizzle } from "../ir/FXExprBuilder";
 import { FX_FUNCTIONS, isElementwiseFunction } from "../ir/FXFunctions.Internal";
 import { childrenOf, withChildren } from "../ir/visit.Internal";
 import type { FXValueType } from "../socket/FXValueType";
-import { FX_VALUE_TYPES, isMatrixType, isNumericType } from "../socket/FXValueType";
+import {
+  componentIndex,
+  FX_VALUE_TYPES,
+  FX_VECTOR_COMPONENTS,
+  isMatrixType,
+  isNumericType,
+} from "../socket/FXValueType";
 import type { FXTypedLocal } from "./drawStage.Internal";
 
 /**
@@ -163,11 +169,9 @@ interface FXLocalResolver {
   read(reference: Extract<FXExpr, { kind: "ref" }>, channels: readonly number[]): FXExpr;
 }
 
-const SWIZZLE_CHANNELS = "xyzw";
-
 /** The component indices a swizzle's `channels` (`"xyzw"` letters) name. */
 export function componentIndices(channels: string): number[] {
-  return [...channels].map((channel) => SWIZZLE_CHANNELS.indexOf(channel));
+  return [...channels].map(componentIndex);
 }
 
 function allOf(type: FXValueType): number[] {
@@ -198,7 +202,7 @@ export function pickComponents(expr: FXExpr, channels: readonly number[]): FXExp
   if (isWhole(expr.type, channels)) {
     return expr;
   }
-  return swizzle(expr, channels.map((channel) => SWIZZLE_CHANNELS.charAt(channel)).join(""));
+  return swizzle(expr, channels.map((channel) => FX_VECTOR_COMPONENTS[channel]).join(""));
 }
 
 /**
@@ -270,7 +274,10 @@ function projectParts(expr: FXExpr, channels: readonly number[], resolve: FXLoca
         type: width,
         t: project(expr.t, [0], resolve),
         start: pick(expr.start),
-        segments: expr.segments.map((segment) => ({ ...segment, value: pick(segment.value) })),
+        pieces: expr.pieces.map((piece) => ({
+          ...piece,
+          coefficients: piece.coefficients.map(pick),
+        })),
       };
     }
     case "select":

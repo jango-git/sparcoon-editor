@@ -6,6 +6,7 @@
  */
 
 import type { FXCompilerError } from "../engine/core/compiler/FXCompilerError";
+import { DEFAULT_LOCALE, loadDictionaryPair } from "./dictionaryFiles";
 import { interpolate } from "./interpolate";
 
 interface CompilerErrorEntry {
@@ -14,35 +15,16 @@ interface CompilerErrorEntry {
 
 type CompilerErrorDictionary = Readonly<Record<string, CompilerErrorEntry>>;
 
-const DEFAULT_LOCALE = "en";
-
 let activeLocale = DEFAULT_LOCALE;
 let activeDictionary: CompilerErrorDictionary = {};
 let fallbackDictionary: CompilerErrorDictionary = {};
 
-async function loadCompilerErrorDictionary(code: string): Promise<CompilerErrorDictionary> {
-  const url = new URL(`locales/errors.${code}.json`, import.meta.url);
-  const response = await fetch(url);
-  if (!response.ok) {
-    throw new Error(`Failed to load compiler-error text "${code}": ${response.status}`);
-  }
-  return (await response.json()) as CompilerErrorDictionary;
-}
-
 /** Must be awaited before any resolver call - see {@link initGraphText}, which calls this. */
 export async function initCompilerErrors(locale: string): Promise<void> {
-  const [fallback, current] = await Promise.all([
-    loadCompilerErrorDictionary(DEFAULT_LOCALE),
-    locale === DEFAULT_LOCALE
-      ? Promise.resolve(undefined)
-      : loadCompilerErrorDictionary(locale).catch((error: unknown) => {
-          console.warn(error);
-          return undefined;
-        }),
-  ]);
+  const pair = await loadDictionaryPair<CompilerErrorDictionary>("errors.", locale);
   activeLocale = locale;
-  fallbackDictionary = fallback;
-  activeDictionary = current ?? fallback;
+  fallbackDictionary = pair.fallback;
+  activeDictionary = pair.active;
 }
 
 /** The text for `error`: the localized entry for its `code` (active, then English dictionary),

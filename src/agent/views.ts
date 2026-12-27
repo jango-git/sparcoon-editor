@@ -11,15 +11,16 @@ import { bindingSinkId } from "../domain/graphEdges";
 import type { AttributeTypeName, GraphComment, GraphPosition } from "../domain/graphModel";
 import { isSinkType } from "../domain/nodePalette";
 import { graphSignals } from "../domain/sinkMeta";
+import type { TextureContent } from "../model/assets";
+import { textureContentOf } from "../model/assets";
 import type {
   AnimationTrack,
   LiveApplyStatus,
   Reaction,
   SourceState,
-  TextureContent,
   TimelineEvent,
 } from "../model/editorState";
-import { resolveGraphOwner, textureContentOf } from "../model/editorState";
+import { resolveGraphOwner } from "../model/editorState";
 import { type GraphName, STRIP_NAMES, type StripName, stripSlot } from "../model/graphSlots";
 import {
   type Quat,

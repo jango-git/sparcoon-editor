@@ -8,6 +8,7 @@ import type { FXQualityLevel } from "sparcoon";
 import {
   addEmitter,
   addVfxMesh,
+  moveEmitter,
   removeEmitter,
   removeVfxMesh,
   renameEmitter,
@@ -24,7 +25,12 @@ import type { StripName } from "../model/graphSlots";
 import type { Store } from "../model/store";
 import { eulerToQuat } from "../model/transform";
 import { resolveEntity, resolveOwner } from "./address.Internal";
-import { requireKnownKeys, requireQualityLevel, requireVector3 } from "./arguments.Internal";
+import {
+  requireInteger,
+  requireKnownKeys,
+  requireQualityLevel,
+  requireVector3,
+} from "./arguments.Internal";
 import { AgentError } from "./errors";
 import type { EditSession } from "./transaction.Internal";
 import { type SceneView, sceneView } from "./views";
@@ -47,6 +53,11 @@ export interface SceneEdits {
    * last object cannot be removed.
    */
   remove(ownerId: string): void;
+  /**
+   * Moves an emitter to `index` in `get().emitters`. Blended emitters at the same depth are drawn
+   * in this order, each over the ones before it.
+   */
+  moveEmitter(emitterId: string, index: number): void;
   /** Renames an emitter or mesh. The project (the VFX group's name) is `project.setName`. */
   rename(ownerId: string, name: string): void;
   /**
@@ -79,12 +90,17 @@ export interface SceneEdits {
   setTransform(entityId: string, patch: TransformPatch): void;
 }
 
-function setStrip(store: Store, emitterId: string, strip: StripName, enabled: boolean): void {
+/** The id of the emitter `emitterId` names; throws `invalid_argument` if it names a mesh. */
+function resolveEmitterId(store: Store, emitterId: string): string {
   const owner = resolveOwner(store.getSource(), emitterId);
   if (owner.kind !== "emitter") {
     throw new AgentError("invalid_argument", `"${emitterId}" is not an emitter.`);
   }
-  setEmitterStrip(store, owner.id, strip, enabled);
+  return owner.id;
+}
+
+function setStrip(store: Store, emitterId: string, strip: StripName, enabled: boolean): void {
+  setEmitterStrip(store, resolveEmitterId(store, emitterId), strip, enabled);
 }
 
 export function createSceneEdits(session: EditSession): SceneEdits {
@@ -107,6 +123,13 @@ export function createSceneEdits(session: EditSession): SceneEdits {
         } else {
           removeEmitter(store, owner.id);
         }
+      }),
+
+    moveEmitter: (emitterId, index) =>
+      session.mutate((store) => {
+        const id = resolveEmitterId(store, emitterId);
+        const last = store.getSource().scene.emitters.length - 1;
+        moveEmitter(store, id, requireInteger("index", index, 0, last));
       }),
 
     rename: (ownerId, name) =>

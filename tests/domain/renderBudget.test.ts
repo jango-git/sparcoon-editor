@@ -1,6 +1,6 @@
 import type { FXAttributeDecl, FXBufferLayout, FXRenderArtifact } from "sparcoon";
 import { type FXRenderBudget, packingOrder } from "sparcoon/editor";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import {
   emitterRenderBudgetFindings,
@@ -9,13 +9,16 @@ import {
   RenderBudgetMemo,
   stripRenderBudgetFindings,
 } from "../../src/domain/renderBudget";
-import { SPAWN_SINK_ID, SPAWN_TRY_GPU_SIMULATION_PARAM } from "../../src/domain/sinkMeta";
+import { SPAWN_SINK_ID } from "../../src/domain/sinkIdentity";
+import { SPAWN_TRY_GPU_SIMULATION_PARAM } from "../../src/domain/sinkMeta";
 import { interpolate } from "../../src/i18n/interpolate";
 import errorsEn from "../../src/i18n/locales/errors.en.json" with { type: "json" };
+import { createDefaultEmitter } from "../../src/model/defaultDocuments";
 import type { EmitterDoc } from "../../src/model/editorState";
-import { createDefaultEmitter } from "../../src/model/editorState";
 import { compileEmitter } from "../../src/persistence/exportCompile";
 import { unlitArtifact } from "../helpers/artifacts";
+import { createPreview, destroyPreviews } from "../helpers/previewScene";
+import { createTestState } from "../helpers/testDocument";
 
 /** `render` as the artifact of both tiers. */
 function bothTiers(render: FXRenderArtifact): FXRenderArtifactsByTier {
@@ -36,6 +39,12 @@ function budget(over: Partial<FXRenderBudget> = {}): FXRenderBudget {
 }
 
 describe("renderBudgetFindings", () => {
+  it("holds an effect without the Baseline tier to Standard's minimums alone", () => {
+    const { errors, warnings } = renderBudgetFindings(budget({ attributes: 9 }));
+    expect({ errors, warnings }).toEqual({ errors: [], warnings: [] });
+    expect(renderBudgetFindings(budget({ attributes: 17 })).errors).toHaveLength(1);
+  });
+
   it("finds nothing within both tiers' minimums", () => {
     expect(renderBudgetFindings(budget(), budget())).toEqual({
       errors: [],
@@ -446,5 +455,30 @@ describe("export render budget", () => {
     expect(() =>
       compileEmitter(emitterReading(12, { type: "float", tryGpuSimulation: false })),
     ).not.toThrow();
+  });
+});
+
+describe("preview render budget", () => {
+  afterEach(destroyPreviews);
+
+  it("warns about WebGL1 only while the project ships it", () => {
+    let webgl2Only = false;
+    const preview = createPreview({ isWebGL2Only: () => webgl2Only });
+    const emitter = emitterReading(5);
+    const scene = {
+      ...createTestState().source.scene,
+      emitters: [emitter],
+      activeEmitterId: emitter.id,
+    };
+    const warnings = (): readonly string[] => {
+      const { renderStatus } = preview.sync(scene);
+      return "warnings" in renderStatus ? (renderStatus.warnings ?? []) : [];
+    };
+    const aboutWebGL1 = [expect.stringContaining("the Baseline tier on a WebGL1 GPU")];
+    expect(warnings()).toEqual(aboutWebGL1);
+    webgl2Only = true;
+    expect(warnings()).toEqual([]);
+    webgl2Only = false;
+    expect(warnings()).toEqual(aboutWebGL1);
   });
 });

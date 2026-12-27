@@ -23,9 +23,6 @@ export function resolveParamType(type: unknown): FXValueType {
   return resolveValueType(name as FXGLSLTypeName);
 }
 
-/** Component suffixes for a scalarized vector binding (behavior side). */
-export const PARAM_COMPONENTS = ["x", "y", "z", "w"] as const;
-
 /**
  * Validates a user-chosen param name against the attribute-name identifier grammar
  * ({@link FX_ATTRIBUTE_NAME_PATTERN}), so a param slot is always a valid GLSL/JS identifier
@@ -38,9 +35,16 @@ export function assertValidParamName(name: unknown): asserts name is string {
   assertValidAttributeName(name, "param.name");
 }
 
+const PARAM_UNIFORM_PREFIX = "u_param_";
+
 /** The render uniform slot for a param name - stable across edits, so the timeline addresses it. */
 export function paramUniformName(name: string): string {
-  return `u_param_${name}`;
+  return `${PARAM_UNIFORM_PREFIX}${name}`;
+}
+
+/** The param name a slot of {@link paramUniformName} was made from. */
+export function paramNameOfUniform(uniformName: string): string {
+  return uniformName.slice(PARAM_UNIFORM_PREFIX.length);
 }
 
 /** The behavior binding slot for a param name (scalar); a vector adds `_x`/`_y`/... per component. */

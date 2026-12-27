@@ -2,6 +2,8 @@ import { FX_CORE_LIFECYCLE, FX_CORE_LIFECYCLE_STRIDE } from "sparcoon";
 
 import type { FXCompilerError } from "../core/compiler/FXCompilerError";
 import {
+  duplicateInputError,
+  duplicateOutputError,
   IDENTIFIER_PATTERN,
   isRecord,
   isValueTypeShape,
@@ -112,11 +114,7 @@ export function validateKernelTarget(
       });
     }
     if (seenInputs.has(input.name)) {
-      errors.push({
-        code: "duplicate-target-input",
-        message: `target "${target.name}" declares input "${input.name}" more than once`,
-        params: { targetName: target.name, inputName: input.name },
-      });
+      errors.push(duplicateInputError(target.name, input.name));
     }
     seenInputs.add(input.name);
     const sourceError = inputSourceError(target, phase, input);
@@ -157,11 +155,7 @@ export function validateKernelTarget(
   const seenOutputs = new Set<string>();
   for (const output of target.outputs) {
     if (seenOutputs.has(output.slot)) {
-      errors.push({
-        code: "duplicate-target-output",
-        message: `target "${target.name}" declares output slot "${output.slot}" more than once`,
-        params: { targetName: target.name, outputSlot: output.slot },
-      });
+      errors.push(duplicateOutputError(target.name, output.slot));
     }
     seenOutputs.add(output.slot);
     const typeError = valueTypeError(target.name, output.type, `output "${output.slot}"`);
@@ -383,11 +377,7 @@ function killSlotErrors(
     });
   }
   if (outputSlots.has(slot)) {
-    errors.push({
-      code: "duplicate-target-output",
-      message: `target "${target.name}" declares output slot "${slot}" more than once`,
-      params: { targetName: target.name, outputSlot: slot },
-    });
+    errors.push(duplicateOutputError(target.name, slot));
   }
   return errors;
 }

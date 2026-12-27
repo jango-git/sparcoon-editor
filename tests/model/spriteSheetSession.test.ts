@@ -5,7 +5,7 @@ import { SheetLight } from "../../src/domain/spriteSheetLight";
 import { DEFAULT_VIEWPORT_VIEW } from "../../src/domain/viewportView";
 import { setProjectName } from "../../src/model/commands";
 import { setTimelineDuration } from "../../src/model/commands/timelineCommands";
-import { createInitialState } from "../../src/model/editorState";
+import { createInitialState } from "../../src/model/defaultDocuments";
 import {
   type BakeSpriteSheet,
   type FitBakeCamera,

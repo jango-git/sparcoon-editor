@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { SPAWN_SINK_TYPE, SPAWN_TRY_GPU_SIMULATION_PARAM } from "../../src/domain/sinkMeta";
-import type { EmitterDoc, MeshAsset, SourceState } from "../../src/model/editorState";
-import { createDefaultEmitter, createInitialState } from "../../src/model/editorState";
+import { SPAWN_SINK_TYPE } from "../../src/domain/sinkIdentity";
+import { SPAWN_TRY_GPU_SIMULATION_PARAM } from "../../src/domain/sinkMeta";
+import type { MeshAsset } from "../../src/model/assets";
+import { createDefaultEmitter, createInitialState } from "../../src/model/defaultDocuments";
+import type { EmitterDoc, SourceState } from "../../src/model/editorState";
 import { emitProjectModule } from "../../src/persistence/exportTypeScript";
 
 const MESH = "rock.glb #1";

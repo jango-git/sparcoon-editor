@@ -4,22 +4,27 @@ import { defineNode } from "../../core/nodes/defineNode";
 import type { FXGradientData } from "../../core/nodes/FXParamSpec";
 import { DEFAULT_GRADIENT } from "../../core/nodes/FXParamSpec";
 import { FX_VALUE_TYPES } from "../../core/socket/FXValueType";
-import { knotRamp } from "./knotRamp";
+import { rampPiece } from "./rampPiece";
 
 /**
  * Color / gradient nodes (color-ramp, combine/split-color, hsl-adjust), shared by both backends.
  * A `gradient` param bakes inline into a piecewise-linear ramp (structural).
  */
 
-/** `gradient` at `t`, through its stops; a zero-width segment collapses to a hard edge. */
+/** `gradient` at `t`: a line between each two stops, a hard edge where they meet. */
 function evalGradient(gradient: FXGradientData, t: FXExpr, fn: FXExprBuilderApi): FXExpr {
-  const knots = [...gradient.stops]
+  const stops = [...gradient.stops]
     .sort((a, b) => a.position - b.position)
     .map(({ position, color }: { position: number; color: readonly number[] }) => ({
       position,
       value: [color[0] ?? 0, color[1] ?? 0, color[2] ?? 0, color[3] ?? 1],
     }));
-  return knotRamp(t, knots, [1, 1, 1, 1], { minimumSpan: 1e-6, inverseSpan: 1e6 }, fn);
+  const pieces = stops.slice(1).map((stop, index) => {
+    const previous = stops[index] ?? stop;
+    const change = stop.value.map((value, channel) => value - (previous.value[channel] ?? 0));
+    return rampPiece(previous.position, stop.position, [change]);
+  });
+  return fn.ramp(t, stops[0]?.value ?? [1, 1, 1, 1], pieces);
 }
 
 /**

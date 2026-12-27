@@ -41,10 +41,6 @@ export class InputModeState {
   }
 }
 
-export function inputModeLabel(mode: InputMode): string {
-  return mode === InputMode.Touchpad ? "Touchpad" : "Mouse";
-}
-
 function parseInputModeSettings(raw: unknown): InputModeSettings {
   if (!isRecord(raw)) {
     return DEFAULT_INPUT_MODE_SETTINGS;

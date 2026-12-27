@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { createInitialState } from "../../src/model/editorState";
+import { createInitialState } from "../../src/model/defaultDocuments";
 import { Pipeline, type SceneApplier, type SceneApplyResult } from "../../src/model/pipeline";
 import { Store } from "../../src/model/store";
 

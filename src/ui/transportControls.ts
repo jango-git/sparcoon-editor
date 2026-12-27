@@ -8,7 +8,6 @@
 
 import { t } from "../i18n";
 import { setTimelineDuration, setTimelineFps, setTimelineLoop } from "../model/commands";
-import { frameOf, timeOfFrame } from "../model/frames";
 import type { Store } from "../model/store";
 import type { TransportStore } from "../model/transport";
 import { NumberControl } from "./components/numberControl";
@@ -16,6 +15,7 @@ import { createToggleButton } from "./components/toggleButton";
 import { attachTooltip } from "./components/tooltip";
 import { createElement } from "./dom";
 import { controlIcons, icon } from "./icons";
+import { stepFrame } from "./stepFrame";
 
 export function createTransportControls(store: Store, transport: TransportStore): HTMLElement {
   const duration = (): number => store.getSource().timeline.duration;
@@ -124,13 +124,6 @@ export function createTransportControls(store: Store, transport: TransportStore)
   updateTransport();
 
   return element;
-}
-
-/** Nudges the playhead by whole frames, clamped at the timeline start. */
-function stepFrame(store: Store, transport: TransportStore, delta: number): void {
-  const fps = store.getSource().timeline.fps;
-  const frame = frameOf(transport.getTime(), fps);
-  transport.seek(timeOfFrame(Math.max(0, frame + delta), fps));
 }
 
 function group(label: string, controls: HTMLElement[], tooltip: string): HTMLElement {

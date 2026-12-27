@@ -143,6 +143,7 @@ export const fxLookAtCamera = defineNode({
  * position/scale inline, or leave them at identity. `pivot` is the point of the mesh, in its own
  * units before scaling, that lands on `position` and that it rotates and scales about: a unit
  * quad's bottom edge is `[0, -0.5, 0]`, so a flame sprite stands on its particle.
+ * The columns are the rotation's, each times its scale, and `position - rotation * (scale * pivot)`.
  */
 export const fxComposeTransform = defineNode({
   type: "compose-transform",
@@ -158,40 +159,20 @@ export const fxComposeTransform = defineNode({
   outputs: { out: { type: "mat4" } },
   params: {},
   build: ({ inputs, local, fn }) => {
-    const zero = fn.lit(0);
-    const one = fn.lit(1);
-    const scaleX = fn.swizzle(inputs["scale"], "x");
-    const scaleY = fn.swizzle(inputs["scale"], "y");
-    const scaleZ = fn.swizzle(inputs["scale"], "z");
-    const scaleMatrix = local(
-      "ct_s",
-      fn.construct(
+    const rotation = local("ct_r", inputs["rotation"]);
+    const scale = inputs["scale"];
+    const scaledAxis = (index: number, channel: string): FXExpr =>
+      fn.construct(VEC4, fn.mul(fn.column(rotation, index), fn.swizzle(scale, channel)), fn.lit(0));
+    const origin = fn.sub(inputs["position"], fn.mul(rotation, fn.mul(scale, inputs["pivot"])));
+    return {
+      out: fn.construct(
         MAT4,
-        fn.construct(VEC4, scaleX, zero, zero, zero),
-        fn.construct(VEC4, zero, scaleY, zero, zero),
-        fn.construct(VEC4, zero, zero, scaleZ, zero),
-        fn.litVec(0, 0, 0, 1),
+        scaledAxis(0, "x"),
+        scaledAxis(1, "y"),
+        scaledAxis(2, "z"),
+        fn.construct(VEC4, origin, fn.lit(1)),
       ),
-    );
-    // mat4(mat3) extends the rotation with an identity 4th row/column (no translation/skew).
-    const rotationMatrix = local("ct_r", fn.construct(MAT4, inputs["rotation"]));
-    // The pivot lands on `position`: shift the translation by the rotated, scaled pivot (the same
-    // as a trailing T(-pivot), without a third mat4 multiply).
-    const origin = fn.sub(
-      inputs["position"],
-      fn.mul(inputs["rotation"], fn.mul(inputs["scale"], inputs["pivot"])),
-    );
-    const translationMatrix = local(
-      "ct_t",
-      fn.construct(
-        MAT4,
-        fn.litVec(1, 0, 0, 0),
-        fn.litVec(0, 1, 0, 0),
-        fn.litVec(0, 0, 1, 0),
-        fn.construct(VEC4, origin, one),
-      ),
-    );
-    return { out: fn.mul(fn.mul(translationMatrix, rotationMatrix), scaleMatrix) };
+    };
   },
 });
 

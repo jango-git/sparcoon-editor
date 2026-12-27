@@ -5,7 +5,7 @@
 
 import { assetParamsOf, type FXAssetKind } from "../engine/core/nodes/FXAssetKind";
 import type { FXCustomParamMeta } from "../engine/core/nodes/FXSocketSpec";
-import { isGeometryVariant } from "./sinkMeta";
+import { isGeometryVariant } from "./geometrySource";
 
 /** One parameter picking assets of `kind`: a name, or (`list`) the surface sink's variants. */
 export interface AssetPick {

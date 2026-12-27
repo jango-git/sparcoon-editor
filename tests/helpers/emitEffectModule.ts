@@ -1,21 +1,21 @@
 import type { FXGeometrySource, FXRenderMode } from "sparcoon";
 
-import type { FXBehaviorNode } from "../behavior/FXBehaviorNode";
-import { compileBehavior } from "../behavior/FXParticleBehaviorKernel.Internal";
-import { particleBehaviorTargetsFor } from "../behavior/FXParticleBehaviorTarget";
-import { collectAttributeRequests } from "../core/compiler/collectAttributeRequests";
-import type { FXGraph } from "../core/FXGraph";
-import type { FXCompiledShader } from "../render/compiler/FXCompiledShader";
-import { FX_GLSL_RENDER_COMPILERS } from "../render/compiler/FXRenderCompilers";
-import type { FXRenderNode } from "../render/FXRenderNode";
-import { buildParticleTarget } from "../render/target/FXParticleRenderTarget";
+import type { FXBehaviorNode } from "../../src/engine/behavior/FXBehaviorNode";
+import { compileBehavior } from "../../src/engine/behavior/FXParticleBehaviorKernel.Internal";
+import { particleBehaviorTargetsFor } from "../../src/engine/behavior/FXParticleBehaviorTarget";
+import { collectAttributeRequests } from "../../src/engine/core/compiler/collectAttributeRequests";
+import type { FXGraph } from "../../src/engine/core/FXGraph";
 import {
   behaviorArtifactBody,
   collectBehaviorHelpers,
   collectDrawHelpers,
   helpersImportLines,
-} from "./artifactLiterals";
-import { FXRenderModuleWriter } from "./FXRenderModuleWriter";
+} from "../../src/engine/emit/artifactLiterals";
+import { FXRenderModuleWriter } from "../../src/engine/emit/FXRenderModuleWriter";
+import type { FXCompiledShader } from "../../src/engine/render/compiler/FXCompiledShader";
+import { FX_GLSL_RENDER_COMPILERS } from "../../src/engine/render/compiler/FXRenderCompilers";
+import type { FXRenderNode } from "../../src/engine/render/FXRenderNode";
+import { buildParticleTarget } from "../../src/engine/render/target/FXParticleRenderTarget";
 
 export interface FXEmitModuleOptions {
   /** The geometry to instance per particle: a built-in primitive or a custom mesh asset, named.

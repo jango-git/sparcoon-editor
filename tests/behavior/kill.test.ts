@@ -1,7 +1,8 @@
 import { FX_AGE, FX_CORE_LIFECYCLE, FX_LIFETIME } from "sparcoon";
 import { describe, expect, it } from "vitest";
 
-import { sinkMeta, SPAWN_SINK_TYPE, UPDATE_SINK_TYPE } from "../../src/domain/sinkMeta";
+import { SPAWN_SINK_TYPE, UPDATE_SINK_TYPE } from "../../src/domain/sinkIdentity";
+import { sinkMeta } from "../../src/domain/sinkMeta";
 import type { FXBehaviorNode } from "../../src/engine/behavior/FXBehaviorNode";
 import {
   assembleTransformFeedbackProgram,
@@ -76,7 +77,7 @@ describe("kill", () => {
   });
 
   it("kills a newborn at spawn when the kill value is above the threshold", () => {
-    const spawned = (value: number): readonly number[] =>
+    const spawned = (value: number): ArrayLike<number> =>
       runKernel(
         graphOf(
           {

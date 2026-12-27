@@ -21,6 +21,7 @@ import {
   RenderBudgetMemo,
 } from "../domain/renderBudget";
 import { depthFadeModeErrors } from "../domain/sceneDepthChecks";
+import { errorText } from "../engine/core/errorText";
 import { FXGraphReconciler } from "../engine/core/live/FXGraphReconciler";
 import { FXLiveGraph } from "../engine/core/live/FXLiveGraph";
 import type { FXNodeRegistry } from "../engine/core/live/FXNodeRegistry";
@@ -44,14 +45,10 @@ import {
 } from "./applyStatus.Internal";
 import { createGizmoMarker, type GizmoMarker } from "./emitterMarker";
 import { applyTransform, type TextureResolver } from "./emitterView";
-import { everyTierShaders } from "./everyTierShaders";
+import { everyTierArtifacts } from "./everyTierArtifacts";
 import { externalSlots } from "./externalSlots";
 import { type ProgramLinkFailures, programLinkFailures } from "./programLinkFailures";
 import { qualityRaisedAbove } from "./qualityCeiling";
-
-function describeError(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
 
 export class MeshView {
   private readonly budget = new RenderBudgetMemo();
@@ -95,6 +92,7 @@ export class MeshView {
     private readonly resolveMeshGeometries: () => Readonly<
       Record<string, BufferGeometry>
     > = () => ({}),
+    private readonly isWebGL2Only: () => boolean = () => false,
   ) {
     this.renderLive = new FXLiveGraph(
       new FXGraphReconciler(renderRegistry),
@@ -154,40 +152,36 @@ export class MeshView {
       return invalid(["MeshView: no compiled IR after a valid apply"]);
     }
 
+    const assemble = (shader: FXCompiledShader): FXRenderArtifact =>
+      assembleRenderArtifact(shader, toArtifactGeometrySource(geometry), [], renderMode);
     let artifact: FXRenderArtifact;
     try {
-      artifact = assembleRenderArtifact(
-        this.shader,
-        toArtifactGeometrySource(geometry),
-        [],
-        renderMode,
-      );
+      artifact = assemble(this.shader);
     } catch (error) {
-      return invalid([describeError(error)]);
+      return invalid([errorText(error)]);
     }
 
     let budget: RenderBudgetFindings;
     try {
       const shader = this.shader;
-      budget = this.budget.get([shader, renderMode, castShadow], () => {
-        const shaders = everyTierShaders({
-          tier: this.renderBackend,
-          shader,
-          snapshot: renderSnapshot,
-          registry: this.renderRegistry,
-          buildTarget: () => buildMeshTarget(castShadow),
-        });
-        const assemble = (compiled: FXCompiledShader): FXRenderArtifact =>
-          compiled === shader
-            ? artifact
-            : assembleRenderArtifact(compiled, toArtifactGeometrySource(geometry), [], renderMode);
-        return meshRenderBudgetFindings(
-          { baseline: assemble(shaders.baseline), standard: assemble(shaders.standard) },
+      const webgl2Only = this.isWebGL2Only();
+      budget = this.budget.get([shader, renderMode, castShadow, webgl2Only], () =>
+        meshRenderBudgetFindings(
+          everyTierArtifacts({
+            tier: this.renderBackend,
+            shader,
+            artifact,
+            webgl2Only,
+            snapshot: renderSnapshot,
+            registry: this.renderRegistry,
+            buildTarget: () => buildMeshTarget(castShadow),
+            assemble,
+          }),
           castShadow,
-        );
-      });
+        ),
+      );
     } catch (error) {
-      return invalid([describeError(error)]);
+      return invalid([errorText(error)]);
     }
     if (budget.errors.length > 0) {
       return invalidFromErrors(budget.errors);
@@ -212,7 +206,7 @@ export class MeshView {
       try {
         this.installMesh(artifact, castShadow, receiveShadow);
       } catch (error) {
-        return invalid([describeError(error)]);
+        return invalid([errorText(error)]);
       }
       this.artifact = artifact;
       this.builtShader = this.shader;

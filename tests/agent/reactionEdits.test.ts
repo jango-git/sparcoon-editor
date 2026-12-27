@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { createEditApi } from "../../src/agent/editApi";
 import { liveSession } from "../../src/agent/transaction.Internal";
 import { sceneView } from "../../src/agent/views";
-import { createDefaultEmitter, createInitialState } from "../../src/model/editorState";
+import { createDefaultEmitter, createInitialState } from "../../src/model/defaultDocuments";
 import { Store } from "../../src/model/store";
 
 /** Two starter emitters, `emitter_a` and `emitter_b`, through the live agent API. */

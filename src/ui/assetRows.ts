@@ -2,6 +2,15 @@
 
 import { t } from "../i18n";
 import {
+  type EnvironmentAsset,
+  type MeshAsset,
+  previewClipOf,
+  STUDIO_SCENE_NAME,
+  type TextureAsset,
+  textureContentOf,
+  type VolumeAsset,
+} from "../model/assets";
+import {
   removeEnvironmentAsset,
   removeMeshAsset,
   removeSceneAsset,
@@ -10,15 +19,6 @@ import {
   setMeshAssetPreview,
   setTextureContent,
 } from "../model/commands";
-import {
-  type EnvironmentAsset,
-  type MeshAsset,
-  previewClipOf,
-  STUDIO_SCENE_NAME,
-  type TextureAsset,
-  textureContentOf,
-  type VolumeAsset,
-} from "../model/editorState";
 import {
   selectAssetUsage,
   selectEnvironmentAssets,

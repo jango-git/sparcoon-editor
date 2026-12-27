@@ -127,11 +127,6 @@ function programLiteral(
   ].join("\n");
 }
 
-/** Whether any declared uniform is a `sampler2D` - drives whether the module imports texture helpers. */
-export function uniformsUseTexture(shader: FXCompiledShader): boolean {
-  return Object.values(shader.uniforms).some((handle) => handle.type.glslTypeName === "sampler2D");
-}
-
 function serializeUniformValue(value: unknown, name: string): string {
   if (typeof value === "number") {
     return String(value);
@@ -276,6 +271,23 @@ function indentBody(body: string, indent: string): string {
     .join("\n");
 }
 
+/** The `FXBehaviorInterface` literal body, for an emitter that never simulates on the CPU. */
+export function behaviorInterfaceBody(kernel: FXCompiledKernel): string {
+  return [
+    "{",
+    ...artifactSpaceLines(kernel.simulationSpace, "  "),
+    `  bindings: ${bindingsLiteral(kernel)},`,
+    ...inheritLines(kernel, "  "),
+    "}",
+  ].join("\n");
+}
+
+function inheritLines(kernel: FXCompiledKernel, indent: string): string[] {
+  return kernel.inherit === undefined
+    ? []
+    : [`${indent}inherit: ${JSON.stringify(kernel.inherit.layout)},`];
+}
+
 /** The `FXBehaviorArtifact` literal body. `baseIndent` is the indentation of the opening `{`. */
 export function behaviorArtifactBody(kernel: FXCompiledKernel, baseIndent = ""): string {
   const inner = `${baseIndent}  `;
@@ -286,9 +298,7 @@ export function behaviorArtifactBody(kernel: FXCompiledKernel, baseIndent = ""):
     `${inner}buffers: ${JSON.stringify(kernel.update.buffers)},`,
     `${inner}bindings: ${bindingsLiteral(kernel)},`,
     ...resourceLines(kernelResourceFields(kernel), inner),
-    ...(kernel.inherit === undefined
-      ? []
-      : [`${inner}inherit: ${JSON.stringify(kernel.inherit.layout)},`]),
+    ...inheritLines(kernel, inner),
     ...Object.entries(signalsField(kernel)).map(
       ([key, names]) => `${inner}${key}: ${JSON.stringify(names)},`,
     ),

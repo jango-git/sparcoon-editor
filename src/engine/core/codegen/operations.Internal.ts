@@ -1,6 +1,7 @@
-import type { FXBinOp, FXExpr } from "../ir/FXExpr";
+import type { FXBinOp, FXExpr, FXRampExpr, FXRampPiece } from "../ir/FXExpr";
+import { lit } from "../ir/FXExprBuilder";
 import type { FXFunctionDef } from "../ir/FXFunctions.Internal";
-import { rampArithmetic } from "../ir/rampArithmetic.Internal";
+import { rampFraction, rampValue } from "../ir/rampArithmetic.Internal";
 import { childrenOf } from "../ir/visit.Internal";
 import type { FXValueType } from "../socket/FXValueType";
 import { isMatrixType, matrixDimension } from "../socket/FXValueType";
@@ -51,7 +52,7 @@ export function operationCount(
   functions: ReadonlyMap<string, FXFunctionDef>,
 ): number {
   if (expression.kind === "ramp") {
-    return operationCount(rampArithmetic(expression), functions);
+    return rampOperationCount(expression, functions);
   }
   const own = ((): number => {
     switch (expression.kind) {
@@ -91,6 +92,22 @@ export function localsOperationCount(
   functions: ReadonlyMap<string, FXFunctionDef>,
 ): number {
   return locals.reduce((sum, local) => sum + operationCount(local.expr, functions), 0);
+}
+
+/** A ramp's arithmetic, the fraction of each piece counted once however often it is read. */
+function rampOperationCount(
+  ramp: FXRampExpr,
+  functions: ReadonlyMap<string, FXFunctionDef>,
+): number {
+  const read = new Set<FXRampPiece>();
+  const value = rampValue(ramp, (piece) => {
+    read.add(piece);
+    return lit(0);
+  });
+  return [...read].reduce(
+    (sum, piece) => sum + operationCount(rampFraction(ramp.t, piece), functions),
+    operationCount(value, functions),
+  );
 }
 
 function productOperations(a: FXValueType, b: FXValueType, result: FXValueType): number {

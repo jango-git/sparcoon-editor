@@ -7,11 +7,8 @@ import { FXGraph } from "../../src/engine/core/FXGraph";
 import { FX_VALUE_TYPES } from "../../src/engine/core/socket/FXValueType";
 import type { FXRenderNode } from "../../src/engine/render/FXRenderNode";
 import { FXRenderNodeCustomAttribute } from "../../src/engine/render/nodes/FXRenderNodeCustomAttribute";
-import {
-  createDefaultEmitter,
-  createDefaultTrailGraph,
-  type EmitterDoc,
-} from "../../src/model/editorState";
+import { createDefaultEmitter, createDefaultTrailGraph } from "../../src/model/defaultDocuments";
+import type { EmitterDoc } from "../../src/model/editorState";
 import { Store } from "../../src/model/store";
 import { compileEmitter } from "../../src/persistence/exportCompile";
 import { SceneEmitters } from "../../src/render/sceneEmitters";

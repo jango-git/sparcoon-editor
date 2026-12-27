@@ -6,7 +6,8 @@
 import type { GraphNode } from "../domain/graphModel";
 import { type GraphKind, metaFor } from "../domain/nodePalette";
 import { assetParamsOf } from "../engine/core/nodes/FXAssetKind";
-import { type SourceState, VOLUME_DESCRIPTION_KEYS } from "./editorState";
+import { VOLUME_DESCRIPTION_KEYS } from "./assets";
+import type { SourceState } from "./editorState";
 
 /** The inputs of `node` that the volume assets `patch` picks describe, as a parameter patch. */
 export function volumeDescriptionPatch(

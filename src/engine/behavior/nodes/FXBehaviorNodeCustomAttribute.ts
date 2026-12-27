@@ -1,10 +1,10 @@
-import { FXCompilerErrorException } from "../../core/compiler/FXCompilerError";
 import type { FXNodeMeta } from "../../core/nodes/FXSocketSpec";
 import type { FXAttributeRequest } from "../../core/socket/FXAttribute";
 import type { FXSocketDescriptor } from "../../core/socket/FXSocket";
 import type { FXValueType } from "../../core/socket/FXValueType";
 import {
   checkAttributeStructuralParams,
+  checkPlacementParam,
   resolveAttributeSource,
 } from "../../nodes-std/attributeSupport.Internal";
 import { BEHAVIOR_CUSTOM_ATTRIBUTE_META } from "../../nodes-std/manualNodeMetas";
@@ -74,18 +74,12 @@ export class FXBehaviorNodeCustomAttribute extends FXBehaviorNode {
    */
   public override applyParams(params: Readonly<Record<string, unknown>>): void {
     checkAttributeStructuralParams(params, this.sourceName, this.valueType);
-    const phase = params["phase"];
-    if (
-      phase !== undefined &&
-      phase !== FXBehaviorPhase.SPAWN &&
-      phase !== FXBehaviorPhase.UPDATE
-    ) {
-      throw new FXCompilerErrorException({
-        code: "bad-param-phase",
-        message: `custom-attribute: "phase" must be "spawn" | "update"`,
-        params: { context: "custom-attribute" },
-      });
-    }
+    checkPlacementParam(
+      params,
+      "phase",
+      [FXBehaviorPhase.SPAWN, FXBehaviorPhase.UPDATE],
+      this.type,
+    );
   }
 
   public override cacheKey(): string {

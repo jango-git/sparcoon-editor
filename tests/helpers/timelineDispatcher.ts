@@ -1,6 +1,7 @@
 import { vi } from "vitest";
 
-import { createInitialState, type TimelineEvent } from "../../src/model/editorState";
+import { createInitialState } from "../../src/model/defaultDocuments";
+import type { TimelineEvent } from "../../src/model/editorState";
 import { Store } from "../../src/model/store";
 import { TransportStore } from "../../src/model/transport";
 import type { SceneEmitters } from "../../src/render/sceneEmitters";

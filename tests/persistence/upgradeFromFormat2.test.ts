@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { createInitialState } from "../../src/model/editorState";
+import { createInitialState } from "../../src/model/defaultDocuments";
 import { wrapProject } from "../../src/persistence/projectEnvelope";
 import { loadedProject } from "../helpers/loadedProject";
 

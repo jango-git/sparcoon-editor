@@ -6,7 +6,8 @@
 
 import type { ViewportView } from "../../domain/viewportView";
 import type { TKey } from "../../i18n";
-import { createInitialState, type SourceState } from "../../model/editorState";
+import { createInitialState } from "../../model/defaultDocuments";
+import type { SourceState } from "../../model/editorState";
 import { deserializeProject } from "../projectFile";
 
 export interface ProjectPreset {

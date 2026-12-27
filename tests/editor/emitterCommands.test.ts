@@ -7,13 +7,14 @@ import {
   addCatalogNode,
   addEmitter,
   addVfxMesh,
+  moveEmitter,
   removeEmitter,
   removeVfxMesh,
   renameEmitter,
   selectEmitter,
 } from "../../src/model/commands";
 import { withFreshIds } from "../../src/model/commands/emitterCommands";
-import { createInitialState } from "../../src/model/editorState";
+import { createInitialState } from "../../src/model/defaultDocuments";
 import {
   selectActiveEmitter,
   selectActiveEmitterId,
@@ -100,6 +101,27 @@ describe("emitter commands", () => {
 
     selectEmitter(store, secondId);
     expect(selectActiveEmitterId(store)).toBe(secondId);
+  });
+
+  it("moveEmitter puts an emitter at an index, and undo puts it back", () => {
+    const store = freshStore();
+    const first = selectActiveEmitterId(store)!;
+    const second = addEmitter(store);
+    const third = addEmitter(store);
+    const order = (): string[] => selectEmitters(store).map((emitter) => emitter.id);
+
+    moveEmitter(store, third, 0);
+    expect(order()).toEqual([third, first, second]);
+    expect(selectActiveEmitterId(store)).toBe(third);
+    moveEmitter(store, third, 2);
+    expect(order()).toEqual([first, second, third]);
+    store.undo();
+    expect(order()).toEqual([third, first, second]);
+
+    const before = store.getSource();
+    moveEmitter(store, first, 1);
+    moveEmitter(store, "nope", 0);
+    expect(store.getSource()).toBe(before);
   });
 
   it("removeEmitter drops an emitter and refuses to remove the last one", () => {

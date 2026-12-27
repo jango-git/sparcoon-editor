@@ -9,14 +9,14 @@ import {
   type MeshAsset,
   type PaletteSwatch,
   type SceneAsset,
-  type SourceState,
   STUDIO_SCENE_NAME,
   type TextureAsset,
   type TextureContent,
   textureContentOf,
   type VolumeAsset,
   withTextureContent,
-} from "../editorState";
+} from "../assets";
+import type { SourceState } from "../editorState";
 import type { Store } from "../store";
 import { nextIdentifier } from "./identifier";
 

@@ -15,7 +15,7 @@ import {
   SkinnedMesh,
 } from "three";
 
-import { type MeshAsset, previewClipOf } from "../model/editorState";
+import { type MeshAsset, previewClipOf } from "../model/assets";
 import { markEditorScene } from "./editorOverlay";
 import { LibraryCache } from "./libraryCache";
 import { buildMesh, type BuiltMesh } from "./meshGeometryBaking";

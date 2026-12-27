@@ -5,7 +5,7 @@ import { createProjectApi } from "../../src/agent/project";
 import { readStatus } from "../../src/agent/status.Internal";
 import { GraphKind, isMeshExcludedRenderNode, metaFor } from "../../src/domain/nodePalette";
 import { DEFAULT_VIEWPORT_VIEW, type ViewportView } from "../../src/domain/viewportView";
-import { createDefaultEmitter, createInitialState } from "../../src/model/editorState";
+import { createDefaultEmitter, createInitialState } from "../../src/model/defaultDocuments";
 import { Store } from "../../src/model/store";
 import { serializeProject } from "../../src/persistence/projectFile";
 import type { DocumentReplaceTarget } from "../../src/persistence/replaceDocument";
@@ -118,6 +118,16 @@ describe("agent project", () => {
     project.setSharedPrograms(false);
     expect(store.getSource()).not.toHaveProperty("sharedPrograms");
     expect(() => project.setSharedPrograms("yes" as never)).toThrow(/invalid_argument/);
+  });
+
+  it("switches the TypeScript export to WebGL2 only", () => {
+    const store = new Store(createInitialState());
+    const project = createProjectApi(replaceTarget(store));
+    project.setWebGL2Only(true);
+    expect(store.getSource().webgl2Only).toBe(true);
+    project.setWebGL2Only(false);
+    expect(store.getSource()).not.toHaveProperty("webgl2Only");
+    expect(() => project.setWebGL2Only("yes" as never)).toThrow(/invalid_argument/);
   });
 
   it("exports the library zip as base64", async () => {

@@ -13,13 +13,13 @@ import {
   removeEdges,
 } from "../../model/commands";
 import type { Store } from "../../model/store";
+import { SVG_NAMESPACE } from "../dom";
 import { beginPointerDrag } from "../primitives/drag";
 import { strokeCrossesPolyline } from "../primitives/geometry";
 import type { GraphPoint } from "./graphViewport";
 import { GRID_SIZE, snapToGrid } from "./grid";
 import type { GraphEdge } from "./wireHitTest";
 
-const SVG_NS = "http://www.w3.org/2000/svg";
 /** Pointer travel (px) past which the Alt-press is a knife drag rather than a route-insert click. */
 const DRAG_THRESHOLD = 3;
 
@@ -76,7 +76,7 @@ export class GraphKnife {
       .join(" ");
     let path = this.ctx.knife.firstElementChild ?? undefined;
     if (path === undefined) {
-      path = document.createElementNS(SVG_NS, "path");
+      path = document.createElementNS(SVG_NAMESPACE, "path");
       this.ctx.knife.append(path);
     }
     path.setAttribute("d", pathData);

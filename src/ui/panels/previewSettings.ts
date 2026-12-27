@@ -5,8 +5,8 @@
  */
 
 import { t } from "../../i18n";
+import { STUDIO_SCENE_NAME } from "../../model/assets";
 import { setActiveEnvironment, setActiveScene } from "../../model/commands";
-import { STUDIO_SCENE_NAME } from "../../model/editorState";
 import { selectEnvironmentAssets, selectSceneAssets } from "../../model/selectors";
 import type { Store } from "../../model/store";
 import { environmentThumbnails } from "../../render/assetThumbnails";

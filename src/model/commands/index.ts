@@ -35,6 +35,7 @@ export {
 export { connectSockets, disconnectInput } from "./edgeCommands";
 export {
   addEmitter,
+  moveEmitter,
   removeEmitter,
   renameEmitter,
   selectEmitter,
@@ -67,7 +68,7 @@ export {
   setVfxMeshMinQuality,
   toggleVfxMeshHidden,
 } from "./meshCommands";
-export { importProject, setProjectName, setSharedPrograms } from "./projectCommands";
+export { importProject, setProjectName, setSharedPrograms, setWebGL2Only } from "./projectCommands";
 export {
   addOutputBinding,
   dissolveRoute,

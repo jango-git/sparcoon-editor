@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createAssetsApi } from "../../src/agent/assets";
 import { addMeshAsset } from "../../src/model/commands";
-import { createInitialState } from "../../src/model/editorState";
+import { createInitialState } from "../../src/model/defaultDocuments";
 import { Store } from "../../src/model/store";
 import { bakeGeometryArrays } from "../../src/render/meshGeometryBaking";
 

@@ -1,7 +1,8 @@
 import { BoxGeometry, PlaneGeometry } from "three";
 import { describe, expect, it } from "vitest";
 
-import { createInitialState, type MeshAsset } from "../../src/model/editorState";
+import type { MeshAsset } from "../../src/model/assets";
+import { createInitialState } from "../../src/model/defaultDocuments";
 import { Store } from "../../src/model/store";
 import { VolumeBakeSession } from "../../src/model/volumeBakeSession";
 import { bakeGeometryArrays } from "../../src/render/meshGeometryBaking";
