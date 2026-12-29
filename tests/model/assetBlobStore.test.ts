@@ -174,7 +174,6 @@ describe("BlobSync with mesh geometry", () => {
       geometry: {
         position: new Float32Array(),
         normal: new Float32Array(),
-        uv: new Float32Array(),
         index: new Uint32Array(),
       },
     });

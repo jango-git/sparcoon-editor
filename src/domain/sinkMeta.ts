@@ -6,7 +6,11 @@
 
 import type { FXSimulationSpace } from "sparcoon";
 
-import { killSlotOutput, signalSlot } from "../engine/behavior/FXKernelLifecycle.Internal";
+import {
+  FX_KILL_SLOT,
+  killSlotOutput,
+  signalSlot,
+} from "../engine/behavior/FXKernelLifecycle.Internal";
 import {
   attributeSlot,
   buildParticleBehaviorTargets,
@@ -292,12 +296,35 @@ function coerceExpectedCapacity(value: unknown): number {
   return count >= 1 ? Math.floor(count) : DEFAULT_EXPECTED_CAPACITY;
 }
 
-/** The spawn graph's runtime config: the GPU-simulation opt-in, the emitter's buffer capacity and
- *  the space it simulates in. */
+/** How many times a birth its Kill rejects is drawn before it stays killed. */
+const TRIES_OPTIONS = ["1", "2", "4", "8", "16"] as const;
+
+const TRIES_PARAM: FXParamMeta = {
+  kind: "structural",
+  type: "enum",
+  options: TRIES_OPTIONS,
+  default: "1",
+};
+
+export const SPAWN_TRIES_PARAM = "tries";
+
+/** The tries a birth takes in `behaviorGraph`: one when nothing is wired to the spawn sink's Kill. */
+function birthTriesOf(behaviorGraph: EditorGraph): number {
+  const isRejected = behaviorGraph.outputBindings.some(
+    (binding) => binding.slot === FX_KILL_SLOT && binding.phase === "spawn",
+  );
+  const authored = behaviorGraph.nodes[SPAWN_SINK_ID]?.parameters[SPAWN_TRIES_PARAM];
+  const option = TRIES_OPTIONS.find((tries) => tries === String(authored));
+  return isRejected && option !== undefined ? Number(option) : 1;
+}
+
+/** The spawn graph's runtime config: the GPU-simulation opt-in, the emitter's buffer capacity, the
+ *  space it simulates in and how many tries a birth takes. */
 export interface SpawnSinkConfig {
   readonly tryGpuSimulation: boolean;
   readonly expectedCapacity: number;
   readonly simulationSpace: FXSimulationSpace;
+  readonly birthTries: number;
 }
 
 /**
@@ -310,6 +337,7 @@ export function readSpawnSinkConfig(behaviorGraph: EditorGraph): SpawnSinkConfig
     tryGpuSimulation: spawn?.[SPAWN_TRY_GPU_SIMULATION_PARAM] !== false,
     expectedCapacity: coerceExpectedCapacity(spawn?.[SPAWN_EXPECTED_CAPACITY_PARAM]),
     simulationSpace: coerceSimulationSpace(spawn?.[SPAWN_SIMULATION_SPACE_PARAM]),
+    birthTries: birthTriesOf(behaviorGraph),
   };
 }
 
@@ -387,6 +415,7 @@ export function sinkMeta(type: string, options: SinkMetaOptions = {}): FXNodeMet
         [SPAWN_TRY_GPU_SIMULATION_PARAM]: TRY_GPU_SIMULATION_PARAM,
         [SPAWN_EXPECTED_CAPACITY_PARAM]: EXPECTED_CAPACITY_PARAM,
         [SPAWN_SIMULATION_SPACE_PARAM]: SIMULATION_SPACE_PARAM,
+        [SPAWN_TRIES_PARAM]: TRIES_PARAM,
       },
       reads: [],
     };

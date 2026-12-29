@@ -1,6 +1,6 @@
 /** Read-only selectors over the live state. */
 
-import type { LibraryAssetNames } from "../domain/assetChecks";
+import { type LibraryAssets, NO_VERTEX_ATTRIBUTES } from "../domain/assetChecks";
 import {
   artifactMeshNames,
   coerceGeometrySource,
@@ -10,13 +10,14 @@ import type { EditorGraph } from "../domain/graphModel";
 import { metaFor } from "../domain/nodePalette";
 import { RENDER_SINK_TYPE } from "../domain/sinkIdentity";
 import { assetParamsOf, type FXAssetKind, mapAssetKinds } from "../engine/core/nodes/FXAssetKind";
-import type {
-  EnvironmentAsset,
-  MeshAsset,
-  PaletteSwatch,
-  SceneAsset,
-  TextureAsset,
-  VolumeAsset,
+import {
+  type EnvironmentAsset,
+  type MeshAsset,
+  type PaletteSwatch,
+  type SceneAsset,
+  type TextureAsset,
+  vertexAttributeSizes,
+  type VolumeAsset,
 } from "./assets";
 import type {
   AnimationTrack,
@@ -100,8 +101,20 @@ export function kindAssets(
 }
 
 /** The names of the content library's assets nodes sample, by kind. */
-export function libraryAssetNames(source: SourceState): LibraryAssetNames {
+export function libraryAssetNames(
+  source: SourceState,
+): Readonly<Record<FXAssetKind, readonly string[]>> {
   return mapAssetKinds((kind) => kindAssets(source, kind).assets.map((asset) => asset.name));
+}
+
+/** The content library's assets nodes sample, as the checks of a behavior graph take them. */
+export function libraryAssets(source: SourceState): LibraryAssets {
+  return mapAssetKinds((kind) => {
+    const { library, assets } = kindAssets(source, kind);
+    return library === "mesh"
+      ? new Map(assets.map(({ name, geometry }) => [name, vertexAttributeSizes(geometry)]))
+      : new Map(assets.map(({ name }) => [name, NO_VERTEX_ATTRIBUTES]));
+  });
 }
 
 /**

@@ -111,7 +111,10 @@ describe("the draw stage, compiled", () => {
       [edge("look", "out", "compose", "rotation")],
       [bind("particleTransform", "compose", "out"), bind("albedo", "col", "out")],
     );
-    const shader = compiler.compile(graph, buildParticleTarget([], false, "emitter"));
+    const shader = compiler.compile(
+      graph,
+      buildParticleTarget([], false, { simulationSpace: "emitter" }),
+    );
     expect(shader.color.vertex.body.join("\n")).not.toContain("Inverse");
     const inverse = Object.values(
       computed(shader, {
@@ -139,7 +142,9 @@ describe("the draw stage, compiled", () => {
       const transform = shader.color.outputs["particleTransform"] ?? "";
       return (computed(shader, moving)[transform] as number[]).slice(12, 15);
     };
-    const inEmitter = placed(compiler.compile(graph, buildParticleTarget([], false, "emitter")));
+    const inEmitter = placed(
+      compiler.compile(graph, buildParticleTarget([], false, { simulationSpace: "emitter" })),
+    );
     [0.5, 1.75, 3].forEach((value, i) => expect(inEmitter[i]).toBeCloseTo(value));
     /* The velocity as it is in a world-space emitter: nothing left to compute per tick. */
     expect(compiler.compile(graph, FX_PARTICLE_TARGET).draw).toBeUndefined();

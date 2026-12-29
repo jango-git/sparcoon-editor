@@ -1,46 +1,44 @@
-import { FX_OBJECT_ENTRIES, type FXKernelResourceField, fxObjectInputNames } from "sparcoon";
+import { FX_OBJECT_ENTRIES, type FXKernelSurface, fxSurfaceInputNames } from "sparcoon";
 import type { FXAppAssets } from "sparcoon/editor";
 
 import type { FXCompilerErrorCode } from "../compiler/FXCompilerError";
+import { FX_SURFACE_READERS } from "../ir/FXSurfaceReaders";
 import { FX_VALUE_TYPES, type FXValueType } from "../socket/FXValueType";
 import type { FXCustomParamMeta } from "./FXSocketSpec";
+import type { FXVertexAttribute } from "./vertexAttributes";
 
 /**
  * A kind of content-library asset a behavior node samples, which the app supplies by its name - a
- * mesh read as a shape (its surface table, in its own space), a mesh of the scene (its surface
- * table and its world matrix), a skinned mesh of the scene (its surface table and its skeleton's
+ * mesh read as a shape (its surface tables, in its own space), a mesh of the scene (its surface
+ * tables and its world matrix), a skinned mesh of the scene (its surface tables and its skeleton's
  * pose) or a volume (an R8 3D texture).
  */
 export type FXAssetKind = "mesh" | "sceneMesh" | "skinnedMesh" | "volume";
 
 /**
  * An input a kernel reads an asset's resource through beside its table: a uniform of the GPU
- * program, a binding of the JS phase. A kernel has it when its code calls one of `readBy` on the
- * table. A `movingOnly` input is kept by the runtime only for a table whose velocity the kernel
- * reads, so a JS phase binds it only then.
+ * program, a binding of the JS phase. A phase has it when its code calls one of `readBy` on the
+ * table.
  */
 export interface FXAssetInput {
   readonly name: string;
   readonly glslTypeName: string;
   readonly length?: number;
   readonly readBy: readonly string[];
-  readonly movingOnly?: true;
 }
 
 /** How each kind of asset is picked, read by a kernel, checked, and supplied by the app. */
 export interface FXAssetKindSpec {
   /** The custom-param kind of a node param picking one. */
   readonly paramKind: FXCustomParamMeta["kind"];
-  /** The artifact field naming a kernel's assets of this kind, by binding or sampler uniform. */
-  readonly resourceField: FXKernelResourceField;
+  /** What a kernel's artifact says of every mesh surface of this kind: its pose, none for a shape.
+   *  Absent for a kind that is no mesh. */
+  readonly surface?: Pick<FXKernelSurface, "pose">;
   /** What its table is read through, and the name hint of its JS binding. */
   readonly sampler: FXValueType;
   readonly hint: string;
-  /** The inputs beside the table, named after the table's (an object's pose). */
+  /** The inputs beside the table, named after the table's (a surface's vertices and pose). */
   readonly inputs: (table: string) => readonly FXAssetInput[];
-  /** The function whose call on the table means the kernel reads the velocity of its points, for
-   *  an asset the runtime keeps a previous pose of (`movingSurfaces`). */
-  readonly movingReadBy?: string;
   /** The error of a node picking one the library does not hold, and the noun its message uses. */
   readonly missing: { readonly code: FXCompilerErrorCode; readonly noun: string };
   /** The field of sparcoon's app assets (`fromArtifacts` options) the app passes it in, which of
@@ -61,23 +59,32 @@ function isSkinnedMesh(asset: unknown): boolean {
   return (asset as { isSkinnedMesh?: boolean }).isSkinnedMesh === true;
 }
 
+/** The vertices of a mesh, by the attributes the kernel reads. */
+function verticesOf(table: string): FXAssetInput {
+  return {
+    name: fxSurfaceInputNames(table).vertices,
+    glslTypeName: "sampler2D",
+    readBy: [FX_SURFACE_READERS.vertex],
+  };
+}
+
 /** The entries of an object's pose, which every point and its velocity read. */
 function objectEntriesOf(table: string): FXAssetInput {
   return {
-    name: fxObjectInputNames(table).entries,
+    name: fxSurfaceInputNames(table).entries,
     glslTypeName: "vec4",
     length: FX_OBJECT_ENTRIES,
-    readBy: ["objectEntry", "previousObjectEntry"],
+    readBy: [FX_SURFACE_READERS.entry, FX_SURFACE_READERS.previousEntry],
   };
 }
 
 export const FX_ASSET_KINDS: Readonly<Record<FXAssetKind, FXAssetKindSpec>> = {
   mesh: {
     paramKind: "mesh-asset",
-    resourceField: "meshSurfaces",
+    surface: {},
     sampler: FX_VALUE_TYPES.sampler2D,
     hint: "surface",
-    inputs: NO_INPUTS,
+    inputs: (table) => [verticesOf(table)],
     missing: { code: "missing-mesh-asset", noun: "mesh" },
     appField: "geometries",
     appAccepts: EVERY_ASSET,
@@ -85,11 +92,10 @@ export const FX_ASSET_KINDS: Readonly<Record<FXAssetKind, FXAssetKindSpec>> = {
   },
   sceneMesh: {
     paramKind: "scene-mesh-asset",
-    resourceField: "objectSurfaces",
+    surface: { pose: "object" },
     sampler: FX_VALUE_TYPES.sampler2D,
     hint: "object",
-    inputs: (table) => [objectEntriesOf(table)],
-    movingReadBy: "previousObjectEntry",
+    inputs: (table) => [verticesOf(table), objectEntriesOf(table)],
     missing: { code: "missing-scene-mesh-asset", noun: "static mesh" },
     appField: "meshes",
     appAccepts: (asset) => !isSkinnedMesh(asset),
@@ -97,23 +103,22 @@ export const FX_ASSET_KINDS: Readonly<Record<FXAssetKind, FXAssetKindSpec>> = {
   },
   skinnedMesh: {
     paramKind: "skinned-mesh-asset",
-    resourceField: "skinnedSurfaces",
+    surface: { pose: "skinned" },
     sampler: FX_VALUE_TYPES.sampler2D,
     hint: "skinned",
     inputs: (table) => {
-      const names = fxObjectInputNames(table);
+      const names = fxSurfaceInputNames(table);
       return [
+        verticesOf(table),
         objectEntriesOf(table),
-        { name: names.bones, glslTypeName: "sampler2D", readBy: ["boneFetch"] },
+        { name: names.bones, glslTypeName: "sampler2D", readBy: [FX_SURFACE_READERS.bone] },
         {
           name: names.previousBones,
           glslTypeName: "sampler2D",
-          readBy: ["previousBoneFetch"],
-          movingOnly: true,
+          readBy: [FX_SURFACE_READERS.previousBone],
         },
       ];
     },
-    movingReadBy: "previousObjectEntry",
     missing: { code: "missing-skinned-mesh-asset", noun: "skinned mesh" },
     appField: "meshes",
     appAccepts: isSkinnedMesh,
@@ -121,7 +126,6 @@ export const FX_ASSET_KINDS: Readonly<Record<FXAssetKind, FXAssetKindSpec>> = {
   },
   volume: {
     paramKind: "volume-asset",
-    resourceField: "volumes",
     sampler: FX_VALUE_TYPES.sampler3D,
     hint: "volume",
     inputs: NO_INPUTS,
@@ -146,6 +150,8 @@ export function mapAssetKinds<T>(value: (kind: FXAssetKind) => T): Record<FXAsse
 export interface FXAssetRead {
   readonly kind: FXAssetKind;
   readonly name: string;
+  /** The vertex attributes the node declares of a mesh, beyond its position and normal. */
+  readonly attributes: readonly FXVertexAttribute[];
 }
 
 /** A node param picking an asset. */

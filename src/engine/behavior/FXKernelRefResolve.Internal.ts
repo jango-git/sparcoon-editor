@@ -1,6 +1,6 @@
 /**
- * Resolves kernel refs to JS access strings and decides which refs FXKernelState.finalize hoists
- * out of the loop.
+ * Resolves kernel refs to JS access strings and decides which refs a phase's assembly hoists out of
+ * the loop.
  */
 
 import { FX_AGE, FX_CORE_LIFECYCLE } from "sparcoon";
@@ -149,7 +149,9 @@ export function generateEpilogue(
   return integration.map((step) => {
     const { code } = printJS(step.expr, FX_BEHAVIOR_ALL_FUNCTIONS, (candidate) => {
       if (candidate.ref !== "targetInput") {
-        throw new Error(`compilePhase: integration ref "${candidate.ref}" must be a target input`);
+        throw new Error(
+          `generateEpilogue: integration ref "${candidate.ref}" must be a target input`,
+        );
       }
       return resolveKernelTargetInputRef(target, candidate.name);
     });

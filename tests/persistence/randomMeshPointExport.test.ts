@@ -84,7 +84,9 @@ describe("exporting an emitter that spawns on a mesh", () => {
     const module = emitProjectModule(sourceWith(spawningOn(MESH), [ROCK]));
     expect(module).toContain(`  ${JSON.stringify(MESH)}: BufferGeometry;`);
     // Both the JS behavior and the GPU kernel name it.
-    expect(module.match(/meshSurfaces: \{"[^"]+":"rock\.glb #1"\}/g)).toHaveLength(2);
+    expect(
+      module.match(/surfaces: \{"[^"]+":\{"mesh":"rock\.glb #1","attributes":\[[^\]]+\]\}\}/g),
+    ).toHaveLength(2);
   });
 
   it("refuses a mesh the content library does not hold", () => {
@@ -106,8 +108,8 @@ describe("exporting an emitter that spawns on a mesh", () => {
     expect(module).toContain(`  ${JSON.stringify(MESH)}: Mesh;`);
     expect(module).toContain("  arm: SkinnedMesh;");
     expect(module).toContain('import { type Mesh, type SkinnedMesh } from "three";');
-    expect(module.match(/objectSurfaces: \{"[^"]+":"rock\.glb #1"\}/g)).toHaveLength(2);
-    expect(module.match(/skinnedSurfaces: \{"[^"]+":"arm"\}/g)).toHaveLength(2);
+    expect(module.match(/"mesh":"rock\.glb #1","pose":"object"/g)).toHaveLength(2);
+    expect(module.match(/"mesh":"arm","pose":"skinned"/g)).toHaveLength(2);
   });
 
   it("asks once, as a Mesh, for a mesh sampled both as a shape and as a mesh of the scene", () => {

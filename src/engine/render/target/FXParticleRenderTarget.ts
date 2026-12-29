@@ -1,4 +1,4 @@
-import type { FXParticleReads, FXSimulationSpace, FXSurfaceReads } from "sparcoon";
+import type { FXParticleReads, FXSurfaceReads } from "sparcoon";
 import {
   type FXGLSLRenderTier,
   fxGraphUniformAllowance,
@@ -7,6 +7,8 @@ import {
   packedVectors,
 } from "sparcoon/editor";
 
+import type { FXEmitterSimulation } from "../../core/emitterSimulation";
+import { carriedAttributes, FX_STORED_SEED, storesSeed } from "../../core/emitterSimulation";
 import { construct, lit, litVec, mul, ref, swizzle } from "../../core/ir/FXExprBuilder";
 import type { FXAttributeRequest } from "../../core/socket/FXAttribute";
 import { canonicalAttributeSuffix } from "../../core/socket/FXAttribute";
@@ -341,8 +343,11 @@ const EMITTER_SPACE_ALIASES: NonNullable<FXTarget["aliases"]> = {
   viewMatrix: () => ref("targetInput", "modelViewMatrix", MAT4),
 };
 
-/** `target`, a world-space target, for an emitter simulating in `simulationSpace`. */
-function inSimulationSpace(target: FXTarget, simulationSpace: FXSimulationSpace): FXTarget {
+/** `target`, a world-space target, in the space of an emitter simulating as `simulation`. */
+function inSimulationSpace(
+  target: FXTarget,
+  { simulationSpace = "world" }: FXEmitterSimulation,
+): FXTarget {
   if (simulationSpace === "world") {
     return target;
   }
@@ -351,7 +356,31 @@ function inSimulationSpace(target: FXTarget, simulationSpace: FXSimulationSpace)
     name: `${target.name}-${simulationSpace}`,
     inputs: [...target.inputs, ...EMITTER_SPACE_INPUTS],
     simulationSpace,
-    aliases: EMITTER_SPACE_ALIASES,
+    aliases: { ...target.aliases, ...EMITTER_SPACE_ALIASES },
+  };
+}
+
+/** The seed of an emitter that stores it, behind the name every random seeds from. */
+const STORED_SEED_ALIASES: NonNullable<FXTarget["aliases"]> = {
+  [FX_RANDOM_SEED_INPUT]: () =>
+    ref("targetInput", attributeVaryingName(FX_STORED_SEED.name), FX_STORED_SEED.type),
+};
+
+/** The per-particle part of a target named `kind` for an emitter simulating as `simulation`:
+ *  `builtins` and what a particle carries beside them, `attributes` among it, read at `rate`. The
+ *  attribute set is folded into the name. */
+function particleInputs(
+  kind: string,
+  builtins: readonly FXTargetInput[],
+  attributes: readonly FXAttributeRequest[],
+  rate: FXInputRate,
+  simulation: FXEmitterSimulation,
+): Pick<FXTarget, "name" | "inputs" | "aliases"> {
+  const carried = carriedAttributes(attributes, simulation);
+  return {
+    name: `${kind}${canonicalAttributeSuffix(carried)}`,
+    inputs: [...builtins, ...attributeRenderInputs(carried, rate)],
+    ...(storesSeed(simulation) ? { aliases: STORED_SEED_ALIASES } : {}),
   };
 }
 
@@ -367,17 +396,16 @@ const SURFACE_OUTPUTS: readonly FXTargetOutput[] = [
 export function buildParticleTarget(
   attributes: readonly FXAttributeRequest[] = [],
   castShadow = false,
-  simulationSpace: FXSimulationSpace = "world",
+  simulation: FXEmitterSimulation = {},
 ): FXTarget {
   return inSimulationSpace(
     {
-      name: `particle${canonicalAttributeSuffix(attributes)}`,
+      ...particleInputs("particle", PARTICLE_BUILTINS, attributes, "primitive", simulation),
       simulationSpace: "world",
-      inputs: [...PARTICLE_BUILTINS, ...attributeRenderInputs(attributes, "primitive")],
       outputs: SURFACE_OUTPUTS,
       ...(castShadow ? { shadow: SHADOW_OUTPUTS } : {}),
     },
-    simulationSpace,
+    simulation,
   );
 }
 
@@ -464,16 +492,15 @@ const TRAIL_OUTPUTS: readonly FXTargetOutput[] = [
  *  attribute - read off the particle's recorded path like every other builtin. */
 export function buildTrailTarget(
   attributes: readonly FXAttributeRequest[] = [],
-  simulationSpace: FXSimulationSpace = "world",
+  simulation: FXEmitterSimulation = {},
 ): FXTarget {
   return inSimulationSpace(
     {
-      name: `trail${canonicalAttributeSuffix(attributes)}`,
+      ...particleInputs("trail", TRAIL_BUILTINS, attributes, "vertex", simulation),
       simulationSpace: "world",
-      inputs: [...TRAIL_BUILTINS, ...attributeRenderInputs(attributes, "vertex")],
       outputs: TRAIL_OUTPUTS,
     },
-    simulationSpace,
+    simulation,
   );
 }
 
@@ -487,16 +514,15 @@ export const FX_TRAIL_TARGET: FXTarget = buildTrailTarget();
  */
 export function buildRibbonTarget(
   attributes: readonly FXAttributeRequest[] = [],
-  simulationSpace: FXSimulationSpace = "world",
+  simulation: FXEmitterSimulation = {},
 ): FXTarget {
   return inSimulationSpace(
     {
-      name: `ribbon${canonicalAttributeSuffix(attributes)}`,
+      ...particleInputs("ribbon", TRAIL_BUILTINS, attributes, "vertex", simulation),
       simulationSpace: "world",
-      inputs: [...TRAIL_BUILTINS, ...attributeRenderInputs(attributes, "vertex")],
       outputs: TRAIL_OUTPUTS,
     },
-    simulationSpace,
+    simulation,
   );
 }
 
@@ -506,10 +532,10 @@ export const FX_RIBBON_TARGET: FXTarget = buildRibbonTarget();
  *  attribute. */
 export function buildStripTarget(
   strip: "trail" | "ribbon",
-  attributes: readonly FXAttributeRequest[] = [],
-  simulationSpace: FXSimulationSpace = "world",
+  attributes: readonly FXAttributeRequest[],
+  simulation: FXEmitterSimulation,
 ): FXTarget {
   return strip === "trail"
-    ? buildTrailTarget(attributes, simulationSpace)
-    : buildRibbonTarget(attributes, simulationSpace);
+    ? buildTrailTarget(attributes, simulation)
+    : buildRibbonTarget(attributes, simulation);
 }

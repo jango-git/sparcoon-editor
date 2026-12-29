@@ -18,6 +18,7 @@ export const FX_READABLE_CORE_BUILTINS: Readonly<
 
 /**
  * The target input a random seeds from by default - every target has it: a particle's id on a
- * particle or trail and in a behavior kernel, the mesh's own seed on a VFX mesh.
+ * particle or trail and in a behavior kernel (the stored seed where its emitter keeps one, see
+ * `FX_STORED_SEED`), the mesh's own seed on a VFX mesh.
  */
 export const FX_RANDOM_SEED_INPUT = "RANDOM_SEED";

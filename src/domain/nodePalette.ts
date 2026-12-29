@@ -20,6 +20,7 @@ import type { AttributeTypeName, EditorAttribute, EditorGraph, GraphNode } from 
 import { coerceRenderMode } from "./renderMode";
 import { DEFAULT_RENDER_HOST, isSinkType, type RenderHost } from "./sinkIdentity";
 import { signalNamesOf, sinkMeta } from "./sinkMeta";
+import { withVertexAttributeOutputs } from "./vertexAttributeOutputs";
 
 export type { FXNodeMeta, FXParamMeta, FXSocketMeta } from "../engine/core/nodes/FXSocketSpec";
 export {
@@ -75,6 +76,7 @@ export {
   type SinkMetaOptions,
   SPAWN_EXPECTED_CAPACITY_PARAM,
   SPAWN_SIMULATION_SPACE_PARAM,
+  SPAWN_TRIES_PARAM,
   SPAWN_TRY_GPU_SIMULATION_PARAM,
   type SpawnSinkConfig,
 } from "./sinkMeta";
@@ -377,7 +379,8 @@ export function metaFor(kind: GraphKind, type: string): FXNodeMeta | undefined {
 }
 
 /** Resolves a placed node's metadata, handling the reserved sinks (not in the palette; the
- *  surface sink's shape depends on `renderMode`). Falls back to {@link metaFor} otherwise. */
+ *  surface sink's shape depends on `renderMode`). Otherwise that of its type ({@link metaFor}),
+ *  with the outputs of the vertex attributes declared on it. */
 export function metaForNode(
   kind: GraphKind,
   node: { readonly type: string; readonly parameters: Readonly<Record<string, unknown>> },
@@ -398,7 +401,8 @@ export function metaForNode(
   if (node.type === ROUTE_TYPE) {
     return routeMeta();
   }
-  return metaFor(kind, node.type);
+  const metadata = metaFor(kind, node.type);
+  return metadata === undefined ? undefined : withVertexAttributeOutputs(metadata, node.parameters);
 }
 
 export { isFakeNodeType, ROUTE_TYPE } from "./fakeNodes";

@@ -8,6 +8,7 @@ import {
   FX_TRANSFORM_FEEDBACK_RAND_SEED_UNIFORM,
   FX_TRANSFORM_FEEDBACK_SIMULATION_MATRIX_UNIFORM,
   FX_TRANSFORM_FEEDBACK_SIMULATION_MOTION_UNIFORM,
+  type FXKernelResourceNames,
 } from "sparcoon";
 
 import type {
@@ -17,7 +18,8 @@ import type {
 import type { FXCompiledDrawStage, FXTypedLocal } from "../core/codegen/drawStage.Internal";
 import { liftDrawStage } from "../core/codegen/drawStage.Internal";
 import { withoutDeadLocals } from "../core/codegen/liveness.Internal";
-import { type FXKernelOperations, localsOperationCount } from "../core/codegen/operations.Internal";
+import type { FXKernelOperations } from "../core/codegen/operations.Internal";
+import type { FXRefResolver } from "../core/codegen/printGLSL.Internal";
 import { printGLSLStandard } from "../core/codegen/printGLSLStandard.Internal";
 import { FXProgramConstants } from "../core/codegen/programConstants.Internal";
 import { withRampsInCode } from "../core/codegen/rampLocals.Internal";
@@ -37,32 +39,36 @@ import { socketConcreteType } from "../core/compiler/FXTypeResolve.Internal";
 import type { FXGraph } from "../core/FXGraph";
 import type { FXExpr } from "../core/ir/FXExpr";
 import type { FXExprBuilderApi } from "../core/ir/FXExprBuilder";
-import { coerceNumeric, construct, createBuilders, ref } from "../core/ir/FXExprBuilder";
+import { coerceNumeric, construct, createBuilders, ref, swizzle } from "../core/ir/FXExprBuilder";
 import { FX_FUNCTIONS, signaturesFrom } from "../core/ir/FXFunctions.Internal";
 import { collectGLSLHelper, type FXGLSLHelperName } from "../core/ir/FXHelpers.Internal";
 import { refNamesIn } from "../core/ir/visit.Internal";
-import { FX_ASSET_KINDS, type FXAssetKind } from "../core/nodes/FXAssetKind";
+import type { FXAssetKind } from "../core/nodes/FXAssetKind";
 import { socketRefKey } from "../core/socket/FXSocket";
 import type { FXValueType } from "../core/socket/FXValueType";
-import { FX_VALUE_TYPES, FX_VECTOR_COMPONENTS } from "../core/socket/FXValueType";
+import { componentSwizzle, FX_VALUE_TYPES, FX_VECTOR_COMPONENTS } from "../core/socket/FXValueType";
 import type { FXBehaviorNode } from "./FXBehaviorNode";
 import { FXBehaviorPhase } from "./FXBehaviorPhase";
 import type {
   FXKernelBindingDescriptor,
   FXKernelBindingHandle,
   FXKernelBufferLayout,
-  FXKernelResourceFields,
   FXKernelWrite,
 } from "./FXCompiledKernel";
 import type { FXKernelContext } from "./FXKernelContext";
-import { KERNEL_RATE, kernelDrawInputs, kernelRatePolicy } from "./FXKernelDrawInputs.Internal";
-import { BUILTIN_BUFFER, FXKernelResources, type FXResourceReads } from "./FXKernelShared.Internal";
+import { kernelDrawInputs } from "./FXKernelDrawInputs.Internal";
+import { wrappedParticleId } from "./FXKernelLifecycle.Internal";
+import { KERNEL_RATE, kernelRatePolicy } from "./FXKernelRates.Internal";
+import { type FXKernelResourceReads, FXKernelResources } from "./FXKernelResources.Internal";
+import { BUILTIN_BUFFER } from "./FXKernelShared.Internal";
 import { behaviorNodeKey } from "./FXKernelStructuralHash.Internal";
 import { behaviorTargetsSignature } from "./FXKernelTargetSignature.Internal";
+import { operationsWithTries, planBirthTries, printBirthTries } from "./FXKernelTries.Internal";
 import {
   type FXKernelUniform,
   inheritedUniform,
   inheritedUniformRead,
+  mergeUniforms,
   SCENE_DEPTH_UNIFORMS,
   SIMULATION_SPACE_UNIFORMS,
   transformFeedbackUniformBudget,
@@ -138,16 +144,16 @@ const EMITTER_FIELD_UNIFORMS: Readonly<Record<FXEmitterTransformField, string>> 
  * One compiled GLSL phase, the input to the fused program. Uniform declarations are kept as text
  * because GLSL needs each binding's type.
  */
-export interface FXCompiledPhaseStandard extends FXKernelResourceFields {
+export interface FXCompiledPhaseStandard {
   /** The helpers the phase calls, each behind the ones it calls. */
   readonly helpers: readonly FXGLSLHelperName[];
-  /** The uniforms this phase declares: its bindings, then its draw uniforms. */
+  /** The uniforms this phase declares: its bindings, what it reads the kernel's resources through,
+   *  then its draw uniforms. */
   readonly uniforms: readonly FXKernelUniform[];
   readonly body: readonly string[];
   readonly writes: readonly FXKernelWrite[];
   /** The bound kill value (a float variable). */
   readonly kill?: string;
-  /** Its resources are declared uniforms too (see {@link FXKernelResourceFields}), not bindings. */
   readonly bindings: Readonly<Record<string, FXKernelBindingHandle>>;
   readonly buffers: readonly FXKernelBufferLayout[];
   readonly writtenBuffers: readonly string[];
@@ -177,6 +183,8 @@ interface FXPendingWrite {
 export interface FXCompiledKernelStandard {
   readonly spawn?: FXCompiledPhaseStandard;
   readonly update: FXCompiledPhaseStandard;
+  /** The resources both phases read, by the uniforms they read them through. */
+  readonly resources: FXKernelResourceNames;
   /** The numbers the author set, when the program reads them from uniforms: both phases'. */
   readonly constants?: FXStoredConstants;
   readonly hash: string;
@@ -185,22 +193,22 @@ export interface FXCompiledKernelStandard {
 /** Accumulator for one phase: locals are kept as IR and printed once the phase is built. */
 class FXKernelStateStandard {
   /** Each local as its node emitted it: kept as IR until {@link assemblePhase} prints it. */
-  private readonly locals: FXTypedLocal[] = [];
+  private locals: FXTypedLocal[] = [];
   private readonly helpers = new Set<FXGLSLHelperName>();
   private readonly uniforms: FXKernelUniform[] = [];
   private readonly bindingHandles: FXKernelBindingHandle[] = [];
-  private readonly resources = new FXKernelResources();
-  private resourceReads: FXResourceReads | undefined;
   private readsSceneDepth = false;
 
-  /** `names` and `constants` are the fused program's: shared with the other phase, whose uniforms
-   *  sit beside this phase's in one program. */
+  /** `names`, `resources` and `constants` are the fused program's: shared with the other phase,
+   *  whose uniforms sit beside this phase's in one program. */
   constructor(
     private readonly names: FXProgramNames,
+    private readonly resources: FXKernelResources,
     private readonly constants: FXProgramConstants | undefined,
   ) {}
 
-  /** The uniforms declared so far: the bindings, then (once placed) the draw uniforms. */
+  /** The uniforms declared so far: the bindings, then what the resources are read through, then
+   *  (once placed) the draw uniforms. */
   public get declared(): readonly FXKernelUniform[] {
     return this.uniforms;
   }
@@ -235,25 +243,48 @@ class FXKernelStateStandard {
     return handle;
   }
 
-  /** The sampler uniform asset `name` of `kind` is read through - the runtime binds a texture to
-   *  it and sets the inputs beside it, not values it uploads, so no binding. Declared, with the
-   *  inputs the code reads, by {@link declareResources}. */
-  public allocateAsset(kind: FXAssetKind, name: string): string {
-    return this.resources.nameOf(kind, name, () => this.names.uniforms.next());
+  /** The asset `name` of `kind` as the sampler uniform it is read through - the runtime binds a
+   *  texture to it and sets the inputs beside it, not values it uploads, so no binding. Declared,
+   *  with the inputs the code reads, by {@link readResources}. */
+  public allocateAsset(kind: FXAssetKind, name: string): FXExpr {
+    return this.resources.asset(kind, name, () => this.names.uniforms.next());
+  }
+
+  /** Drops the locals `roots` (what the phase writes) do not read, once every node has emitted its
+   *  own, and returns the code of the rest. */
+  public dropDeadLocals(roots: Iterable<string>): readonly FXExpr[] {
+    this.locals = withoutDeadLocals(this.locals, roots);
+    return this.locals.map((local) => local.expr);
   }
 
   /**
-   * Declares what the locals `roots` (what the phase writes) read, once every node has emitted its
-   * locals: the uniforms of the resources, and those of the simulation space of `target`, which
-   * only an emitter-space kernel reads.
+   * Declares the uniforms the phase reads: those of the resources, as `reads` says of the whole
+   * kernel, and those of the simulation space of `target`, which only an emitter-space kernel
+   * reads. Its reads of vertex attributes become fetches, each texel fetched once, into a local.
    */
-  public declareResources(roots: Iterable<string>, target: FXKernelTarget): void {
-    const live = withoutDeadLocals(this.locals, roots).map((local) => local.expr);
-    this.resourceReads = this.resources.readIn(live);
-    for (const uniform of this.resourceReads.declarations) {
+  public readResources(reads: FXKernelResourceReads, target: FXKernelTarget): void {
+    const code = this.locals.map((local) => local.expr);
+    for (const uniform of reads.inputsOf(code)) {
       this.declareUniform(uniform);
     }
-    const read = new Set(refNamesIn(live, "targetInput"));
+    const built = this.locals;
+    this.locals = [];
+    const texels = new Map<string, FXExpr>();
+    for (const { name, expr } of built) {
+      const fetching = reads.withFetches(expr, ({ table, texel }, component, components) => {
+        const key = JSON.stringify([table, texel]);
+        let value = texels.get(key);
+        if (value === undefined) {
+          const local = this.uniqueName();
+          this.emitLocal(local, STANDARD_BEHAVIOR_BUILDERS.call("meshFetch", table, texel));
+          value = ref("local", local, FX_VALUE_TYPES.vec4);
+          texels.set(key, value);
+        }
+        return swizzle(value, componentSwizzle(component, components));
+      });
+      this.emitLocal(name, fetching);
+    }
+    const read = new Set(refNamesIn(code, "targetInput"));
     for (const input of target.inputs) {
       const uniform =
         input.host?.kind === "emitter" ? SIMULATION_SPACE_UNIFORMS[input.host.field] : undefined;
@@ -289,7 +320,7 @@ class FXKernelStateStandard {
         rate: KERNEL_RATE.pass,
         // A pass runs the kernel once a particle, as often as a vertex stage runs per draw.
         minimumCost: [3],
-        fits: transformFeedbackUniformBudget([...otherUniforms, ...this.uniforms]),
+        fits: transformFeedbackUniformBudget(mergeUniforms(otherUniforms, this.uniforms)),
         declareUniform: (type) => {
           const name = this.names.uniforms.next();
           this.declareUniform({ name, glslTypeName: type.glslTypeName });
@@ -312,15 +343,37 @@ class FXKernelStateStandard {
     const stored =
       this.constants?.take(locals, roots.map(read)) ??
       withRampsInCode(locals, () => this.uniqueName());
-    const body = stored.map((local) => {
-      const { code, helpers } = printGLSLStandard(local.expr, FX_FUNCTIONS, (candidate) =>
-        resolveKernelRefStandard(target, candidate),
-      );
+    const resolve: FXRefResolver = (candidate) => resolveKernelRefStandard(target, candidate);
+    const valueOf = ({ expr }: FXTypedLocal): string => {
+      const { code, helpers } = printGLSLStandard(expr, FX_FUNCTIONS, resolve);
       for (const helper of helpers) {
         this.helpers.add(helper);
       }
-      return `${local.type.glslTypeName} ${local.name} = ${code};`;
-    });
+      return code;
+    };
+    const declare = ({ name, type }: FXTypedLocal, value?: string): string =>
+      `${type.glslTypeName} ${name}${value === undefined ? "" : ` = ${value}`};`;
+    const tries = planBirthTries(
+      target,
+      stored,
+      kill,
+      roots.map(read),
+      classifyRates(stored, kernelRatePolicy(target)),
+    );
+    const body =
+      tries === undefined
+        ? stored.map((local) => declare(local, valueOf(local)))
+        : printBirthTries(tries, {
+            counter: "int",
+            resolve,
+            seed: (id, step) => `float(${wrappedParticleId(`int(${id}) + ${step}`)})`,
+            value: valueOf,
+            declare,
+          });
+    if (tries !== undefined) {
+      const { buffer, offset, input } = tries.seed;
+      writes.push({ buffer, offset, expr: resolve(input) });
+    }
     const bindings: Record<string, FXKernelBindingHandle> = {};
     for (const handle of this.bindingHandles) {
       bindings[handle.name] = handle;
@@ -336,7 +389,6 @@ class FXKernelStateStandard {
       writes,
       ...(kill === undefined ? {} : { kill }),
       bindings,
-      ...this.resourceReads?.fields,
       buffers,
       writtenBuffers: [...written],
       ...(lifted.stage === undefined
@@ -345,7 +397,7 @@ class FXKernelStateStandard {
       ...(this.readsSceneDepth ? { sceneDepth: true } : {}),
       operations: {
         pass: lifted.stage?.operations ?? 0,
-        particle: localsOperationCount(locals, FX_FUNCTIONS),
+        particle: operationsWithTries(locals, tries, FX_FUNCTIONS),
       },
     };
   }
@@ -441,7 +493,7 @@ class FXParticleKernelContextStandard
   }
 
   public allocateAsset(kind: FXAssetKind, name: string): FXExpr {
-    return ref("binding", this.state.allocateAsset(kind, name), FX_ASSET_KINDS[kind].sampler);
+    return this.state.allocateAsset(kind, name);
   }
 
   public allocateValueParam(
@@ -492,8 +544,12 @@ class FXParticleKernelContextStandard
 
 /** One phase built but not yet placed: its own uniforms so far, and how to place and print it. */
 interface FXBuiltPhaseStandard {
-  /** Its bindings; placement adds its draw uniforms. */
+  /** What it computes. */
+  readonly code: readonly FXExpr[];
+  /** Its bindings and what it reads the resources through; placement adds its draw uniforms. */
   readonly uniforms: readonly FXKernelUniform[];
+  /** Takes how the kernel reads its resources, once both phases are built. */
+  readResources(reads: FXKernelResourceReads): void;
   /** Places and prints the phase beside `otherUniforms`, the other phase's uniforms. */
   assemble(otherUniforms: readonly FXKernelUniform[]): FXCompiledPhaseStandard;
 }
@@ -503,10 +559,11 @@ function buildPhaseStandard(
   view: FXGraph<FXBehaviorNode>,
   target: FXKernelTarget,
   names: FXProgramNames,
+  resources: FXKernelResources,
   constants: FXProgramConstants | undefined,
 ): FXBuiltPhaseStandard {
   const { order, resolution } = prepareCompile(view);
-  const state = new FXKernelStateStandard(names, constants);
+  const state = new FXKernelStateStandard(names, resources, constants);
   const inherited = inheritedUniform(target.inherit?.layout.stride ?? 0);
   if (inherited !== undefined) {
     state.declareContractUniform(inherited);
@@ -572,13 +629,16 @@ function buildPhaseStandard(
     }
   }
 
-  state.declareResources(
-    [...writes.map((write) => write.variable), ...(kill === undefined ? [] : [kill])],
-    target,
-  );
   return {
+    code: state.dropDeadLocals([
+      ...writes.map((write) => write.variable),
+      ...(kill === undefined ? [] : [kill]),
+    ]),
     uniforms: state.declared,
-    assemble: (otherUniforms) =>
+    readResources: (reads): void => {
+      state.readResources(reads, target);
+    },
+    assemble: (otherUniforms): FXCompiledPhaseStandard =>
       state.assemblePhase(target, writes, target.buffers, kill, otherUniforms),
   };
 }
@@ -614,10 +674,11 @@ export function compileBehaviorStandard(
   const phaseOf = (id: string): FXBehaviorPhase =>
     phases.get(id) ?? graph.getNode(id)?.phase ?? FXBehaviorPhase.UPDATE;
 
-  // One fused program holds both phases: both draw their names from one source, and each
-  // phase's draw uniforms fit beside every uniform of the other - spawn's beside update's
-  // bindings, update's beside all of spawn's.
+  // One fused program holds both phases: both draw their names from one source and read one set of
+  // resources, and each phase's draw uniforms fit beside every uniform of the other - spawn's
+  // beside update's bindings, update's beside all of spawn's.
   const names = programNames(constants);
+  const resources = new FXKernelResources();
   const taken = constants === "uniforms" ? new FXProgramConstants("") : undefined;
   const builtSpawn =
     targets.spawn !== undefined
@@ -625,6 +686,7 @@ export function compileBehaviorStandard(
           buildPhaseView(graph, FXBehaviorPhase.SPAWN, phaseOf),
           targets.spawn,
           names,
+          resources,
           taken,
         )
       : undefined;
@@ -632,8 +694,12 @@ export function compileBehaviorStandard(
     buildPhaseView(graph, FXBehaviorPhase.UPDATE, phaseOf),
     targets.update,
     names,
+    resources,
     taken,
   );
+  const reads = resources.readBy([...(builtSpawn?.code ?? []), ...builtUpdate.code]);
+  builtSpawn?.readResources(reads);
+  builtUpdate.readResources(reads);
   const spawn = builtSpawn?.assemble(builtUpdate.uniforms);
   const update = builtUpdate.assemble(spawn?.uniforms ?? []);
 
@@ -647,6 +713,7 @@ export function compileBehaviorStandard(
   return {
     ...(spawn !== undefined ? { spawn } : {}),
     update,
+    resources: reads.fields,
     ...(taken === undefined ? {} : { constants: taken.stored }),
     hash,
   };

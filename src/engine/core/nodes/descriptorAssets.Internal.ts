@@ -1,6 +1,6 @@
 import type { FXCompilerContext } from "../compiler/FXCompilerContext";
 import type { FXExpr } from "../ir/FXExpr";
-import type { FXAssetKind, FXAssetRead } from "./FXAssetKind";
+import type { FXAssetKind } from "./FXAssetKind";
 
 /**
  * The assets a {@link defineNode} node samples: each picked by a param of its key, `""` while none
@@ -28,9 +28,10 @@ export class FXDescriptorAssets {
     return [...this.picks].map(([key, name]) => ["a", key, name] as const);
   }
 
-  public reads(): FXAssetRead[] {
+  /** The picked assets, each with the key of its param. */
+  public reads(): { readonly key: string; readonly kind: FXAssetKind; readonly name: string }[] {
     return [...this.picks].flatMap(([key, name]) =>
-      name === "" ? [] : [{ kind: this.kinds[key] as FXAssetKind, name }],
+      name === "" ? [] : [{ key, kind: this.kinds[key] as FXAssetKind, name }],
     );
   }
 

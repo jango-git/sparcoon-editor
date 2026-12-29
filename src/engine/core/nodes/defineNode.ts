@@ -4,6 +4,7 @@ import type { FXGraphNode } from "../FXGraphNode";
 import type { FXExpr } from "../ir/FXExpr";
 import type { FXExprBuilderApi } from "../ir/FXExprBuilder";
 import type { FXGLSLHelperName } from "../ir/FXHelpers.Internal";
+import { FX_IDENTIFIER_PATTERN } from "../socket/FXSocket";
 import type { FXGLSLTypeName, FXValueType } from "../socket/FXValueType";
 import { deepFreeze } from "./deepFreeze.Internal";
 import type { FXDescriptorBuild } from "./defineNode.Internal";
@@ -19,6 +20,7 @@ import type {
   FXTargetInputDefault,
 } from "./FXSocketSpec";
 import { isTargetInputDefault } from "./socketDescriptors.Internal";
+import { FX_VERTEX_ATTRIBUTES_PARAM, type FXVertexAttribute } from "./vertexAttributes";
 
 export type FXNodeBackend = "render" | "behavior";
 /** GLSL stage name (mirrors `FXShaderStage`; kept as a literal to keep core three-/backend-free). */
@@ -108,6 +110,12 @@ export interface FXNodeDescriptor<
    */
   readonly assets?: Readonly<Record<string, FXAssetKind>>;
   /**
+   * Behavior - the key of the mesh among {@link assets} whose vertex attributes the node gives,
+   * those its param {@link FX_VERTEX_ATTRIBUTES_PARAM} lists. Each is an output beside
+   * {@link outputs}, which `build` returns for every one of its `attributes`.
+   */
+  readonly vertexAttributesOf?: string;
+  /**
    * Target inputs {@link build} reads via `target.read(...)` - explicit reads only; an
    * input socket's target-input default is folded in automatically. A function form is for
    * a read keyed off a structural param (e.g. `read-state`'s `builtin` enum). Surfaces as
@@ -142,6 +150,8 @@ export interface FXNodeDescriptor<
     /** Each of {@link assets} as the sampler value it is read through. `undefined` while none is
      *  picked. */
     assets: Readonly<Record<string, FXExpr | undefined>>;
+    /** The vertex attributes declared on the node (see {@link vertexAttributesOf}). */
+    attributes: readonly FXVertexAttribute[];
   }) => Record<string, FXExpr>;
   /**
    * Render-only: replaces `build` under the baseline (WebGL1) compiler, for a node whose `build`
@@ -282,9 +292,6 @@ function hasGenericSocketSpec(descriptor: FXNodeDescriptor<Record<string, FXPara
   return all.some((specification) => specification.type === "T");
 }
 
-/** A socket key must be a plain identifier - it is spliced into space-joined map keys. */
-const SOCKET_KEY_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
-
 /** Component count a vecN value-param default must have (2, 3, or 4). */
 const VEC_WIDTH = { vec2: 2, vec3: 3, vec4: 4 } as const;
 
@@ -325,6 +332,20 @@ export function defineNode<
       );
     }
   }
+  const { vertexAttributesOf } = descriptor;
+  if (vertexAttributesOf !== undefined) {
+    const kind = descriptor.assets?.[vertexAttributesOf];
+    if (kind === undefined || FX_ASSET_KINDS[kind].surface === undefined) {
+      throw new Error(
+        `defineNode("${descriptor.type}"): "${vertexAttributesOf}" is no mesh among its assets`,
+      );
+    }
+    if (FX_VERTEX_ATTRIBUTES_PARAM in descriptor.params) {
+      throw new Error(
+        `defineNode("${descriptor.type}"): "${FX_VERTEX_ATTRIBUTES_PARAM}" is reserved for the vertex attributes`,
+      );
+    }
+  }
   // A param name and an editable input socket key both live in the instance's `values` map
   // keyed by name, so a collision silently overwrites one with the other - the `cacheKey`
   // `s`/`i` tags hash them apart but the stored value is shared. Reject it at define time.
@@ -338,7 +359,7 @@ export function defineNode<
   // Socket keys are joined into map keys by a space separator (`socketRefKey`), which
   // stays injective only if a key never contains whitespace - enforce that at define time.
   for (const key of [...Object.keys(descriptor.inputs), ...Object.keys(descriptor.outputs)]) {
-    if (!SOCKET_KEY_PATTERN.test(key)) {
+    if (!FX_IDENTIFIER_PATTERN.test(key)) {
       throw new Error(
         `defineNode("${descriptor.type}"): socket key "${key}" must be an identifier ([A-Za-z_][A-Za-z0-9_]*)`,
       );
@@ -422,6 +443,7 @@ export function defineNode<
     outputSpecs: descriptor.outputs,
     params: descriptor.params,
     ...(descriptor.assets !== undefined ? { assets: descriptor.assets } : {}),
+    ...(vertexAttributesOf !== undefined ? { vertexAttributesOf } : {}),
     ...(descriptor.reads !== undefined ? { reads: descriptor.reads } : {}),
     ...(descriptor.lightingIntrinsic !== undefined
       ? { lightingIntrinsic: descriptor.lightingIntrinsic }
@@ -474,11 +496,22 @@ export function defineNode<
         ...(descriptor.generic !== undefined ? { generic: descriptor.generic } : {}),
         ...(descriptor.assets !== undefined
           ? {
-              customParams: Object.entries(descriptor.assets).map(([key, kind]) => ({
-                key,
-                kind: FX_ASSET_KINDS[kind].paramKind,
-                required: false,
-              })),
+              customParams: [
+                ...Object.entries(descriptor.assets).map(([key, kind]) => ({
+                  key,
+                  kind: FX_ASSET_KINDS[kind].paramKind,
+                  required: false,
+                })),
+                ...(vertexAttributesOf === undefined
+                  ? []
+                  : [
+                      {
+                        key: FX_VERTEX_ATTRIBUTES_PARAM,
+                        kind: "vertex-attributes" as const,
+                        required: false,
+                      },
+                    ]),
+              ],
             }
           : {}),
       });

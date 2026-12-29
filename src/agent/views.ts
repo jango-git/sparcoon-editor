@@ -11,8 +11,9 @@ import { bindingSinkId } from "../domain/graphEdges";
 import type { AttributeTypeName, GraphComment, GraphPosition } from "../domain/graphModel";
 import { isSinkType } from "../domain/nodePalette";
 import { graphSignals } from "../domain/sinkMeta";
+import type { FXVertexAttribute } from "../engine/core/nodes/vertexAttributes";
 import type { TextureContent } from "../model/assets";
-import { textureContentOf } from "../model/assets";
+import { offeredVertexAttributes, textureContentOf } from "../model/assets";
 import type {
   AnimationTrack,
   LiveApplyStatus,
@@ -155,11 +156,15 @@ export interface AssetsView {
     readonly height: number;
     readonly content: TextureContent;
   }[];
-  /** `clips` are a skinned mesh's animation clips, absent on a mesh without a skin. */
+  /**
+   * `vertexAttributes` are those the mesh point nodes can give beside position and normal. `clips`
+   * are a skinned mesh's animation clips, absent on a mesh without a skin.
+   */
   readonly meshes: readonly {
     readonly name: string;
     readonly label: string;
     readonly vertexCount: number;
+    readonly vertexAttributes: readonly FXVertexAttribute[];
     readonly shownInScene: boolean;
     readonly clips?: readonly string[];
     readonly clip?: string;
@@ -339,6 +344,7 @@ export function assetsView(source: SourceState): AssetsView {
       name: asset.name,
       label: asset.label,
       vertexCount: asset.geometry.position.length / 3,
+      vertexAttributes: offeredVertexAttributes(asset.geometry),
       shownInScene: asset.shownInScene === true,
       ...(asset.geometry.skin === undefined
         ? {}

@@ -266,8 +266,8 @@ describe("fused transform-feedback program assembly", () => {
       writtenBuffers: [],
       operations: { pass: 0, particle: 0 },
     };
-    expect(() => assembleTransformFeedbackProgram({ update: emptyPhase, hash: "" })).toThrow(
-      /requires a spawn phase/,
-    );
+    expect(() =>
+      assembleTransformFeedbackProgram({ update: emptyPhase, resources: {}, hash: "" }),
+    ).toThrow(/requires a spawn phase/);
   });
 });

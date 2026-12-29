@@ -16,6 +16,7 @@ import {
 } from "../engine/behavior/FXInherit";
 import type { FXInheritEntry } from "../engine/behavior/FXInheritPlan";
 import type { FXCompilerError } from "../engine/core/compiler/FXCompilerError";
+import { NUMERIC_VALUE_TYPES } from "../engine/core/socket/FXValueType";
 import type { EmitterDoc } from "../model/editorState";
 import { kernelWrittenBuffers } from "./attributeChecks";
 import type { AttributeTypeName } from "./graphModel";
@@ -70,10 +71,8 @@ export interface ReactionLink {
   readonly issues: readonly ReactionIssue[];
 }
 
-const TYPE_OF_COMPONENTS: readonly AttributeTypeName[] = ["float", "vec2", "vec3", "vec4"];
-
 function typeOfComponents(components: number): string {
-  return TYPE_OF_COMPONENTS[components - 1] ?? `${components.toString()} floats`;
+  return NUMERIC_VALUE_TYPES[components - 1] ?? `${components.toString()} floats`;
 }
 
 /**

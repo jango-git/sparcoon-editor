@@ -1,7 +1,7 @@
 import type { FXExpr, FXRampPiece } from "../ir/FXExpr";
 import { ref } from "../ir/FXExprBuilder";
 import { rampFraction, rampValue } from "../ir/rampArithmetic.Internal";
-import { childrenOf, withChildren } from "../ir/visit.Internal";
+import { rewrite } from "../ir/visit.Internal";
 import type { FXTypedLocal } from "./drawStage.Internal";
 
 /**
@@ -15,11 +15,9 @@ export function withRampsInCode<L extends FXTypedLocal>(
 ): L[] {
   return locals.flatMap((local) => {
     const fractions: L[] = [];
-    const rewrite = (expr: FXExpr): FXExpr => {
-      const children = childrenOf(expr);
-      const node = children.length === 0 ? expr : withChildren(expr, children.map(rewrite));
+    const expr = rewrite(local.expr, (node) => {
       if (node.kind !== "ramp") {
-        return node;
+        return undefined;
       }
       const named = new Map<FXRampPiece, FXExpr>();
       return rampValue(node, (piece) => {
@@ -37,8 +35,7 @@ export function withRampsInCode<L extends FXTypedLocal>(
         fractions.push({ ...local, name, type: fraction.type, expr: fraction });
         return read;
       });
-    };
-    const expr = rewrite(local.expr);
+    });
     return [...fractions, { ...local, expr }];
   });
 }

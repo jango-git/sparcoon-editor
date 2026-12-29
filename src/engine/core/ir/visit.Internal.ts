@@ -95,19 +95,24 @@ export function refNamesIn(exprs: Iterable<FXExpr>, kind: FXRefKind): string[] {
   return [...names];
 }
 
+/** `expr` with each node `replace` maps to an expression swapped for it, its children's replaced
+ *  before it; other nodes are kept. */
+export function rewrite(expr: FXExpr, replace: (node: FXExpr) => FXExpr | undefined): FXExpr {
+  const children = childrenOf(expr);
+  const node =
+    children.length === 0
+      ? expr
+      : withChildren(
+          expr,
+          children.map((child) => rewrite(child, replace)),
+        );
+  return replace(node) ?? node;
+}
+
 /** `expr` with each ref `replace` maps to an expression swapped for it; other refs are kept. */
 export function replaceRefs(
   expr: FXExpr,
   replace: (ref: Extract<FXExpr, { kind: "ref" }>) => FXExpr | undefined,
 ): FXExpr {
-  if (expr.kind === "ref") {
-    return replace(expr) ?? expr;
-  }
-  const children = childrenOf(expr);
-  return children.length === 0
-    ? expr
-    : withChildren(
-        expr,
-        children.map((child) => replaceRefs(child, replace)),
-      );
+  return rewrite(expr, (node) => (node.kind === "ref" ? replace(node) : undefined));
 }

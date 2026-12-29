@@ -1,6 +1,5 @@
 import type { FXExpr } from "../ir/FXExpr";
 import { childAt, childrenOf, withChildren } from "../ir/visit.Internal";
-import { classifyRates } from "./rates.Internal";
 
 /**
  * CSE over a phase's scalarized JS locals (the GLSL driver does its own). `raw` nodes and impure
@@ -174,29 +173,4 @@ export function commonSubexpressionElimination(
     }
   }
   return output;
-}
-
-/**
- * Splits `locals` into per-particle-invariant (computed once, outside the loop) and variant, by
- * {@link classifyRates} at two ranks. A `raw` not marked `pure` and an impure call
- * (`isImpureCall`) are variant: an impure call has no children, so it would otherwise count as
- * invariant. Order is kept within each part.
- */
-export function partitionByInvariance(
-  locals: readonly FXScalarLocal[],
-  isInvariantRef: (ref: Extract<FXExpr, { kind: "ref" }>) => boolean,
-  isImpureCall: (fn: string) => boolean,
-): { preLoop: FXScalarLocal[]; body: FXScalarLocal[] } {
-  const VARIANT = 1;
-  const rates = classifyRates(locals, {
-    rateOfRef: (ref) => (isInvariantRef(ref) ? 0 : VARIANT),
-    isImpureCall,
-    pinned: VARIANT,
-  });
-  const preLoop: FXScalarLocal[] = [];
-  const body: FXScalarLocal[] = [];
-  for (const local of locals) {
-    (rates.get(local.name) === 0 ? preLoop : body).push(local);
-  }
-  return { preLoop, body };
 }

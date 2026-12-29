@@ -1,5 +1,6 @@
 import { FX_FBM_MAX_OCTAVES } from "sparcoon/helpers";
 
+import { NUMERIC_TYPE_BY_COMPONENTS } from "../../socket/FXValueType";
 import type { FXCallSignature } from "../FXExprBuilder";
 import type { FXCallShape, FXFunctionDef } from "../FXFunctions.Internal";
 import type { FXJSHelperName } from "../FXHelpers.Internal";
@@ -14,7 +15,6 @@ import {
 import {
   FX_SEED_HASH_CALL_OPERATIONS,
   FX_SEED_HASH_COMPONENTS,
-  FX_SEED_HASH_TYPES,
   type FXSeedHashComponents,
   seedHashFunctionName,
   seedHashGLSLName,
@@ -170,7 +170,7 @@ function voronoiDefinition(variant: FXVoronoiVariant): FXFunctionDef {
 function seedHashDefinition(components: FXSeedHashComponents): FXFunctionDef {
   return {
     name: seedHashFunctionName(components),
-    signatures: [{ args: ["vec3", "float"], result: FX_SEED_HASH_TYPES[components] }],
+    signatures: [{ args: ["vec3", "float"], result: NUMERIC_TYPE_BY_COMPONENTS[components] }],
     operations: () => FX_SEED_HASH_CALL_OPERATIONS[components],
     packed: true,
     glslBaseline: seedHashGLSLName(components),

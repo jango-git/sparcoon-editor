@@ -149,11 +149,21 @@ export function printJSLocals(
   resolveRef: FXRefResolver,
   helpers: Set<FXJSHelperName>,
 ): string[] {
-  return locals.map(({ name, expr }) => {
-    const printed = printJS(expr, functions, resolveRef);
-    for (const helper of printed.helpers) {
-      helpers.add(helper);
-    }
-    return `const ${name} = (${printed.code});`;
-  });
+  return locals.map(
+    ({ name, expr }) => `const ${name} = ${printJSValue(expr, functions, resolveRef, helpers)};`,
+  );
+}
+
+/** A local's value in parentheses, with the helpers it calls added to `helpers`. */
+export function printJSValue(
+  expr: FXExpr,
+  functions: ReadonlyMap<string, FXFunctionDef>,
+  resolveRef: FXRefResolver,
+  helpers: Set<FXJSHelperName>,
+): string {
+  const printed = printJS(expr, functions, resolveRef);
+  for (const helper of printed.helpers) {
+    helpers.add(helper);
+  }
+  return `(${printed.code})`;
 }

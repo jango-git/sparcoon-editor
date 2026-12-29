@@ -1,6 +1,8 @@
 import {
   FX_OBJECT_ENTRIES,
   FX_TRANSFORM_FEEDBACK_SIMULATION_MOTION_UNIFORM,
+  type FXBehaviorArtifact,
+  type FXKernelSurface,
   type FXSimulationSpace,
   FXWorld,
 } from "sparcoon";
@@ -124,7 +126,7 @@ function newbornsReading(
   const graph = graphPlacingAt(node, output);
   const { kernel } = compileBehaviorBundle(
     graph,
-    particleBehaviorTargetsFor(graph, false, undefined, space),
+    particleBehaviorTargetsFor(graph, false, undefined, { simulationSpace: space }),
   );
   const behavior = assembleBehaviorArtifact(kernel);
   const stride = behavior.buffers.reduce((sum, buffer) => sum + buffer.stride, 0);
@@ -137,21 +139,19 @@ function newbornsReading(
   }
   const read: Vector3[] = [];
   const spawn = behavior.spawn;
-  const emitter = FXEmitter.fromArtifacts(
-    {
-      ...behavior,
-      spawn(slots, start, births, ...rest): void {
-        spawn?.(slots, start, births, ...rest);
-        read.push(new Vector3().fromArray(slots, start * stride + offset));
-      },
+  const observed: FXBehaviorArtifact = {
+    ...behavior,
+    spawn(slots, start, births, ...rest): void {
+      spawn?.(slots, start, births, ...rest);
+      read.push(new Vector3().fromArray(slots, start * stride + offset));
     },
-    {
-      particles: { ...unlitArtifact(), ...artifactSpaceField(space) },
-      geometries: { arm: mesh.geometry },
-      meshes: { arm: mesh },
-      expectedCapacity: 4,
-    },
-  );
+  };
+  const emitter = FXEmitter.fromArtifacts(observed, {
+    particles: { ...unlitArtifact(), ...artifactSpaceField(space) },
+    geometries: { arm: mesh.geometry },
+    meshes: { arm: mesh },
+    expectedCapacity: 4,
+  });
   try {
     run(() => {
       emitter.burst(1);
@@ -347,7 +347,7 @@ describe("scene mesh point artifacts", () => {
     const graph = graphPlacingAt(node, output);
     const bundle = compileBehaviorBundle(
       graph,
-      particleBehaviorTargetsFor(graph, true, undefined, space),
+      particleBehaviorTargetsFor(graph, true, undefined, { simulationSpace: space }),
     );
     const program = bundle.standardProgram;
     if (program === undefined) {
@@ -356,45 +356,67 @@ describe("scene mesh point artifacts", () => {
     return { program, behavior: assembleBehaviorArtifact(bundle.kernel) };
   }
 
-  it("declares a skinned mesh's table, entries and bones in both artifacts", () => {
+  /** The one surface of `surfaces`, and its binding. */
+  function onlySurface(surfaces: Readonly<Record<string, FXKernelSurface>> | undefined) {
+    const entries = Object.entries(surfaces ?? {});
+    expect(entries).toHaveLength(1);
+    const [binding, surface] = entries[0];
+    return { binding, surface };
+  }
+
+  it("declares a skinned mesh's tables, entries and bones in both artifacts", () => {
     const { program, behavior } = artifactsPlacingAt("random-skinned-mesh-point", "position");
-    const [uniform] = Object.keys(program.skinnedSurfaces ?? {});
-    expect(program.skinnedSurfaces).toEqual({ [uniform]: "arm" });
+    const { binding: uniform, surface } = onlySurface(program.resources.surfaces);
+    expect(surface).toEqual({
+      mesh: "arm",
+      pose: "skinned",
+      attributes: [
+        { name: "skinIndex", components: 4 },
+        { name: "skinWeight", components: 4 },
+        { name: "position", components: 3 },
+      ],
+    });
     const source = fusedVertexSource(program);
     expect(source).toContain(`uniform sampler2D ${uniform};`);
+    expect(source).toContain(`uniform sampler2D ${uniform}_vertices;`);
     expect(source).toContain(`uniform sampler2D ${uniform}_bones;`);
     expect(source).toContain(`uniform vec4 ${uniform}_object[${String(FX_OBJECT_ENTRIES)}];`);
-    expect(assembleGpuKernelArtifact(program).skinnedSurfaces).toEqual({ [uniform]: "arm" });
+    expect(assembleGpuKernelArtifact(program).surfaces).toEqual({ [uniform]: surface });
 
-    const [binding] = Object.keys(behavior.skinnedSurfaces ?? {});
-    expect(behavior.skinnedSurfaces).toEqual({ [binding]: "arm" });
-    expect(behavior.meshSurfaces).toBeUndefined();
-    expect(Object.keys(behavior.bindings)).not.toContain(binding);
+    const onCPU = onlySurface(behavior.surfaces);
+    expect(onCPU.surface).toEqual(surface);
+    expect(Object.keys(behavior.bindings)).not.toContain(onCPU.binding);
   });
 
-  it("declares a mesh's table and entries, and no bones", () => {
+  it("declares a mesh's tables and entries, and no bones", () => {
     const { program, behavior } = artifactsPlacingAt("random-scene-mesh-point", "position");
-    const [uniform] = Object.keys(program.objectSurfaces ?? {});
-    expect(program.objectSurfaces).toEqual({ [uniform]: "arm" });
+    const { binding: uniform, surface } = onlySurface(program.resources.surfaces);
+    expect(surface).toEqual({
+      mesh: "arm",
+      pose: "object",
+      attributes: [{ name: "position", components: 3 }],
+    });
     const source = fusedVertexSource(program);
     expect(source).toContain(`uniform vec4 ${uniform}_object[${String(FX_OBJECT_ENTRIES)}];`);
     expect(source).not.toContain("_bones");
-    expect(Object.keys(behavior.objectSurfaces ?? {})).toHaveLength(1);
+    expect(onlySurface(behavior.surfaces).surface).toEqual(surface);
   });
 
   it("reads the previous pose, and has it kept, only where the velocity is used", () => {
     for (const node of ["random-scene-mesh-point", "random-skinned-mesh-point"] as const) {
       const still = artifactsPlacingAt(node, "position");
       expect(fusedVertexSource(still.program)).not.toContain("_previousBones");
-      expect(still.program.movingSurfaces).toBeUndefined();
-      expect(still.behavior.movingSurfaces).toBeUndefined();
+      expect(onlySurface(still.program.resources.surfaces).surface.moving).toBeUndefined();
+      expect(onlySurface(still.behavior.surfaces).surface.moving).toBeUndefined();
 
       const moving = artifactsPlacingAt(node, "velocity");
-      expect(assembleGpuKernelArtifact(moving.program).movingSurfaces).toHaveLength(1);
-      expect(moving.behavior.movingSurfaces).toHaveLength(1);
+      expect(onlySurface(assembleGpuKernelArtifact(moving.program).surfaces).surface.moving).toBe(
+        true,
+      );
+      expect(onlySurface(moving.behavior.surfaces).surface.moving).toBe(true);
     }
     const skinned = artifactsPlacingAt("random-skinned-mesh-point", "velocity");
-    const [uniform] = Object.keys(skinned.program.skinnedSurfaces ?? {});
+    const { binding: uniform } = onlySurface(skinned.program.resources.surfaces);
     expect(fusedVertexSource(skinned.program)).toContain(
       `uniform sampler2D ${uniform}_previousBones;`,
     );

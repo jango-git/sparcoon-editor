@@ -1,4 +1,4 @@
-import { FX_SURFACE_TEXEL_FLOATS, fxObjectInputNames } from "sparcoon";
+import { FX_SURFACE_TEXEL_FLOATS, fxSurfaceInputNames } from "sparcoon";
 
 import type { FXGLSLTypeName, FXValueType } from "../socket/FXValueType";
 import { isMatrixType, matrixDimension, NUMERIC_VALUE_TYPES } from "../socket/FXValueType";
@@ -13,6 +13,7 @@ import {
   FX_TEXTURE_FETCH_OPERATIONS,
 } from "./FXOperationWeights.Internal";
 import { sceneDepthFunctionDefinitions } from "./FXSceneDepthFunctions.Internal";
+import { FX_SURFACE_READERS } from "./FXSurfaceReaders";
 import { noiseFunctionDefinitions } from "./noise/FXNoiseFunctions.Internal";
 import { FX_SEED_HASH_CALL_OPERATIONS } from "./noise/FXSeedHash.Internal";
 
@@ -142,6 +143,13 @@ function rightScalar(): FXCallSignature[] {
 function noScalarJS(name: string): (args: readonly string[]) => string {
   return (): string => {
     throw new Error(`sparcoon IR: "${name}" has no scalar JS form; the scalarizer must expand it`);
+  };
+}
+
+/** The printed form of a function its compiler replaces before printing. */
+function neverPrinted(name: string): () => string {
+  return (): string => {
+    throw new Error(`sparcoon IR: a call of "${name}" is replaced before printing`);
   };
 }
 
@@ -433,15 +441,28 @@ function buildFunctions(): Map<string, FXFunctionDef> {
     js: ([table = "", texel, component]) => texelReadJS(table, texel, component),
   });
 
+  // An attribute of a vertex of a mesh surface, by the vertex's index and an `attribute` ref of its
+  // name and type. Which texel of the vertex table holds it follows from everything the kernel
+  // reads, so the kernel's compiler replaces the call by a `meshFetch` (`FXKernelResources`).
+  definitions.push({
+    name: FX_SURFACE_READERS.vertex,
+    signatures: NUMERIC_VALUE_TYPES.map((type) => ({
+      args: ["sampler2D", "float", type],
+      result: type,
+    })),
+    operations: fixedOperations(FX_TEXTURE_FETCH_OPERATIONS),
+    standardOnly: true,
+    packed: true,
+    glslStandard: neverPrinted(FX_SURFACE_READERS.vertex),
+    js: neverPrinted(FX_SURFACE_READERS.vertex),
+  });
+
   // One column of a bone matrix of a skinned mesh surface, by its texel index in the bone
-  // matrices (of its current pose, `boneFetch`, or its previous one, `previousBoneFetch`), and one
-  // of an object surface's entries (sparcoon's `surfaceTableLayout.ts`) - `previousObjectEntry`
-  // for an entry only the velocity reads, so a kernel reading it is known to read the velocity.
-  // Each is read through the names `fxObjectInputNames` gives the surface's table, the first
-  // argument.
+  // matrices, and one of an object surface's entries (sparcoon's `surfaceTableLayout.ts`). Each is
+  // read through the names `fxSurfaceInputNames` gives the surface's table, the first argument.
   for (const [name, input] of [
-    ["boneFetch", "bones"],
-    ["previousBoneFetch", "previousBones"],
+    [FX_SURFACE_READERS.bone, "bones"],
+    [FX_SURFACE_READERS.previousBone, "previousBones"],
   ] as const) {
     definitions.push({
       name,
@@ -450,22 +471,22 @@ function buildFunctions(): Map<string, FXFunctionDef> {
       standardOnly: true,
       packed: true,
       glslStandard: ([table = "", texel]) =>
-        `fxMeshFetch(${fxObjectInputNames(table)[input]}, ${texel})`,
+        `fxMeshFetch(${fxSurfaceInputNames(table)[input]}, ${texel})`,
       glslStandardHelper: "FX_GLSL_MESH_FETCH",
       js: ([table = "", texel, component]) =>
-        texelReadJS(fxObjectInputNames(table)[input], texel, component),
+        texelReadJS(fxSurfaceInputNames(table)[input], texel, component),
     });
   }
-  for (const name of ["objectEntry", "previousObjectEntry"]) {
+  for (const name of [FX_SURFACE_READERS.entry, FX_SURFACE_READERS.previousEntry]) {
     definitions.push({
       name,
       signatures: [{ args: ["sampler2D", "float"], result: "vec4" }],
       operations: fixedOperations(UNIFORM_ARRAY_READ_OPERATIONS),
       standardOnly: true,
       packed: true,
-      glslStandard: ([table = "", entry]) => `${fxObjectInputNames(table).entries}[int(${entry})]`,
+      glslStandard: ([table = "", entry]) => `${fxSurfaceInputNames(table).entries}[int(${entry})]`,
       js: ([table = "", entry, component]) =>
-        texelReadJS(fxObjectInputNames(table).entries, entry, component),
+        texelReadJS(fxSurfaceInputNames(table).entries, entry, component),
     });
   }
 

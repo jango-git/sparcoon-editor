@@ -7,7 +7,12 @@
  * wherever a browser runs.
  */
 
-import type { BakedMeshGeometry, BakedMeshSkin, BakedTrack } from "../model/assets";
+import type {
+  BakedMeshGeometry,
+  BakedMeshSkin,
+  BakedTrack,
+  BakedVertexAttribute,
+} from "../model/assets";
 import type { SourceState } from "../model/editorState";
 import { arrayBufferBytes, base64ToBytes, bytesToBase64, pipeBytes } from "../util/bytes";
 import { isRecord } from "../util/guards";
@@ -26,6 +31,7 @@ const GEOMETRY_PAYLOAD_PATHS: readonly (readonly string[])[] = [
   ...(["position", "normal", "uv", "index"] satisfies (keyof BakedMeshGeometry)[]).map((key) => [
     key,
   ]),
+  ["attributes", EACH, "values" satisfies keyof BakedVertexAttribute],
   ...(["skinIndex", "skinWeight", "boneInverses"] satisfies (keyof BakedMeshSkin)[]).map((key) => [
     "skin",
     key,

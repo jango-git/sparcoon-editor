@@ -5,6 +5,36 @@ Every notable change to the Sparcoon Editor, as it affects someone making effect
 an exported effect needs from the game are in the
 [runtime's changelog](https://github.com/jango-git/sparcoon/blob/main/CHANGELOG.md).
 
+## 0.12.0 - 2026-12-29
+
+### Added
+
+- **Tries** on the Spawn sink: a birth that Kill rejects is drawn again with other random values, up
+  to 16 times in all. Any condition wired into Kill becomes a filter for the birth points of any
+  random node: by scene depth, on a mesh, in a shape or in a volume. See
+  [Filtering births](README.md#filtering-births).
+- **Random Mesh Point**, **Random Scene Mesh Point** and **Random Skinned Mesh Point** give any
+  vertex attribute of the mesh at the point: UVs, vertex color or attributes of your own. Pick it in
+  **Attribute** on the node. A mesh already in a project has only its UVs. To get the rest, delete it
+  and import its file again. See [Assets and preview](README.md#assets-and-preview).
+- The agent API lists each mesh's vertex attributes, and `setParams` declares them on a node in its
+  `attributes`.
+
+### Changed
+
+- Exported effects are built for sparcoon 0.30. Update the game to it and re-export every effect.
+- **Random Depth Point** has no Normal Filter, Direction, Angle and Tries any more. The Tries of the
+  Spawn sink replace its own, and a condition wired into Kill replaces its filter by the normal.
+  Projects are converted when they open: the filter becomes nodes of the graph, and a Missed that
+  was wired nowhere goes into Kill. Where Missed was wired to something other than Kill, the point
+  is now drawn once, so it misses more often.
+- In a converted project the tries now also cover what else is wired into Kill. If Kill has a
+  condition on a random point besides Missed, such as its height, more births pass it. Lower the
+  emitter's rate to keep the density. The points themselves land in other places than before.
+- Where the Seed of a Random Depth Point is wired to a value of your own, every try gets the same
+  point, so it misses more often. Unwire the Seed to let the tries work.
+- Projects are saved in a new format, which earlier versions of the editor do not open.
+
 ## 0.11.2 - 2026-12-27
 
 ### Added

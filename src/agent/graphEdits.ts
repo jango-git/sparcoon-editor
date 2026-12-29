@@ -71,8 +71,11 @@ export interface GraphHandle {
    * replaces the node (edges kept), so the returned id can differ from `nodeId`; pass the
    * attribute's `name` and `type` together, as the canvas's attribute picker does. Picking a
    * volume for an `sdf-sample` also sets its box and distance encoding from the volume's bake,
-   * unless the patch sets them too. The patch is checked against the node as it reshapes it, so a
-   * surface sink's `geometry: "variants"` and its `variants` list go in one call.
+   * unless the patch sets them too. A mesh point node's `attributes` lists the vertex attributes it
+   * gives, `{ name, type }` as `assets.list()` shows them of its mesh: each adds an output of its
+   * name, and one left out of the list takes its wires with it. The patch is checked against the
+   * node as it reshapes it, so a surface sink's `geometry: "variants"` and its `variants` list go in
+   * one call.
    */
   setParams(nodeId: string, patch: Readonly<Record<string, unknown>>): string;
   moveNodes(

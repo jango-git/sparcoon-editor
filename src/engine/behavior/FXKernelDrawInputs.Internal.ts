@@ -2,41 +2,12 @@ import type { FXKernelDrawInputs } from "sparcoon";
 
 import type { FXDrawStagePolicy } from "../core/codegen/drawStage.Internal";
 import { componentJS, uniformValueJS } from "../core/codegen/drawStage.Internal";
-import type { FXRatePolicy } from "../core/codegen/rates.Internal";
-import { isImpureFunction } from "../core/ir/FXFunctions.Internal";
 import { isInvariantKernelRef, targetInputOf } from "./FXKernelRefResolve.Internal";
 import type {
   FXKernelHostParameter,
   FXKernelHostValue,
   FXKernelTarget,
 } from "./FXParticleBehaviorTarget";
-
-/** A GPU kernel's rate ranks: a literal, what is one for the whole pass, what varies by particle. */
-export const KERNEL_RATE = { constant: 0, pass: 1, particle: 2 } as const;
-
-/**
- * Rates of a phase's values. One per pass: bindings, the timestep, the emitter pose and motion, the
- * births' inherited values. Per particle: state, index, impure calls (`rand`), a spawn's pose at
- * birth (isInvariantKernelRef).
- */
-export function kernelRatePolicy(target: FXKernelTarget): FXRatePolicy {
-  return {
-    rateOfRef: (ref): number => {
-      switch (ref.ref) {
-        case "binding":
-        case "uniform":
-          return KERNEL_RATE.pass;
-        case "targetInput":
-          return isInvariantKernelRef(target, ref) ? KERNEL_RATE.pass : KERNEL_RATE.particle;
-        case "local":
-        case "attribute":
-          return KERNEL_RATE.particle;
-      }
-    },
-    isImpureCall: isImpureFunction,
-    pinned: KERNEL_RATE.particle,
-  };
-}
 
 const PARAMETER_FIELDS: Readonly<
   Record<FXKernelHostParameter, keyof FXKernelDrawInputs | undefined>

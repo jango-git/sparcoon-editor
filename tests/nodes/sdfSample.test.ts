@@ -63,7 +63,7 @@ function sampling(volume = "field"): FXGraph<FXBehaviorNode> {
 /** The distance and normal an update reads at `position`, with the sphere's table bound. */
 function sampleAt(position: readonly number[]): { distance: number; normal: number[] } {
   const compiled = compileParticleBehavior(sampling());
-  const binding = Object.keys(compiled.update.volumes ?? {})[0] ?? "";
+  const binding = Object.keys(compiled.resources.volumes ?? {})[0] ?? "";
   expect(binding).not.toBe("");
   const buffers = buffersFor(compiled);
   buffers["position"].set(position);
@@ -102,8 +102,8 @@ describe("sdf-sample", () => {
     if (program === undefined) {
       return;
     }
-    const [uniform] = Object.keys(program.volumes ?? {});
-    expect(program.volumes).toEqual({ [uniform]: "field" });
+    const [uniform] = Object.keys(program.resources.volumes ?? {});
+    expect(program.resources.volumes).toEqual({ [uniform]: "field" });
     expect(fusedVertexSource(program)).toContain("precision highp sampler3D;");
     expect(fusedVertexSource(program)).toContain(`uniform sampler3D ${uniform};`);
     expect(fusedVertexSource(program)).toContain("textureSize(");
@@ -116,7 +116,7 @@ describe("sdf-sample", () => {
     const behavior = assembleBehaviorArtifact(bundle.kernel);
     const [binding] = Object.keys(behavior.volumes ?? {});
     expect(behavior.volumes).toEqual({ [binding]: "field" });
-    expect(behavior.meshSurfaces).toBeUndefined();
+    expect(behavior.surfaces).toBeUndefined();
     expect(behaviorArtifactBody(bundle.kernel)).toContain(
       `volumes: ${JSON.stringify({ [binding]: "field" })},`,
     );
@@ -125,7 +125,7 @@ describe("sdf-sample", () => {
   it("puts the surface infinitely far and declares no volume while none is picked", () => {
     const graph = sampling("");
     const compiled = compileParticleBehavior(graph);
-    expect(compiled.update.volumes).toBeUndefined();
+    expect(compiled.resources.volumes).toBeUndefined();
     const buffers = buffersFor(compiled);
     fieldUpdateKernel(compiled)(buffers, 1, 0.016, compiled.update.bindings);
     expect(buffers["d"][0]).toBe(1e6);
@@ -134,7 +134,7 @@ describe("sdf-sample", () => {
 
   it("names the volume it samples and recompiles on another pick", () => {
     const picked = reg.create("sdf-sample", { volume: "field" });
-    expect(picked.assetReads).toEqual([{ kind: "volume", name: "field" }]);
+    expect(picked.assetReads).toEqual([{ kind: "volume", name: "field", attributes: [] }]);
     expect(reg.create("sdf-sample", {}).assetReads).toEqual([]);
     expect(picked.cacheKey?.()).not.toBe(
       reg.create("sdf-sample", { volume: "other" }).cacheKey?.(),

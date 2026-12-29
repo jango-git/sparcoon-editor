@@ -22,6 +22,11 @@ import {
   finiteVectorOrSplat,
 } from "./paramValidators.Internal";
 import { isTargetInputDefault, toSocketDescriptors } from "./socketDescriptors.Internal";
+import {
+  FX_VERTEX_ATTRIBUTES_PARAM,
+  type FXVertexAttribute,
+  readVertexAttributes,
+} from "./vertexAttributes";
 
 /** An {@link FXSocketSpec} known (by construction) to carry an editable inline default. */
 type FXEditableSocketSpec = FXSocketSpec & { readonly value: number | readonly number[] };
@@ -42,6 +47,8 @@ export interface FXDescriptorBuildArgs {
   readonly fn: FXExprBuilderApi;
   /** Each asset as the sampler value it is read through. `undefined` while none is picked. */
   readonly assets: Readonly<Record<string, FXExpr | undefined>>;
+  /** The vertex attributes declared on the node. */
+  readonly attributes: readonly FXVertexAttribute[];
 }
 export type FXDescriptorBuild = (args: FXDescriptorBuildArgs) => Record<string, FXExpr>;
 
@@ -60,6 +67,8 @@ export interface FXDescriptorCore {
   readonly params: Readonly<Record<string, FXParamSpec>>;
   /** The assets the node samples, by the key of the param picking each. */
   readonly assets?: Readonly<Record<string, FXAssetKind>>;
+  /** The key of the mesh whose vertex attributes the node gives. */
+  readonly vertexAttributesOf?: string;
   /** Explicit target-input reads (input-default reads are derived separately). */
   readonly reads?:
     readonly string[] | ((params: Readonly<Record<string, unknown>>) => readonly string[]);
@@ -79,7 +88,6 @@ export interface FXDescriptorCore {
 export class FXDescriptorNode extends FXGraphNode {
   public readonly type: string;
   public readonly inputs: readonly FXSocketDescriptor[];
-  public readonly outputs: readonly FXSocketDescriptor[];
 
   private readonly core: FXDescriptorCore;
   /** Current literal values for every parameter, keyed by name (defaults + applied). */
@@ -100,6 +108,11 @@ export class FXDescriptorNode extends FXGraphNode {
   private readonly inputDefaultReads: readonly string[];
   /** The assets it samples. */
   private readonly assets: FXDescriptorAssets;
+  /** The outputs the descriptor names, and those with the declared vertex attributes after them:
+   *  a new list whenever the declared ones change. */
+  private readonly ownOutputs: readonly FXSocketDescriptor[];
+  private currentOutputs: readonly FXSocketDescriptor[];
+  private vertexAttributes: readonly FXVertexAttribute[] = [];
   /** Live handles retained from the last build, keyed by value-param name. */
   private readonly liveHandles = new Map<string, FXValueParamHandle>();
 
@@ -115,7 +128,8 @@ export class FXDescriptorNode extends FXGraphNode {
     this.core = core;
     this.type = core.type;
     this.inputs = toSocketDescriptors(core.inputSpecs, core.constraint);
-    this.outputs = toSocketDescriptors(core.outputSpecs, core.constraint);
+    this.ownOutputs = toSocketDescriptors(core.outputSpecs, core.constraint);
+    this.currentOutputs = this.ownOutputs;
     this.isGeneric = core.constraint !== undefined;
     this.assets = new FXDescriptorAssets(core.assets ?? {});
     this.genericHintKey = Object.entries(core.params).find(
@@ -148,6 +162,10 @@ export class FXDescriptorNode extends FXGraphNode {
     if (parameters !== undefined) {
       this.applyParams(parameters);
     }
+  }
+
+  public get outputs(): readonly FXSocketDescriptor[] {
+    return this.currentOutputs;
   }
 
   /** GLSL stage (render backend). Present for structural compatibility with `FXRenderNode`. */
@@ -191,7 +209,11 @@ export class FXDescriptorNode extends FXGraphNode {
   }
 
   public override get assetReads(): readonly FXAssetRead[] {
-    return this.assets.reads();
+    return this.assets.reads().map(({ key, kind, name }) => ({
+      kind,
+      name,
+      attributes: key === this.core.vertexAttributesOf ? this.vertexAttributes : [],
+    }));
   }
 
   public override resolveGenericHint(): FXGLSLTypeName | undefined {
@@ -254,6 +276,7 @@ export class FXDescriptorNode extends FXGraphNode {
       }
     }
     this.assets.apply(parameters);
+    this.applyVertexAttributes(parameters);
     if (this.core.stage === "param") {
       const raw = parameters["stage"];
       if (raw !== undefined) {
@@ -278,11 +301,13 @@ export class FXDescriptorNode extends FXGraphNode {
     // JSON-encode the [name, value] pairs: a plain `name=value` join on `:` would let an
     // enum option containing `:`/`=` collide with a different structural set. Editable
     // input defaults are baked as inline literals so they must also be in the hash, and so is
-    // each picked asset (its resource is declared in the code). Tagged `s`/`i`/`a` apart.
+    // each picked asset (its resource is declared in the code) and the declared vertex attributes.
+    // Tagged `s`/`i`/`a`/`v` apart.
     const parts: (readonly [string, string, unknown])[] = [
       ...this.structuralKeys.map((name) => ["s", name, this.values.get(name)] as const),
       ...this.editableInputs.map(([key]) => ["i", key, this.values.get(key)] as const),
       ...this.assets.cacheKeyParts(),
+      ...this.vertexAttributes.map(({ name, type }) => ["v", name, type] as const),
     ];
     // A flexible node's stage/phase placement is inferred by the compiler and folded into
     // the structural hash there instead (render `stageTag`; behavior `nodeKey`).
@@ -299,6 +324,26 @@ export class FXDescriptorNode extends FXGraphNode {
    */
   public override baselineBuild(context: FXCompilerContext): void {
     this.runBuild(context, this.core.baselineBuild ?? this.core.build);
+  }
+
+  /** Takes the declared vertex attributes from `parameters`; an absent list is an empty one. */
+  private applyVertexAttributes(parameters: Readonly<Record<string, unknown>>): void {
+    if (this.core.vertexAttributesOf === undefined) {
+      return;
+    }
+    const declared = readVertexAttributes(
+      this.type,
+      parameters[FX_VERTEX_ATTRIBUTES_PARAM],
+      Object.keys(this.core.outputSpecs),
+    );
+    if (JSON.stringify(declared) === JSON.stringify(this.vertexAttributes)) {
+      return;
+    }
+    this.vertexAttributes = declared;
+    this.currentOutputs = [
+      ...this.ownOutputs,
+      ...declared.map(({ name, type }) => ({ key: name, type: resolveValueType(type) })),
+    ];
   }
 
   private runBuild(context: FXCompilerContext, build: FXDescriptorBuild): void {
@@ -334,6 +379,7 @@ export class FXDescriptorNode extends FXGraphNode {
       inputs,
       params: parameters,
       assets: this.assets.resolve(context, this.type),
+      attributes: this.vertexAttributes,
       resolvedT,
       target: {
         read: (name) => context.readTargetInput(name),

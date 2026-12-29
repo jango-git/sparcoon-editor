@@ -1,8 +1,19 @@
 /** Node and connection edits on the authored graphs. */
 
-import type { GraphConnection, GraphNode, GraphPosition } from "../../domain/graphModel";
+import type {
+  EditorGraph,
+  GraphConnection,
+  GraphNode,
+  GraphPosition,
+} from "../../domain/graphModel";
 import { nodeFamily, pruneStaleFamilyComponents } from "../../domain/nodeFamilies";
-import { defaultParametersFor, metaFor, TIMELINE_VALUE_TYPE } from "../../domain/nodePalette";
+import {
+  defaultParametersFor,
+  type GraphKind,
+  metaFor,
+  metaForNode,
+  TIMELINE_VALUE_TYPE,
+} from "../../domain/nodePalette";
 import { isSink } from "../../domain/sinks";
 import { volumeDescriptionPatch } from "../assetDescription";
 import { emitterGraphs, meshGraphs, resolveGraphOwner, type SourceState } from "../editorState";
@@ -54,7 +65,8 @@ export function updateNodeParam(
 
 /**
  * Sets node parameters in one structural edit. Picking a volume asset also sets the inputs it
- * describes (see {@link volumeDescriptionPatch}) unless the patch sets them.
+ * describes (see {@link volumeDescriptionPatch}) unless the patch sets them. An output the patch
+ * takes from the node takes its wires with it.
  *
  * `live: true` applies the edit through {@link Store.commitLive}, without an undo entry, so a drag
  * gesture costs one entry (its final non-live call).
@@ -86,7 +98,10 @@ export function updateNodeParams(
       parameters = pruneStaleFamilyComponents(family, parameters);
     }
     const updated: GraphNode = { ...node, parameters };
-    return { ...graph, nodes: { ...graph.nodes, [nodeId]: updated } };
+    return {
+      ...withoutOutputEdges(graph, nodeId, removedOutputs(kindForSlot(slot), node, updated)),
+      nodes: { ...graph.nodes, [nodeId]: updated },
+    };
   });
   const migrated = migrateRenamedValue(next, before, "name", applied["name"]);
   if (live) {
@@ -275,16 +290,35 @@ export function removeEdgesFromOutput(
   nodeId: string,
   socketKey: string,
 ): void {
-  const next = withGraph(store.getSource(), slot, (graph) => ({
-    ...graph,
-    connections: graph.connections.filter(
-      (connection) => connection.from.nodeId !== nodeId || connection.from.socketKey !== socketKey,
-    ),
-    outputBindings: graph.outputBindings.filter(
-      (binding) => binding.from.nodeId !== nodeId || binding.from.socketKey !== socketKey,
-    ),
-  }));
+  const next = withGraph(store.getSource(), slot, (graph) =>
+    withoutOutputEdges(graph, nodeId, [socketKey]),
+  );
   store.commit(next, "structural");
+}
+
+/** `graph` without the edges leaving the outputs `socketKeys` of a node. */
+function withoutOutputEdges(
+  graph: EditorGraph,
+  nodeId: string,
+  socketKeys: readonly string[],
+): EditorGraph {
+  const stays = ({ from }: Pick<GraphConnection, "from">): boolean =>
+    from.nodeId !== nodeId || !socketKeys.includes(from.socketKey);
+  return socketKeys.length === 0
+    ? graph
+    : {
+        ...graph,
+        connections: graph.connections.filter(stays),
+        outputBindings: graph.outputBindings.filter(stays),
+      };
+}
+
+/** The keys of the outputs `before` has and `after`, the same node edited, has not. */
+function removedOutputs(kind: GraphKind, before: GraphNode, after: GraphNode): readonly string[] {
+  const outputsOf = (node: GraphNode): readonly string[] =>
+    (metaForNode(kind, node)?.outputs ?? []).map((socket) => socket.key);
+  const left = outputsOf(after);
+  return outputsOf(before).filter((key) => !left.includes(key));
 }
 
 /**

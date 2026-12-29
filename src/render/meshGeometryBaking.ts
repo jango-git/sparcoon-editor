@@ -27,7 +27,10 @@ import {
   SkinnedMesh,
   VectorKeyframeTrack,
 } from "three";
-import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js";
+import {
+  GLTFExporter,
+  type GLTFExporterPlugin,
+} from "three/examples/jsm/exporters/GLTFExporter.js";
 
 import {
   type BakedBone,
@@ -35,7 +38,10 @@ import {
   type BakedMeshGeometry,
   type BakedMeshSkin,
   type BakedTrack,
+  type BakedVertexAttribute,
   MATRIX_FLOATS,
+  VERTEX_ATTRIBUTE_SIZES,
+  type VertexAttributeSize,
 } from "../model/assets";
 
 /** Read via `getX/getY`, not raw `.array` - a GLTFLoader attribute is often an
@@ -44,10 +50,25 @@ type VertexAttribute = BufferAttribute | InterleavedBufferAttribute;
 
 const COMPONENT_READERS = ["getX", "getY", "getZ", "getW"] as const;
 
+/** The attributes a baked geometry holds in fields of their own. */
+const BAKED_BY_NAME: ReadonlySet<string> = new Set([
+  "position",
+  "normal",
+  "uv",
+  "skinIndex",
+  "skinWeight",
+]);
+
+/** The attribute `name` of `geometry`, `undefined` when it has none (as three's types do not
+ *  say). */
+function attributeOf(geometry: BufferGeometry, name: string): VertexAttribute | undefined {
+  return geometry.getAttribute(name);
+}
+
 /** The first `itemSize` components of each of the first `vertexCount` vertices of `attribute`. */
 function flattenAttribute(
   attribute: VertexAttribute,
-  itemSize: 2 | 3 | 4,
+  itemSize: VertexAttributeSize,
   vertexCount: number,
 ): Float32Array<ArrayBuffer> {
   const values = new Float32Array(vertexCount * itemSize);
@@ -60,34 +81,42 @@ function flattenAttribute(
   return values;
 }
 
-/**
- * Missing normals are computed, missing UVs are zero, a non-indexed source gets a sequential index.
- */
+/** Missing normals are computed, and a non-indexed source gets a sequential index. */
 export function bakeGeometryArrays(geometry: BufferGeometry): BakedMeshGeometry {
-  // @types/three types named attributes as always present; a source mesh can genuinely lack one.
-  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-  if (geometry.getAttribute("normal") === undefined) {
+  if (attributeOf(geometry, "normal") === undefined) {
     geometry.computeVertexNormals();
   }
   const position = geometry.getAttribute("position");
   const normal = geometry.getAttribute("normal");
-  const uv = geometry.getAttribute("uv");
+  const uv = attributeOf(geometry, "uv");
   // `getIndex()` returns `null` for non-indexed geometry.
   const index = geometry.getIndex() ?? undefined;
 
   const vertexCount = position.count;
+  const attributes = bakeOtherAttributes(geometry, vertexCount);
   return {
     position: flattenAttribute(position, 3, vertexCount),
     normal: flattenAttribute(normal, 3, vertexCount),
-    uv:
-      // @types/three types this attribute as always present; a source mesh can genuinely lack it.
-      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-      uv === undefined ? new Float32Array(vertexCount * 2) : flattenAttribute(uv, 2, vertexCount),
+    ...(uv === undefined ? {} : { uv: flattenAttribute(uv, 2, vertexCount) }),
     index:
       index === undefined
         ? Uint32Array.from({ length: vertexCount }, (_, vertexIndex) => vertexIndex)
         : Uint32Array.from(index.array),
+    ...(attributes.length === 0 ? {} : { attributes }),
   };
+}
+
+/** The vertex attributes of `geometry` that have no field of their own in a baked one. */
+function bakeOtherAttributes(
+  geometry: BufferGeometry,
+  vertexCount: number,
+): readonly BakedVertexAttribute[] {
+  return Object.entries(geometry.attributes).flatMap(([name, attribute]) => {
+    const itemSize = VERTEX_ATTRIBUTE_SIZES.find((size) => size === attribute.itemSize);
+    return BAKED_BY_NAME.has(name) || itemSize === undefined
+      ? []
+      : [{ name, itemSize, values: flattenAttribute(attribute, itemSize, vertexCount) }];
+  });
 }
 
 /**
@@ -101,8 +130,8 @@ export function bakeMeshArrays(
   animations: readonly AnimationClip[],
 ): BakedMeshGeometry {
   const geometry = { ...bakeGeometryArrays(mesh.geometry), matrix: mesh.matrixWorld.toArray() };
-  const skinIndex = mesh.geometry.getAttribute("skinIndex") as VertexAttribute | undefined;
-  const skinWeight = mesh.geometry.getAttribute("skinWeight") as VertexAttribute | undefined;
+  const skinIndex = attributeOf(mesh.geometry, "skinIndex");
+  const skinWeight = attributeOf(mesh.geometry, "skinWeight");
   if (
     !(mesh instanceof SkinnedMesh) ||
     // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- unbound until bind()
@@ -204,12 +233,17 @@ function bakeTrack(track: KeyframeTrack): BakedTrack {
   };
 }
 
-/** The geometry of `baked`, with the skin attributes of a skinned mesh. */
+/** The geometry of `baked` with every attribute it holds, a skinned mesh's skin included. */
 export function buildGeometryFromArrays(baked: BakedMeshGeometry): BufferGeometry {
   const geometry = new BufferGeometry();
   geometry.setAttribute("position", new Float32BufferAttribute(baked.position, 3));
   geometry.setAttribute("normal", new Float32BufferAttribute(baked.normal, 3));
-  geometry.setAttribute("uv", new Float32BufferAttribute(baked.uv, 2));
+  if (baked.uv !== undefined) {
+    geometry.setAttribute("uv", new Float32BufferAttribute(baked.uv, 2));
+  }
+  for (const { name, itemSize, values } of baked.attributes ?? []) {
+    geometry.setAttribute(name, new Float32BufferAttribute(values, itemSize));
+  }
   if (baked.skin !== undefined) {
     geometry.setAttribute("skinIndex", new Float32BufferAttribute(baked.skin.skinIndex, 4));
     geometry.setAttribute("skinWeight", new Float32BufferAttribute(baked.skin.skinWeight, 4));
@@ -288,12 +322,30 @@ function buildClip(baked: BakedClip): AnimationClip {
   );
 }
 
+/** Takes back the `_` three's exporter puts before the name of a custom attribute that has one
+ *  already, as every custom attribute read from a glTF does. */
+function keepAttributeNames(): GLTFExporterPlugin {
+  return {
+    writeMesh: (_, definition): void => {
+      const { primitives } = definition as { primitives: { attributes: Record<string, number> }[] };
+      for (const primitive of primitives) {
+        primitive.attributes = Object.fromEntries(
+          Object.entries(primitive.attributes).map(([name, accessor]) => [
+            name.startsWith("__") ? name.slice(1) : name,
+            accessor,
+          ]),
+        );
+      }
+    },
+  };
+}
+
 /** Single-mesh GLB written from the baked arrays, since the uploaded bytes are not kept - a skinned
  *  mesh with its skeleton and clips. */
 export async function encodeMeshGlb(baked: BakedMeshGeometry): Promise<ArrayBuffer> {
   const { root, mesh, clips } = buildMesh(baked);
   try {
-    return (await new GLTFExporter().parseAsync(root, {
+    return (await new GLTFExporter().register(keepAttributeNames).parseAsync(root, {
       binary: true,
       animations: [...clips],
     })) as ArrayBuffer;

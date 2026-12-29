@@ -2,12 +2,12 @@ import type { FXCompilerError } from "../../core/compiler/FXCompilerError";
 import {
   duplicateInputError,
   duplicateOutputError,
-  IDENTIFIER_PATTERN,
   isRecord,
   isValueTypeShape,
   shapeError,
   valueTypeError,
 } from "../../core/compiler/targetLint.Internal";
+import { FX_IDENTIFIER_PATTERN } from "../../core/socket/FXSocket";
 import { FXShaderStage } from "../FXShaderStage";
 import type { FXTarget } from "./FXTarget";
 import { FX_INPUT_RATE_RANK } from "./FXTarget";
@@ -99,7 +99,7 @@ export function validateRenderTargetSemantics(target: FXTarget): FXCompilerError
   for (const input of target.inputs) {
     // A target input name is printed into the shader verbatim (`REF_BY_NAME` in printGLSLBaseline),
     // so it must be a plain identifier or it only blows up inside Three's shader compiler.
-    if (!IDENTIFIER_PATTERN.test(input.name)) {
+    if (!FX_IDENTIFIER_PATTERN.test(input.name)) {
       errors.push({
         code: "bad-render-input-identifier",
         message: `target "${target.name}" input "${input.name}" is not a valid GLSL identifier`,

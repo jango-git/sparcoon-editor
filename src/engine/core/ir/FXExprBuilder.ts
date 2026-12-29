@@ -246,7 +246,11 @@ export function ramp(t: FXExpr, start: readonly number[], pieces: readonly FXRam
 }
 
 /** A named reference; how it prints is decided by {@link FXRefKind}. */
-export function ref(kind: FXRefKind, name: string, type: FXValueType): FXExpr {
+export function ref(
+  kind: FXRefKind,
+  name: string,
+  type: FXValueType,
+): Extract<FXExpr, { kind: "ref" }> {
   return { kind: "ref", type, ref: kind, name };
 }
 

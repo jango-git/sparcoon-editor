@@ -1,4 +1,4 @@
-import { FXWorld } from "sparcoon";
+import { type FXBehaviorArtifact, FXWorld } from "sparcoon";
 import { FXEmitter } from "sparcoon/editor";
 import { BufferAttribute, BufferGeometry } from "three";
 import { describe, expect, it } from "vitest";
@@ -85,18 +85,20 @@ function spawnedPositions(
   }
   const positions: number[][] = [];
   const spawn = behavior.spawn;
-  const emitter = FXEmitter.fromArtifacts(
-    {
-      ...behavior,
-      spawn(slots, start, births, ...rest): void {
-        spawn?.(slots, start, births, ...rest);
-        for (let i = start; i < start + births; i += 1) {
-          positions.push([...slots.subarray(i * stride + offset, i * stride + offset + 3)]);
-        }
-      },
+  const observed: FXBehaviorArtifact = {
+    ...behavior,
+    spawn(slots, start, births, ...rest): void {
+      spawn?.(slots, start, births, ...rest);
+      for (let i = start; i < start + births; i += 1) {
+        positions.push([...slots.subarray(i * stride + offset, i * stride + offset + 3)]);
+      }
     },
-    { particles: unlitArtifact(), geometries: { rock: rock() }, expectedCapacity: count },
-  );
+  };
+  const emitter = FXEmitter.fromArtifacts(observed, {
+    particles: unlitArtifact(),
+    geometries: { rock: rock() },
+    expectedCapacity: count,
+  });
   try {
     emitter.burst(count);
     FXWorld.update(0);
@@ -149,30 +151,31 @@ describe("random-mesh-point", () => {
     if (program === undefined) {
       return;
     }
-    const [uniform] = Object.keys(program.meshSurfaces ?? {});
-    expect(program.meshSurfaces).toEqual({ [uniform]: "rock" });
+    const surface = { mesh: "rock", attributes: [{ name: "position", components: 3 }] };
+    const [uniform] = Object.keys(program.resources.surfaces ?? {});
+    expect(program.resources.surfaces).toEqual({ [uniform]: surface });
     expect(fusedVertexSource(program)).toContain("precision highp sampler2D;");
     expect(fusedVertexSource(program)).toContain(`uniform sampler2D ${uniform};`);
     expect(fusedVertexSource(program)).toContain("texelFetch(");
     expect(Object.keys(program.bindings)).not.toContain(uniform);
-    expect(assembleGpuKernelArtifact(program).meshSurfaces).toEqual({ [uniform]: "rock" });
+    expect(assembleGpuKernelArtifact(program).surfaces).toEqual({ [uniform]: surface });
     expect(gpuKernelArtifactBody(program)).toContain(
-      `meshSurfaces: ${JSON.stringify({ [uniform]: "rock" })},`,
+      `surfaces: ${JSON.stringify({ [uniform]: surface })},`,
     );
 
     const behavior = assembleBehaviorArtifact(bundle.kernel);
-    const [binding] = Object.keys(behavior.meshSurfaces ?? {});
-    expect(behavior.meshSurfaces).toEqual({ [binding]: "rock" });
+    const [binding] = Object.keys(behavior.surfaces ?? {});
+    expect(behavior.surfaces).toEqual({ [binding]: surface });
     expect(Object.keys(behavior.bindings)).not.toContain(binding);
     expect(behaviorArtifactBody(bundle.kernel)).toContain(
-      `meshSurfaces: ${JSON.stringify({ [binding]: "rock" })},`,
+      `surfaces: ${JSON.stringify({ [binding]: surface })},`,
     );
   });
 
   it("spawns at the origin and declares no surface while no mesh is picked", () => {
     const graph = graphPlacingAt("position", "");
     const bundle = compileBehaviorBundle(graph, particleBehaviorTargetsFor(graph, true));
-    expect(assembleBehaviorArtifact(bundle.kernel).meshSurfaces).toBeUndefined();
-    expect(bundle.standardProgram?.meshSurfaces).toBeUndefined();
+    expect(assembleBehaviorArtifact(bundle.kernel).surfaces).toBeUndefined();
+    expect(bundle.standardProgram?.resources.surfaces).toBeUndefined();
   });
 });

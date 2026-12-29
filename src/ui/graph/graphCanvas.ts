@@ -533,6 +533,7 @@ export class GraphCanvas {
           paletteAccess,
           scale: (): number => this.viewport.scale,
           assetOptions: this.nodeEditors.assetOptions(metadata),
+          vertexAttributes: this.nodeEditors.vertexAttributesFor(node),
         });
         if (isSink(node)) {
           view.element.classList.add("node--output");

@@ -1,5 +1,12 @@
 import type { FXSocketType } from "./FXValueType";
 
+/**
+ * A plain identifier: what a socket key and the name of a target's input or buffer must be. A key
+ * is spliced into space-joined map keys, and a name verbatim into generated source, where anything
+ * else only blows up in the backend's own compiler.
+ */
+export const FX_IDENTIFIER_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
 /** Static declaration of a single port on a node, exposed via {@link FXGraphNode.inputs}/`outputs`. */
 export interface FXSocketDescriptor {
   readonly key: string;

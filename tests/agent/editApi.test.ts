@@ -233,6 +233,29 @@ describe("agent graph edits", () => {
     );
   });
 
+  it("declares a mesh's vertex attributes, which become outputs to wire", () => {
+    const store = twoEmitterStore();
+    addMeshAsset(store, {
+      name: "Rock",
+      label: "Rock",
+      geometry: bakeGeometryArrays(new BoxGeometry(1, 1, 1)),
+      byteSize: 0,
+    });
+    const graph = apis(store).api.graph("emitter_a", "behavior");
+    const point = graph.addNode("random-mesh-point", {
+      params: { mesh: "Rock", attributes: [{ name: "uv", type: "vec2" }] },
+    });
+    const outputs = (): readonly string[] =>
+      graph.describeNode(point).outputs.map((socket) => socket.key);
+    expect(outputs()).toEqual(["position", "normal", "uv"]);
+    const split = graph.addNode("split");
+    graph.connect({ node: point, socket: "uv" }, { node: split, socket: "v" });
+    expect(graph.get().edges.some(({ from }) => from.node === point)).toBe(true);
+    graph.setParams(point, { attributes: [] });
+    expect(outputs()).toEqual(["position", "normal"]);
+    expect(graph.get().edges.some(({ from }) => from.node === point)).toBe(false);
+  });
+
   it("wires into a sink as an output binding and reports it as an edge to the sink", () => {
     const store = twoEmitterStore();
     const graph = apis(store).api.graph("emitter_a", "behavior");

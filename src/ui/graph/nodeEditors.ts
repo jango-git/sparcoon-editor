@@ -10,6 +10,7 @@ import {
   attributeNameFromSlot,
   coerceGeometrySource,
   type GraphKind,
+  metaFor,
   type metaForNode,
   RENDER_SINK_TYPE,
   type RenderHost,
@@ -18,6 +19,7 @@ import {
 } from "../../domain/nodePalette";
 import { type InheritCandidate, inheritCandidates } from "../../domain/reactionLinking";
 import { graphSignals, signalNameOf } from "../../domain/sinkMeta";
+import { declaredVertexAttributes } from "../../domain/vertexAttributeOutputs";
 import {
   FX_INHERIT_BUILTIN_DEFAULTS,
   FX_INHERIT_BUILTINS,
@@ -27,6 +29,7 @@ import type { FXInheritBuiltin } from "../../engine/behavior/FXInheritPlan";
 import type { FXAssetKind } from "../../engine/core/nodes/FXAssetKind";
 import type { FXCustomParamMeta } from "../../engine/core/nodes/FXSocketSpec";
 import { t } from "../../i18n";
+import { offeredVertexAttributes } from "../../model/assets";
 import {
   addAttribute,
   addSignal,
@@ -49,6 +52,7 @@ import type { Store } from "../../model/store";
 import { libraryAssetOptions } from "../assetOptions";
 import type { AssetPickerOption } from "../components/assetPicker";
 import type { DeclaredSlotEditor } from "./nodeAttributeRow";
+import type { VertexAttributeConfig } from "./nodeVertexAttributeRows";
 import type { AttributeNodeConfig, TextureAssetOption } from "./nodeView";
 import { buildSinkAttributes, buildSinkSignals } from "./sinkAttributes";
 import { resolveNodeMeta, socketShapeSignature } from "./typeResolution";
@@ -73,7 +77,7 @@ export class NodeEditors {
    * kind and variant meshes (a variant shows a slot and a row, its weight is edited in place).
    * Every other node keys off its resolved socket shape plus whatever else can reshape its editor:
    * connected inputs, its `valueType` choice, or what its picker lists (the attributes declared, the
-   * attributes to inherit, the library's assets).
+   * attributes to inherit, the library's assets, the picked mesh's vertex attributes).
    */
   public shapeKeyFor(node: GraphNode, graph: EditorGraph): string {
     if (node.type === RENDER_SINK_TYPE) {
@@ -138,7 +142,10 @@ export class NodeEditors {
     const pickedKinds = assetKindsPicked(metadata);
     if (pickedKinds.length > 0) {
       const names = libraryAssetNames(this.context.store.getSource());
-      return `${base}|assets:${JSON.stringify(pickedKinds.map((kind) => names[kind]))}`;
+      return (
+        `${base}|assets:${JSON.stringify(pickedKinds.map((kind) => names[kind]))}` +
+        `|vertices:${JSON.stringify(this.vertexAttributesFor(node)?.offered)}`
+      );
     }
     // A Texture's picker lists the library's assets and its body previews the chosen
     // one; rebuild when that set changes so a freshly-uploaded (or deleted) texture shows up in
@@ -188,6 +195,28 @@ export class NodeEditors {
         libraryAssetOptions(this.context.store, kind),
       ]),
     );
+  }
+
+  /** The vertex attributes declared on a node that samples a mesh, and those its mesh has beside
+   *  them (`undefined` for another node). */
+  public vertexAttributesFor(node: GraphNode): VertexAttributeConfig | undefined {
+    const metadata = metaFor(this.context.activeKind(), node.type);
+    if (metadata === undefined || !picks(metadata, "vertex-attributes")) {
+      return undefined;
+    }
+    const declared = declaredVertexAttributes(metadata, node.parameters);
+    const taken = [...metadata.outputs.map(({ key }) => key), ...declared.map(({ name }) => name)];
+    const picked = assetPicksOf(metadata).map((pick) => node.parameters[pick.key]);
+    const mesh = this.context.store
+      .getSource()
+      .meshAssets.find((asset) => picked.includes(asset.name));
+    return {
+      declared,
+      offered:
+        mesh === undefined
+          ? []
+          : offeredVertexAttributes(mesh.geometry).filter(({ name }) => !taken.includes(name)),
+    };
   }
 
   /** The library's texture assets, offered to a Texture node's picker (empty otherwise). */

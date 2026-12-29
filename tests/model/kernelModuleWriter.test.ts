@@ -24,6 +24,7 @@ function program(body: readonly string[]): FXFusedProgramStandard {
     transformFeedbackVaryings: ["out_position"],
     buffers: [{ name: "position", stride: 3 }],
     bindings: {},
+    resources: {},
     uniformVectors: 1,
     operations: { spawn: { pass: 0, particle: 0 }, update: { pass: 0, particle: 0 } },
   };

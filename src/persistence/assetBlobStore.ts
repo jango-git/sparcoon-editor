@@ -187,7 +187,6 @@ export function bytesPayload<
 const EMPTY_GEOMETRY: BakedMeshGeometry = {
   position: new Float32Array(),
   normal: new Float32Array(),
-  uv: new Float32Array(),
   index: new Uint32Array(),
 };
 
@@ -199,13 +198,13 @@ function isCurrentGeometry(raw: Readonly<Record<string, unknown>>): boolean {
   return (
     raw["position"] instanceof Float32Array &&
     raw["normal"] instanceof Float32Array &&
-    raw["uv"] instanceof Float32Array &&
+    (raw["uv"] === undefined || raw["uv"] instanceof Float32Array) &&
     raw["index"] instanceof Uint32Array
   );
 }
 
 /**
- * A mesh asset's baked geometry: emptied to four empty arrays (a real mesh has vertices). Geometry
+ * A mesh asset's baked geometry: emptied to no vertices (a real mesh has some). Geometry
  * stored as number arrays reads back as typed arrays.
  */
 export const MESH_GEOMETRY_PAYLOAD: BlobPayload<MeshAsset, BakedMeshGeometry> = {

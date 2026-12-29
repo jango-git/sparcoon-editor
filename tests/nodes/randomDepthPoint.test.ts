@@ -33,11 +33,11 @@ function scattering(params: Record<string, unknown> = {}): FXGraph<FXBehaviorNod
   );
 }
 
-/** The GPU program's vertex source of `graph`. */
-function gpuSource(graph: FXGraph<FXBehaviorNode>): string {
+/** The GPU program's vertex source of `graph`, its births taking up to `birthTries` tries. */
+function gpuSource(graph: FXGraph<FXBehaviorNode>, birthTries = 1): string {
   const program = compileBehaviorBundle(
     graph,
-    particleBehaviorTargetsFor(graph, true),
+    particleBehaviorTargetsFor(graph, true, undefined, { birthTries }),
   ).standardProgram;
   expect(program?.sceneDepth).toBe(true);
   return program === undefined ? "" : fusedVertexSource(program);
@@ -59,23 +59,48 @@ describe("random-depth-point", () => {
     ).toBe(1);
   });
 
-  it("reads no normal on screen density without the normal filter", () => {
-    const source = gpuSource(scattering({ density: "screen", tries: "8" }));
-    expect(source).toMatch(/= fxSceneDepthPick\([^;]*, 8\.0\);/);
-    expect(source).not.toContain("fxSceneDepthPickFiltered(");
+  it("reads no normal on screen density until something asks for it", () => {
+    const graph = graphOf(
+      {
+        depth: reg.create("random-depth-point", { density: "screen" }),
+        life: reg.create("lifetime", { min: 1, max: 1 }),
+      },
+      [],
+      [
+        bind("position", "depth", "position", "spawn"),
+        bind("lifetime", "life", "value", "spawn"),
+        bind(FX_KILL_SLOT, "depth", "missed", "spawn"),
+      ],
+    );
+    const source = gpuSource(graph);
+    expect(source).toMatch(/= fxSeedHash2\(/);
+    expect(source).not.toMatch(/: fxSceneDepthNormal\(/);
     expect(source).not.toContain("fxSceneDepthReferenceArea(");
+    expect(gpuSource(scattering({ density: "screen" }))).toMatch(/: fxSceneDepthNormal\(/);
   });
 
-  it("filters by the normal without an area reference on screen density", () => {
-    const source = gpuSource(scattering({ density: "screen", normalFilter: true }));
-    expect(source).toMatch(/= fxSceneDepthPickFiltered\([^;]*, 0\.0, 4\.0\);/);
-    expect(source).not.toContain("fxSceneDepthReferenceArea(");
+  it("reads no normal where the depth shows no surface", () => {
+    for (const density of ["surface", "screen"]) {
+      expect(gpuSource(scattering({ density }))).toMatch(
+        /= \(.*>= 1\.0.*\? vec4\(0\.0, 0\.0, 0\.0, 0\.0\) : fxSceneDepthNormal\(/,
+      );
+    }
   });
 
   it("weighs by the texel area on surface density", () => {
     const source = gpuSource(scattering());
-    expect(source).toMatch(/= fxSceneDepthPickFiltered\([^;]*fxSceneDepthReferenceArea\(/);
-    expect(source).toContain("-2.0");
+    expect(source).toMatch(/= fxSeedHash3\(/);
+    expect(source).toMatch(/= fxSceneDepthReferenceArea\(/);
+  });
+
+  it("draws its point anew in every try, and a normal the Kill does not read once after them", () => {
+    const source = gpuSource(scattering({ density: "screen" }), 8);
+    const start = source.indexOf("for (int fx_try");
+    const loop = source.slice(start, source.indexOf("break;", start));
+    expect(loop).toContain("fxSeedHash2(");
+    expect(loop).toContain("fxSceneDepthAt(");
+    expect(loop).not.toContain("fxSceneDepthNormal(");
+    expect(source.indexOf(": fxSceneDepthNormal(")).toBeGreaterThan(start);
   });
 
   it("warns when its emitter is not simulated on the GPU", () => {

@@ -1,6 +1,5 @@
 import { FX_FUNCTIONS } from "../ir/FXFunctions.Internal";
-import { refNames } from "../ir/visit.Internal";
-import { liveLocals } from "./liveness.Internal";
+import { liveLocals, localReads } from "./liveness.Internal";
 import { operationCount } from "./operations.Internal";
 import type { FXRate, FXRatedLocal } from "./rates.Internal";
 import { freeEverywhere } from "./rates.Internal";
@@ -70,7 +69,7 @@ export function hoistToEarlyStage<L extends FXRatedLocal>(
   policy: FXHoistPolicy<L>,
 ): FXPlacedPlan<L> {
   const all = [...plan.early, ...plan.late];
-  const reads = new Map(all.map((local) => [local.name, refNames(local.expr, "local", new Set())]));
+  const reads = localReads(all);
   /** What `names` read directly, with `also` added. */
   const readBy = (names: Iterable<string>, also: Iterable<string> = []): Set<string> => {
     const read = new Set(also);

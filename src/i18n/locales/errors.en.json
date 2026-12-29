@@ -149,6 +149,9 @@
   "kill-slot-needs-lifecycle": {
     "message": "target \"{targetName}\" declares a kill slot without the \"lifecycle\" buffer it acts on"
   },
+  "bad-target-tries": {
+    "message": "target \"{targetName}\" takes {tries} tries of a birth, but they are a whole number from 1 up, and need a spawn target with a kill slot, a particle id and a random seed in a slot of its own"
+  },
   "integration-input-not-declared": {
     "message": "target \"{targetName}\" integration reads input \"{refName}\", which is not declared"
   },
@@ -374,6 +377,15 @@
   "missing-volume-asset": {
     "message": "No volume asset \"{name}\" in the content library"
   },
+  "missing-vertex-attribute": {
+    "message": "Mesh \"{mesh}\" has no vertex attribute \"{name}\""
+  },
+  "narrow-vertex-attribute": {
+    "message": "Vertex attribute \"{name}\" of mesh \"{mesh}\" has fewer components ({size}) than the {type} it is read as"
+  },
+  "bad-vertex-attributes": {
+    "message": "{nodeType}: \"attributes\" must list { name, type } entries, each name once, an identifier other than {reserved}, each type one of {types}"
+  },
   "depth-fade-needs-blending": {
     "message": "Depth Fade works only in the blending render mode, not {mode}: a depth-writing surface would fade against its own depth"
   },
@@ -412,5 +424,8 @@
   },
   "lifetime-unbounded": {
     "message": "the longest particle lifetime cannot be told from this graph, so an exported effect with this emitter never dispatches \"drained\" - feed the spawn sink's Lifetime from a Lifetime node with Min and Max typed in"
+  },
+  "unchanging-birth-tries": {
+    "message": "Tries has no effect here: Kill reads nothing random, so every try of a birth ends the same"
   }
 }

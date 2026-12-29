@@ -9,9 +9,10 @@ import { AssetPicker, type AssetPickerOption } from "../components/assetPicker";
 import { NumberControl } from "../components/numberControl";
 import { attachTooltip } from "../components/tooltip";
 import { createElement } from "../dom";
-import { actionIcons, glyphIcons, icon } from "../icons";
+import { glyphIcons, icon } from "../icons";
 import { COL_CENTER, COL_END, COL_IN_DOT, COL_OUT_LABEL, type NodeRow } from "./nodeGrid";
 import type { NodeWidgets } from "./nodeWidgets";
+import { createRemoveButton } from "./removeButton";
 
 /**
  * The surface sink's variants: one row per variant, its mesh picker over the library's mesh assets,
@@ -79,9 +80,7 @@ export function buildVariantRows(
     weights.push(weight);
     attachTooltip(weight.element, t("graph.variantWeight"), t("graph.variantWeightTip"));
 
-    const remove = createElement("button", { className: "attr__remove" });
-    remove.innerHTML = actionIcons.trash;
-    attachTooltip(remove, t("graph.removeVariantTitle"), t("graph.removeVariantTip"));
+    const remove = createRemoveButton(t("graph.removeVariantTitle"), t("graph.removeVariantTip"));
     remove.addEventListener("click", () => {
       commit(variants.filter((_, at) => at !== index));
     });
@@ -90,7 +89,7 @@ export function buildVariantRows(
       cells: [
         { element: swallowPointer(picker.element), col: COL_IN_DOT, colEnd: COL_CENTER },
         { element: swallowPointer(weight.element), col: COL_CENTER },
-        { element: swallowPointer(remove), col: COL_OUT_LABEL, colEnd: COL_END },
+        { element: remove, col: COL_OUT_LABEL, colEnd: COL_END },
       ],
     };
   });

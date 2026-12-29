@@ -77,6 +77,7 @@ describe("projectFile: serialize/deserialize round-trip", () => {
       tryGpuSimulation: true,
       expectedCapacity: 256,
       simulationSpace: "world",
+      tries: "1",
     });
   });
 
@@ -173,7 +174,7 @@ describe("projectFile: format", () => {
       await serializeProject(createInitialState().source, DEFAULT_VIEWPORT_VIEW),
     ) as Record<string, unknown>;
     expect(file["format"]).toBe("sparcoon-project");
-    expect(file["version"]).toBe(3);
+    expect(file["version"]).toBe(4);
     expect(file["editor"]).toBe(SPARCOON_EDITOR_VERSION);
   });
 
@@ -182,7 +183,7 @@ describe("projectFile: format", () => {
       await serializeProject(createInitialState().source, DEFAULT_VIEWPORT_VIEW),
     ) as object;
     expect(
-      await deserializeProject(JSON.stringify({ ...file, version: 4, editor: "9.0.0" })),
+      await deserializeProject(JSON.stringify({ ...file, version: 5, editor: "9.0.0" })),
     ).toEqual({
       kind: "newer",
       editor: "9.0.0",
@@ -475,6 +476,35 @@ describe("projectFile: corrupt library entries", () => {
     ]);
   });
 
+  it("keeps a mesh without uv, and of its vertex attributes the whole ones", async () => {
+    const floats = (values: readonly number[]) =>
+      plainPayload(new Uint8Array(Float32Array.from(values).buffer));
+    const restored = await loadWithLibraries({
+      meshAssets: [
+        {
+          name: "rock",
+          geometry: {
+            position: floats([1, 2, 3, 4, 5, 6]),
+            normal: floats([0, 1, 0, 0, 1, 0]),
+            index: plainPayload(new Uint8Array(Uint32Array.from([0, 1, 0]).buffer)),
+            attributes: [
+              { name: "_wave", itemSize: 1, values: floats([0.5, 1]) },
+              { name: "short", itemSize: 2, values: floats([0.5, 1]) },
+              { name: "wide", itemSize: 5, values: floats([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) },
+              { itemSize: 1, values: floats([0.5, 1]) },
+            ],
+          },
+        },
+      ],
+    });
+    expect(restored?.meshAssets[0]?.geometry).toEqual({
+      position: Float32Array.from([1, 2, 3, 4, 5, 6]),
+      normal: Float32Array.from([0, 1, 0, 0, 1, 0]),
+      index: Uint32Array.from([0, 1, 0]),
+      attributes: [{ name: "_wave", itemSize: 1, values: Float32Array.from([0.5, 1]) }],
+    });
+  });
+
   it("reads a library that is not a list as empty", async () => {
     const restored = await loadWithLibraries({
       assets: {},
@@ -507,6 +537,10 @@ describe("projectFile: payloads", () => {
             normal: Float32Array.from([0, 0, 1, 0, 0, 1, 0, 0, 1]),
             uv: Float32Array.from([0, 0, 1, 0, 0, 1]),
             index: Uint32Array.from([0, 1, 2]),
+            attributes: [
+              { name: "_wave", itemSize: 1, values: Float32Array.from([0, 0.5, 1]) },
+              { name: "uv1", itemSize: 2, values: Float32Array.from([0, 0, 2, 0, 0, 2]) },
+            ],
           },
           byteSize: 108,
         },

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { hoistToEarlyStage } from "../../src/engine/core/codegen/hoist.Internal";
 import type { FXRatedLocal, FXRatePolicy } from "../../src/engine/core/codegen/rates.Internal";
-import { classifyRates } from "../../src/engine/core/codegen/rates.Internal";
+import { classifyRates, splitByRate } from "../../src/engine/core/codegen/rates.Internal";
 import type { FXExpr } from "../../src/engine/core/ir/FXExpr";
 import { add, lit, mul, pureRaw, raw, ref, swizzle } from "../../src/engine/core/ir/FXExprBuilder";
 import { FX_VALUE_TYPES } from "../../src/engine/core/socket/FXValueType";
@@ -54,6 +54,21 @@ describe("classifyRates", () => {
       POLICY,
     );
     expect(Object.fromEntries(rates)).toEqual({ pinnedRaw: 4, pureRaw: 2, impure: 4, unknown: 4 });
+  });
+});
+
+describe("splitByRate", () => {
+  it("parts what changes more often than a rate from the rest, each part in order", () => {
+    const locals = [
+      define("k", mul(input("time"), lit(2))),
+      define("v", add(input("age"), local("k"))),
+      define("w", mul(local("v"), lit(3))),
+      define("draw", { kind: "call", type: FLOAT, fn: "rand", args: [] }),
+      define("k2", add(local("k"), lit(1))),
+    ];
+    const { within, above } = splitByRate(locals, classifyRates(locals, POLICY), 1);
+    expect(names(within)).toEqual(["k", "k2"]);
+    expect(names(above)).toEqual(["v", "w", "draw"]);
   });
 });
 

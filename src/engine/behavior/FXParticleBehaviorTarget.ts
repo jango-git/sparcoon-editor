@@ -13,6 +13,8 @@ import {
 import { packingOrder } from "sparcoon/editor";
 
 import { collectAttributeRequests } from "../core/compiler/collectAttributeRequests";
+import type { FXEmitterSimulation } from "../core/emitterSimulation";
+import { carriedAttributes, FX_STORED_SEED, storesSeed } from "../core/emitterSimulation";
 import type { FXGraph } from "../core/FXGraph";
 import type { FXAttributeRequest } from "../core/socket/FXAttribute";
 import { canonicalAttributeSuffix } from "../core/socket/FXAttribute";
@@ -107,6 +109,12 @@ export interface FXKernelTarget {
    */
   readonly killSlot?: string;
   /**
+   * How many times a birth the kill slot rejects is drawn before it stays killed, once when absent.
+   * Needs the kill slot and the `RANDOM_SEED` input in a slot of its own: each try writes its seed
+   * there before anything reads it. Spawn targets only.
+   */
+  readonly tries?: number;
+  /**
    * Whether the graph may bind signal slots (`signal:<name>`), each a float raising its signal
    * above `FX_KILL_THRESHOLD`. Not outputs - they write no storage. Update targets only.
    */
@@ -197,7 +205,7 @@ export const FX_DT_INPUT: FXKernelTargetInput = {
 };
 
 /** The seed of the update a CPU kernel runs in, its `seed` parameter: what its random draws hash
- *  with the particle's id (see `FXKernelRandom.Internal.ts`). */
+ *  with the particle's own seed (see `FXKernelRandom.Internal.ts`). */
 export const FX_SEED_INPUT: FXKernelTargetInput = {
   name: "SIMULATION_SEED",
   type: FX_VALUE_TYPES.int,
@@ -240,6 +248,15 @@ const scalarReadInputs: readonly FXKernelTargetInput[] = [
   { name: FX_RANDOM_SEED_INPUT, type: FLOAT, offsets: [FX_ID], buffer: LIFECYCLE_BUFFER },
 ];
 
+/** The seed where births take several tries: the one the birth was drawn with, kept in a slot of its
+ *  own (see `FX_STORED_SEED`). */
+const STORED_SEED_INPUT: FXKernelTargetInput = {
+  name: FX_RANDOM_SEED_INPUT,
+  type: FX_STORED_SEED.type,
+  offsets: [0],
+  buffer: FX_STORED_SEED.name,
+};
+
 /** `PARTICLE_POSITION` readable as a single `vec3` (component-expanded by the kernel). */
 const vec3ReadInputs: readonly FXKernelTargetInput[] = [
   {
@@ -251,6 +268,11 @@ const vec3ReadInputs: readonly FXKernelTargetInput[] = [
 ];
 
 const readInputs: readonly FXKernelTargetInput[] = [...scalarReadInputs, ...vec3ReadInputs];
+
+/** {@link readInputs} of an emitter that stores the seed. */
+const storedSeedReadInputs: readonly FXKernelTargetInput[] = readInputs.map((input) =>
+  input.name === FX_RANDOM_SEED_INPUT ? STORED_SEED_INPUT : input,
+);
 
 /** Scalar writable core slots; `lifetime` is birth-only. */
 const scalarWriteSlots: readonly {
@@ -384,16 +406,23 @@ function inheritInputs(plan: FXInheritPlan): readonly FXKernelTargetInput[] {
  * per-particle buffer/input/slot for each requested attribute, and with a spawn input for each
  * value its newborns inherit. The attribute set is folded into the target names so it
  * participates in the structural hash; the inherit layout is part of the spawn target's shape.
+ * An emitter whose births take several tries has a slot for the seed they were drawn with.
  */
 export function buildParticleBehaviorTargets(
   attributes: readonly FXAttributeRequest[] = [],
   tryGpuSimulation = false,
   inherits: readonly FXInheritRequest[] = [],
-  simulationSpace: FXSimulationSpace = "world",
+  simulation: FXEmitterSimulation = {},
 ): { spawn: FXKernelTarget; update: FXKernelTarget; tryGpuSimulation: boolean } {
+  const { simulationSpace = "world", birthTries = 1 } = simulation;
   const suffix = `${canonicalAttributeSuffix(attributes)}${simulationSpaceSuffix(simulationSpace)}`;
   const inheritPlan = planInherits(inherits);
-  const buffers = slotOrder([...FX_CORE_BUFFERS, ...attributeBuffers(attributes)]);
+  const redraws = storesSeed(simulation);
+  const reads = redraws ? storedSeedReadInputs : readInputs;
+  const buffers = slotOrder([
+    ...FX_CORE_BUFFERS,
+    ...attributeBuffers(carriedAttributes(attributes, simulation)),
+  ]);
   const attributeInputEntries = attributeInputs(attributes);
   const attributeSlotEntries = attributeSlots(attributes);
 
@@ -401,7 +430,7 @@ export function buildParticleBehaviorTargets(
     name: `particle-behavior-spawn${suffix}`,
     buffers,
     inputs: [
-      ...readInputs,
+      ...reads,
       ...SPAWN_EMITTER_HOST_INPUTS,
       ...SIMULATION_SPACE_INPUTS,
       ...PARTICLE_INDEX_INPUTS,
@@ -412,6 +441,7 @@ export function buildParticleBehaviorTargets(
     ],
     outputs: [...writeOutputs(true), ...attributeSlotEntries],
     killSlot: FX_KILL_SLOT,
+    ...(redraws ? { tries: birthTries } : {}),
     birth: true,
     simulationSpace,
     ...(inheritPlan.layout.stride === 0 ? {} : { inherit: inheritPlan }),
@@ -420,7 +450,7 @@ export function buildParticleBehaviorTargets(
     name: `particle-behavior-update${suffix}`,
     buffers,
     inputs: [
-      ...readInputs,
+      ...reads,
       FX_DT_INPUT,
       ...EMITTER_HOST_INPUTS,
       ...SIMULATION_SPACE_INPUTS,
@@ -446,13 +476,13 @@ export function particleBehaviorTargetsFor(
   graph: FXGraph<FXBehaviorNode>,
   tryGpuSimulation = false,
   attributes: readonly FXAttributeRequest[] = collectAttributeRequests(graph).requests,
-  simulationSpace: FXSimulationSpace = "world",
+  simulation: FXEmitterSimulation = {},
 ): FXBehaviorTargets & { spawn: FXKernelTarget } {
   return buildParticleBehaviorTargets(
     attributes,
     tryGpuSimulation,
     collectInheritRequests(graph).requests,
-    simulationSpace,
+    simulation,
   );
 }
 

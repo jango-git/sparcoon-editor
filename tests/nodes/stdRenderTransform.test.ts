@@ -181,7 +181,7 @@ describe("camera-distance", () => {
   });
 
   it("measures an emitter-space particle in the world's units", () => {
-    const target = buildParticleTarget([], false, "emitter");
+    const target = buildParticleTarget([], false, { simulationSpace: "emitter" });
     const vertex = compiler
       .compile(scaledByDistance("particle"), target)
       .color.vertex.body.join("\n");

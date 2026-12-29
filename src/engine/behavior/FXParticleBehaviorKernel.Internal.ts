@@ -1,12 +1,11 @@
 import { FX_CORE_LIFECYCLE } from "sparcoon";
 
-import {
-  commonSubexpressionElimination,
-  partitionByInvariance,
-} from "../core/codegen/cse.Internal";
+import { commonSubexpressionElimination } from "../core/codegen/cse.Internal";
 import { withoutDeadLocals } from "../core/codegen/liveness.Internal";
-import { type FXKernelOperations, localsOperationCount } from "../core/codegen/operations.Internal";
-import { printJSLocals } from "../core/codegen/printJS.Internal";
+import { localsOperationCount } from "../core/codegen/operations.Internal";
+import type { FXRefResolver } from "../core/codegen/printGLSL.Internal";
+import { printJSLocals, printJSValue } from "../core/codegen/printJS.Internal";
+import { classifyRates, splitByRate } from "../core/codegen/rates.Internal";
 import { scalarComponentName, scalarize } from "../core/codegen/scalarize.Internal";
 import { FXJSNames } from "../core/codegen/uniqueName.Internal";
 import {
@@ -22,7 +21,7 @@ import { outputSocket } from "../core/compiler/FXSocketIndex.Internal";
 import { structuralHash } from "../core/compiler/FXStructuralHash.Internal";
 import type { FXGraph } from "../core/FXGraph";
 import type { FXExpr } from "../core/ir/FXExpr";
-import { construct, createBuilders, ref } from "../core/ir/FXExprBuilder";
+import { construct, createBuilders, lit, ref } from "../core/ir/FXExprBuilder";
 import { signaturesFrom } from "../core/ir/FXFunctions.Internal";
 import type { FXGLSLHelperName, FXJSHelperName } from "../core/ir/FXHelpers.Internal";
 import { refNamesIn } from "../core/ir/visit.Internal";
@@ -37,28 +36,24 @@ import type {
   FXCompiledKernelPhase,
   FXKernelBindingDescriptor,
   FXKernelBindingHandle,
-  FXKernelBufferLayout,
-  FXKernelIntegration,
   FXKernelLocal,
   FXKernelSignal,
   FXKernelWrite,
 } from "./FXCompiledKernel";
 import type { FXKernelContext } from "./FXKernelContext";
-import { signalNameOf } from "./FXKernelLifecycle.Internal";
+import { signalNameOf, wrappedParticleId } from "./FXKernelLifecycle.Internal";
 import { seedRandomDraws } from "./FXKernelRandom.Internal";
+import { KERNEL_RATE, kernelRatePolicy } from "./FXKernelRates.Internal";
+import { generateEpilogue, resolveKernelRef } from "./FXKernelRefResolve.Internal";
 import {
-  generateEpilogue,
-  isInvariantKernelRef,
-  resolveKernelRef,
-} from "./FXKernelRefResolve.Internal";
-import {
-  BUILTIN_BUFFER,
-  FX_BEHAVIOR_ALL_FUNCTIONS,
+  type FXKernelResourceReads,
   FXKernelResources,
-  type FXResourceReads,
-} from "./FXKernelShared.Internal";
+  type FXVertexFetch,
+} from "./FXKernelResources.Internal";
+import { BUILTIN_BUFFER, FX_BEHAVIOR_ALL_FUNCTIONS } from "./FXKernelShared.Internal";
 import { behaviorNodeKey, previewBehaviorHash } from "./FXKernelStructuralHash.Internal";
 import { behaviorTargetsSignature } from "./FXKernelTargetSignature.Internal";
+import { operationsWithTries, planBirthTries, printBirthTries } from "./FXKernelTries.Internal";
 import {
   buildPhaseView,
   resolvePlacementPhases,
@@ -80,60 +75,33 @@ export type { FXParticleSpawnKernel, FXParticleUpdateKernel } from "./FXKernelSh
 export { previewBehaviorHash } from "./FXKernelStructuralHash.Internal";
 export { resolvePlacementPhases, validateBehavior } from "./FXKernelValidation.Internal";
 
+/** What a phase writes, by the locals holding it. */
+interface FXPhaseOutputs {
+  readonly writes: readonly FXKernelWrite[];
+  readonly kill: string | undefined;
+  readonly signals: readonly FXKernelSignal[];
+}
+
 class FXKernelState {
-  private readonly preLoopLines: string[] = [];
-  private readonly bodyLines: string[] = [];
   private readonly localsIR: FXKernelLocal[] = [];
   private readonly helpers = new Set<FXJSHelperName>();
   private readonly bindingHandles: FXKernelBindingHandle[] = [];
-  private readonly resources = new FXKernelResources();
-  private resourceReads: FXResourceReads | undefined;
-  private operations: FXKernelOperations = { pass: 0, particle: 0 };
 
-  /** `names` is the kernel's: shared with the other phase, whose bindings merge with this
-   *  phase's by name. */
-  constructor(private readonly names: FXJSNames) {}
+  /** `names` and `resources` are the kernel's: shared with the other phase, whose bindings merge
+   *  with this phase's by name. */
+  constructor(
+    private readonly names: FXJSNames,
+    private readonly resources: FXKernelResources,
+  ) {}
 
   public uniqueName(hint: string): string {
     return this.names.next(hint);
   }
 
-  /** Registers a materialized local's scalar AST into the phase plan (printed at {@link finalize}). */
+  /** Registers a materialized local's scalar AST into the phase plan (printed by
+   *  {@link assemblePhase}). */
   public recordLocal(name: string, expr: FXExpr): void {
     this.localsIR.push({ name, expr });
-  }
-
-  /**
-   * Drops the locals `roots` (what the phase writes) do not read, runs CSE over the rest, hoists
-   * particle-invariant locals before the loop, and prints the rest. Called once after every node
-   * has registered its locals.
-   */
-  public finalize(target: FXKernelTarget, roots: Iterable<string>): void {
-    const isImpureCall = (fn: string): boolean =>
-      FX_BEHAVIOR_ALL_FUNCTIONS.get(fn)?.impure === true;
-    const optimized = commonSubexpressionElimination(
-      seedRandomDraws(withoutDeadLocals(this.localsIR, roots), target),
-      (hint) => this.uniqueName(hint),
-      isImpureCall,
-    );
-    this.resourceReads = this.resources.readIn(optimized.map((local) => local.expr));
-    const { preLoop, body } = partitionByInvariance(
-      optimized,
-      (ref) => isInvariantKernelRef(target, ref),
-      isImpureCall,
-    );
-    this.operations = {
-      pass: localsOperationCount(preLoop, FX_BEHAVIOR_ALL_FUNCTIONS),
-      particle: localsOperationCount(body, FX_BEHAVIOR_ALL_FUNCTIONS),
-    };
-    const resolveRef = (candidate: Extract<FXExpr, { kind: "ref" }>): string =>
-      resolveKernelRef(target, candidate);
-    this.preLoopLines.push(
-      ...printJSLocals(preLoop, FX_BEHAVIOR_ALL_FUNCTIONS, resolveRef, this.helpers),
-    );
-    this.bodyLines.push(
-      ...printJSLocals(body, FX_BEHAVIOR_ALL_FUNCTIONS, resolveRef, this.helpers),
-    );
   }
 
   public allocateBinding(descriptor: FXKernelBindingDescriptor): FXKernelBindingHandle {
@@ -154,23 +122,78 @@ class FXKernelState {
     return handle;
   }
 
-  /** The name asset `name` of `kind` is read under - the kernel reads it from `bindings` like a
-   *  binding, but the runtime adds it, so no value scrub reaches it. */
-  public allocateAsset(kind: FXAssetKind, name: string): string {
-    return this.resources.nameOf(kind, name, () =>
+  /** The asset `name` of `kind` - the kernel reads it from `bindings` like a binding, but the
+   *  runtime adds it, so no value scrub reaches it. */
+  public allocateAsset(kind: FXAssetKind, name: string): FXExpr {
+    return this.resources.asset(kind, name, () =>
       this.uniqueName(`b_${FX_ASSET_KINDS[kind].hint}`),
     );
   }
 
-  public assemblePhase(
-    writes: readonly FXKernelWrite[],
-    preamble: readonly string[],
-    epilogue: readonly string[],
-    integration: readonly FXKernelIntegration[],
-    buffers: readonly FXKernelBufferLayout[],
-    kill: string | undefined,
-    signals: readonly FXKernelSignal[],
+  /** The phase as its nodes left it, once every one has registered its locals: the locals nothing
+   *  of `outputs` reads are dropped. */
+  public built(target: FXKernelTarget, outputs: FXPhaseOutputs): FXBuiltPhase {
+    const roots = [
+      ...outputs.writes.map((write) => write.expr),
+      ...(outputs.kill === undefined ? [] : [outputs.kill]),
+      ...outputs.signals.map((signal) => signal.value),
+      ...refNamesIn(
+        (target.integration ?? []).map((step) => step.expr),
+        "local",
+      ),
+    ];
+    const locals = withoutDeadLocals(this.localsIR, roots);
+    const code = locals.map((local) => local.expr);
+    return {
+      code,
+      assemble: (reads) =>
+        this.assemblePhase(
+          target,
+          outputs,
+          roots,
+          locals.map(({ name, expr }) => ({ name, expr: reads.withFetches(expr, texelComponent) })),
+          reads.inputsOf(code).map((input) => input.name),
+        ),
+    };
+  }
+
+  /**
+   * Runs CSE over the phase's `locals`, hoists those that are one for the whole pass before the
+   * loop, and prints the rest, what the kill reads inside the tries of the birth.
+   */
+  private assemblePhase(
+    target: FXKernelTarget,
+    { writes, kill, signals }: FXPhaseOutputs,
+    roots: readonly string[],
+    locals: readonly FXKernelLocal[],
+    resourceBindings: readonly string[],
   ): FXCompiledKernelPhase {
+    const integration = target.integration ?? [];
+    const optimized = commonSubexpressionElimination(
+      seedRandomDraws(locals, target),
+      (hint) => this.uniqueName(hint),
+      (fn) => FX_BEHAVIOR_ALL_FUNCTIONS.get(fn)?.impure === true,
+    );
+    const rates = classifyRates(optimized, kernelRatePolicy(target));
+    const { within: preLoop, above: body } = splitByRate(optimized, rates, KERNEL_RATE.pass);
+    const resolve: FXRefResolver = (candidate) => resolveKernelRef(target, candidate);
+    const print = (locals: readonly FXKernelLocal[]): string[] =>
+      printJSLocals(locals, FX_BEHAVIOR_ALL_FUNCTIONS, resolve, this.helpers);
+    const preLoopLines = print(preLoop);
+    const tries = planBirthTries(target, body, kill, roots, rates);
+    const bodyLines =
+      tries === undefined
+        ? print(body)
+        : printBirthTries(tries, {
+            counter: "let",
+            resolve,
+            seed: (id, step) => wrappedParticleId(`${id} + ${step}`),
+            value: ({ expr }) =>
+              printJSValue(expr, FX_BEHAVIOR_ALL_FUNCTIONS, resolve, this.helpers),
+            declare: ({ name }, value) =>
+              value === undefined ? `let ${name};` : `const ${name} = ${value};`,
+          });
+
     const bindings: Record<string, FXKernelBindingHandle> = {};
     for (const handle of this.bindingHandles) {
       bindings[handle.name] = handle;
@@ -183,22 +206,47 @@ class FXKernelState {
     if (kill !== undefined) {
       written.add(FX_CORE_LIFECYCLE);
     }
+    if (tries !== undefined) {
+      written.add(tries.seed.buffer);
+    }
     return {
       helpers: [...this.helpers],
-      preLoop: this.preLoopLines,
-      preamble,
-      body: this.bodyLines,
+      preLoop: preLoopLines,
+      preamble: target.preamble ?? [],
+      body: bodyLines,
       writes,
-      epilogue,
+      epilogue: generateEpilogue(integration, target),
       ...(kill === undefined ? {} : { kill }),
       ...(signals.length === 0 ? {} : { signals }),
       bindings,
-      ...this.resourceReads?.fields,
-      buffers,
+      resourceBindings,
+      buffers: target.buffers,
       writtenBuffers: [...written],
-      operations: this.operations,
+      operations: {
+        pass: localsOperationCount(preLoop, FX_BEHAVIOR_ALL_FUNCTIONS),
+        particle: operationsWithTries(body, tries, FX_BEHAVIOR_ALL_FUNCTIONS),
+      },
+      ...(tries?.tried.length === 0 ? { unchangingTries: true } : {}),
     };
   }
+}
+
+/** One phase built but not yet printed: what it reads of the kernel's resources, together with the
+ *  other phase, decides how it reads them. */
+interface FXBuiltPhase {
+  /** What it computes. */
+  readonly code: readonly FXExpr[];
+  assemble(reads: FXKernelResourceReads): FXCompiledKernelPhase;
+}
+
+/** Component `component` of the texel `fetch` reads, as scalar code reads it. */
+function texelComponent({ table, texel }: FXVertexFetch, component: number): FXExpr {
+  return {
+    kind: "call",
+    type: FX_VALUE_TYPES.float,
+    fn: "meshFetch",
+    args: [table, texel, lit(component)],
+  };
 }
 
 const BEHAVIOR_BUILDERS = createBuilders(signaturesFrom(FX_BEHAVIOR_ALL_FUNCTIONS));
@@ -295,7 +343,7 @@ class FXParticleKernelContext
   }
 
   public allocateAsset(kind: FXAssetKind, name: string): FXExpr {
-    return ref("binding", this.state.allocateAsset(kind, name), FX_ASSET_KINDS[kind].sampler);
+    return this.state.allocateAsset(kind, name);
   }
 
   /**
@@ -362,7 +410,7 @@ class FXParticleKernelContext
   }
 
   /**
-   * Splits an expression into one local per component. Printing waits for finalize, so CSE can
+   * Splits an expression into one local per component. Printing waits for the assembly, so CSE can
    * share subtrees across components and nodes. Returns the local names.
    */
   private materialize(hint: string, expression: FXExpr): string[] {
@@ -378,13 +426,14 @@ class FXParticleKernelContext
   }
 }
 
-function compilePhase(
+function buildPhase(
   view: FXGraph<FXBehaviorNode>,
   target: FXKernelTarget,
   names: FXJSNames,
-): FXCompiledKernelPhase {
+  resources: FXKernelResources,
+): FXBuiltPhase {
   const { order, resolution } = prepareCompile(view);
-  const state = new FXKernelState(names);
+  const state = new FXKernelState(names, resources);
   const outputVariables = new Map<string, readonly string[]>();
 
   buildNodes(view, order, (node, id) => {
@@ -421,7 +470,7 @@ function compilePhase(
     const buffer = output.buffer ?? BUILTIN_BUFFER;
     const [firstComponent] = producer;
     if (firstComponent === undefined) {
-      throw new Error("compilePhase: output producer has no components");
+      throw new Error("buildPhase: output producer has no components");
     }
     // Numeric coercion into the slot mirrors `coerceNumeric`: a scalar producer
     // splats across every slot component; a narrower vector pads its missing tail
@@ -432,27 +481,11 @@ function compilePhase(
     }
   }
 
-  const integration = target.integration ?? [];
-  state.finalize(target, [
-    ...writes.map((write) => write.expr),
-    ...(kill === undefined ? [] : [kill]),
-    ...signals.map((signal) => signal.value),
-    ...refNamesIn(
-      integration.map((step) => step.expr),
-      "local",
-    ),
-  ]);
-
-  const epilogue = generateEpilogue(integration, target);
-  return state.assemblePhase(
+  return state.built(target, {
     writes,
-    target.preamble ?? [],
-    epilogue,
-    integration,
-    target.buffers,
     kill,
-    signals.sort((first, second) => (first.name < second.name ? -1 : 1)),
-  );
+    signals: signals.sort((first, second) => (first.name < second.name ? -1 : 1)),
+  });
 }
 
 export function compileBehavior(
@@ -468,17 +501,28 @@ export function compileBehavior(
   const phaseOf = (id: string): FXBehaviorPhase =>
     phases.get(id) ?? graph.getNode(id)?.phase ?? FXBehaviorPhase.UPDATE;
 
-  // One name source for both phases: their bindings merge into one set by name.
+  // One name source for both phases, and one set of resources: their bindings merge into one set
+  // by name.
   const names = new FXJSNames();
-  const spawn =
+  const resources = new FXKernelResources();
+  const builtSpawn =
     targets.spawn !== undefined
-      ? compilePhase(buildPhaseView(graph, FXBehaviorPhase.SPAWN, phaseOf), targets.spawn, names)
+      ? buildPhase(
+          buildPhaseView(graph, FXBehaviorPhase.SPAWN, phaseOf),
+          targets.spawn,
+          names,
+          resources,
+        )
       : undefined;
-  const update = compilePhase(
+  const builtUpdate = buildPhase(
     buildPhaseView(graph, FXBehaviorPhase.UPDATE, phaseOf),
     targets.update,
     names,
+    resources,
   );
+  const reads = resources.readBy([...(builtSpawn?.code ?? []), ...builtUpdate.code]);
+  const spawn = builtSpawn?.assemble(reads);
+  const update = builtUpdate.assemble(reads);
 
   const hash = structuralHash(
     graph,
@@ -491,6 +535,7 @@ export function compileBehavior(
   return {
     ...(spawn !== undefined ? { spawn } : {}),
     update,
+    resources: reads.fields,
     ...(inherit === undefined ? {} : { inherit }),
     hash,
     simulationSpace: targets.update.simulationSpace,

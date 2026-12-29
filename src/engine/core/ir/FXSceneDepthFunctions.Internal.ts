@@ -1,8 +1,5 @@
-import {
-  FX_NO_SURFACE_CONTACT,
-  FX_SCENE_DEPTH_NO_PICK,
-  FX_SCENE_DEPTH_PICK_MAX_TRIES,
-} from "sparcoon/helpers";
+import { FX_TRANSFORM_FEEDBACK_SCENE_DEPTH_FRAME_UNIFORM } from "sparcoon";
+import { FX_NO_SURFACE_CONTACT } from "sparcoon/helpers";
 
 import type { FXFunctionDef } from "./FXFunctions.Internal";
 import {
@@ -13,32 +10,15 @@ import {
   FX_SQRT_WEIGHT,
   FX_TEXTURE_FETCH_OPERATIONS,
 } from "./FXOperationWeights.Internal";
-import { FX_SEED_HASH_CALL_OPERATIONS } from "./noise/FXSeedHash.Internal";
 
 /**
- * The functions reading the scene depth, each the GLSL helper of the same name
- * (FX_GLSL_SCENE_DEPTH_*). The depth reaches only the GPU
- * simulation: on the CPU, as where the GPU has no depth to read, there is no surface and every
- * pick misses.
+ * The functions reading the scene depth, each a call of the GLSL helper of the same name
+ * (FX_GLSL_SCENE_DEPTH_*). The depth reaches only the GPU simulation: on the CPU, as where the GPU
+ * has no depth to read, there is no surface.
  *
  * Each count follows the helper's GLSL line for line with `operationCount`'s prices: a matN by
  * vecN product N^2, a divide 2 a component, a select and a comparison 1.
  */
-
-/** The numbers of tries a scene depth pick may make. */
-export const FX_SCENE_DEPTH_PICK_TRIES = [1, 2, 4, FX_SCENE_DEPTH_PICK_MAX_TRIES] as const;
-export type FXSceneDepthPickTries = (typeof FX_SCENE_DEPTH_PICK_TRIES)[number];
-
-/** Whether a pick reads the surface's normal: to filter by it and to weigh by its texel's area. */
-export type FXSceneDepthPickKind = "any" | "filtered";
-
-/** The registry name of the `kind` scene depth pick making `tries` tries. */
-export function sceneDepthPickName(
-  kind: FXSceneDepthPickKind,
-  tries: FXSceneDepthPickTries,
-): string {
-  return `${kind === "any" ? "sceneDepthPick" : "sceneDepthPickFiltered"}${tries.toString()}`;
-}
 
 const DOT3 = dotOperationsOf(3);
 const LENGTH3 = DOT3 + FX_SQRT_WEIGHT;
@@ -76,14 +56,6 @@ const NORMAL =
 const CONTACT =
   1 + MAT4_BY_VEC4 + 7 + (2 * DIVIDE + 4) + DEPTH_AT + 1 + UNPROJECT + NORMAL + 1 + (3 + DOT3) + 6;
 
-/** One try of `fxSceneDepthPick`: its salt, two draws, the depth, its check and the loop. */
-const PICK_TRY = 3 + FX_SEED_HASH_CALL_OPERATIONS[2] + DEPTH_AT + 1 + 2;
-
-/** One try of `fxSceneDepthPickFiltered`: its salt, three draws, the depth and its check, the
- *  point, the normal, the area check, the normal test, the area draw and the loop. */
-const PICK_FILTERED_TRY =
-  3 + FX_SEED_HASH_CALL_OPERATIONS[3] + DEPTH_AT + 1 + UNPROJECT + NORMAL + 1 + (DOT3 + 1) + 4 + 2;
-
 /** `fxSceneDepthReferenceArea`: the near and middle points, the forward axis, the point at the
  *  distance and its view point, its two neighbours, and the area of their cross product. */
 const REFERENCE_AREA =
@@ -98,14 +70,9 @@ const REFERENCE_AREA =
   FX_CROSS_OPERATIONS +
   LENGTH3;
 
-/** The JS form of a packed function with no depth to read: component `component` of `values`. */
-function noDepthJS(values: readonly number[]): (args: readonly string[]) => string {
-  return (args) => `[${values.join(", ")}][${String(args[args.length - 1])}]`;
-}
-
 /** The scene depth's functions, for the registry. */
 export function sceneDepthFunctionDefinitions(): FXFunctionDef[] {
-  const definitions: FXFunctionDef[] = [
+  return [
     {
       // The surface at a world-space point, as `vec4(normal, distance)`.
       name: "sceneDepthContact",
@@ -115,7 +82,20 @@ export function sceneDepthFunctionDefinitions(): FXFunctionDef[] {
       packed: true,
       glslStandard: (args) => `fxSceneDepthContact(${args[0]}, ${args[1]})`,
       glslStandardHelper: "FX_GLSL_SCENE_DEPTH_CONTACT",
-      js: noDepthJS(FX_NO_SURFACE_CONTACT),
+      // A component of the constant, named by the last argument.
+      js: (args) => `[${FX_NO_SURFACE_CONTACT.join(", ")}][${String(args[args.length - 1])}]`,
+    },
+    {
+      // The depth at a view coordinate, the far plane's where there is no depth to read.
+      name: "sceneDepthAt",
+      signatures: [{ args: ["vec2"], result: "float" }],
+      operations: fixedOperations(DEPTH_AT + 2),
+      standardOnly: true,
+      packed: true,
+      glslStandard: (args) =>
+        `(${FX_TRANSFORM_FEEDBACK_SCENE_DEPTH_FRAME_UNIFORM}.z == 0.0 ? 1.0 : fxSceneDepthAt(${args[0]}))`,
+      glslStandardHelper: "FX_GLSL_SCENE_DEPTH_SURFACE",
+      js: () => "1",
     },
     {
       // The world point of a view point (coordinate and depth).
@@ -151,31 +131,4 @@ export function sceneDepthFunctionDefinitions(): FXFunctionDef[] {
       js: () => "0",
     },
   ];
-  for (const tries of FX_SCENE_DEPTH_PICK_TRIES) {
-    definitions.push(
-      {
-        // A random view point on the scene, as `vec4(view, missed)`, from a seed and a salt.
-        name: sceneDepthPickName("any", tries),
-        signatures: [{ args: ["vec3", "float"], result: "vec4" }],
-        operations: fixedOperations(1 + tries * PICK_TRY),
-        standardOnly: true,
-        packed: true,
-        glslStandard: (args) => `fxSceneDepthPick(${args.join(", ")}, ${tries.toFixed(1)})`,
-        glslStandardHelper: "FX_GLSL_SCENE_DEPTH_PICK",
-        js: noDepthJS(FX_SCENE_DEPTH_NO_PICK),
-      },
-      {
-        // The same, filtered by the normal's direction and weighed by the texel's area.
-        name: sceneDepthPickName("filtered", tries),
-        signatures: [{ args: ["vec3", "float", "vec3", "float", "float"], result: "vec4" }],
-        operations: fixedOperations(1 + tries * PICK_FILTERED_TRY),
-        standardOnly: true,
-        packed: true,
-        glslStandard: (args) => `fxSceneDepthPickFiltered(${args.join(", ")}, ${tries.toFixed(1)})`,
-        glslStandardHelper: "FX_GLSL_SCENE_DEPTH_PICK_FILTERED",
-        js: noDepthJS(FX_SCENE_DEPTH_NO_PICK),
-      },
-    );
-  }
-  return definitions;
 }

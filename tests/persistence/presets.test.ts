@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
 
-import { libraryAssetNames } from "../../src/model/selectors";
+import { libraryAssets } from "../../src/model/selectors";
 import { compileEmitter, compileMesh } from "../../src/persistence/exportCompile";
 import { EMPTY_PRESET, PROJECT_PRESETS, SPARKS_PRESET } from "../../src/persistence/presets";
 import { loadedProject } from "../helpers/loadedProject";
@@ -58,7 +58,7 @@ describe("bundled project presets", () => {
         const source = await loadedProject(readBundledPreset(preset.fileName));
         expect(source, preset.fileName).toBeDefined();
         // As the export compiles them: against the preset's content library.
-        const library = libraryAssetNames(source!);
+        const library = libraryAssets(source!);
         for (const emitter of source!.scene.emitters) {
           expect(
             () => compileEmitter(emitter, undefined, library),

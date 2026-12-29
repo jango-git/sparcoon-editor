@@ -11,7 +11,7 @@ import type {
   FXRenderArtifact,
   FXUniformValue,
 } from "sparcoon";
-import { fxGetQuality, type FXQualityLevel, type FXSimulationSpace } from "sparcoon";
+import { fxGetQuality, type FXQualityLevel } from "sparcoon";
 import type {
   FXApplyValues,
   FXEmitterBurstOptions,
@@ -27,11 +27,13 @@ import type { BufferGeometry, Camera, Object3D, Texture, WebGLRenderer } from "t
 
 import { missingAssetErrors } from "../domain/assetChecks";
 import { kernelWrittenBuffers, unwrittenAttributeWarnings } from "../domain/attributeChecks";
-import type { EditorAttribute } from "../domain/graphModel";
+import { unchangingTriesWarnings } from "../domain/birthTriesChecks";
+import { createEmptyGraph, type EditorAttribute } from "../domain/graphModel";
 import { unboundedLifetimeWarnings } from "../domain/lifetimeBound";
 import {
   artifactGeometryKey,
   artifactMeshNames,
+  readSpawnSinkConfig,
   type RenderMode,
   type RenderSinkConfig,
   type SpawnSinkConfig,
@@ -53,7 +55,7 @@ import type { FXCompiledBehaviorBundle } from "../engine/behavior/FXCompiledBeha
 import type { FXCompiledKernel } from "../engine/behavior/FXCompiledKernel";
 import type { FXInheritEntry } from "../engine/behavior/FXInheritPlan";
 import type { FXFusedProgramStandard } from "../engine/behavior/FXKernelBuildStandard.Internal";
-import { assetNamesOf } from "../engine/behavior/FXKernelShared.Internal";
+import { assetNamesOf } from "../engine/behavior/FXKernelResources.Internal";
 import { particleBehaviorTargetsFor } from "../engine/behavior/FXParticleBehaviorTarget";
 import { FXBehaviorLiveBackend } from "../engine/behavior/live/FXBehaviorLiveBackend";
 import {
@@ -79,7 +81,11 @@ import type { FXCompiledShader } from "../engine/render/compiler/FXCompiledShade
 import type { FXGLSLRenderTier } from "../engine/render/compiler/FXRenderCompilers";
 import type { FXRenderNode } from "../engine/render/FXRenderNode";
 import { FXRenderLiveBackend } from "../engine/render/live/FXRenderLiveBackend";
-import { buildParticleTarget } from "../engine/render/target/FXParticleRenderTarget";
+import {
+  buildParticleTarget,
+  buildStripTarget,
+} from "../engine/render/target/FXParticleRenderTarget";
+import type { FXTarget } from "../engine/render/target/FXTarget";
 import type { LiveApplyStatus } from "../model/editorState";
 import { STRIP_NAMES, type StripName } from "../model/graphSlots";
 import {
@@ -109,7 +115,7 @@ import { everyTierArtifacts } from "./everyTierArtifacts";
 import { externalSlots } from "./externalSlots";
 import { KernelBuildWait } from "./kernelBuildWait";
 import { ParticleEventForward } from "./particleEventForward";
-import { NO_PREVIEW_ASSETS, previewAssetNames, type PreviewAssets } from "./previewAssets";
+import { NO_PREVIEW_ASSETS, type PreviewAssets, previewLibrary } from "./previewAssets";
 import { type ProgramLinkFailures, programLinkFailures } from "./programLinkFailures";
 import { qualityRaisedAbove } from "./qualityCeiling";
 
@@ -223,14 +229,11 @@ export class EmitterView implements GraphApplier, FXSpawnTarget, FXParticleEvent
   // a rebuild.
   private builtTryGpuSimulation = false;
   private builtExpectedCapacity = 0;
-  // Spawn-sink flag of the current apply. The target builder reads it, so it must be set before
-  // `behaviorLive.apply`.
-  private currentTryGpuSimulation = false;
+  /** The spawn sink of the current apply. Every target, the strips' too, compiles for it, so it must
+   *  be set before any graph is applied. */
+  private currentSpawnConfig: SpawnSinkConfig = readSpawnSinkConfig(createEmptyGraph());
   // Cast-shadow flag of the current apply. The shadow program compiles only when it is set.
   private currentCastShadow = false;
-  /** Spawn-sink simulation space of the current apply: every target, the strips' too, compiles
-   *  in it. */
-  private currentSimulationSpace: FXSimulationSpace = "world";
 
   private readonly drivenParams = new Set<string>();
   // Reapplied to a rebuilt emitter so the pose does not snap to the origin.
@@ -264,8 +267,7 @@ export class EmitterView implements GraphApplier, FXSpawnTarget, FXParticleEvent
       new FXGraphReconciler(renderRegistry),
       new FXRenderLiveBackend(
         renderBackend,
-        (attributes) =>
-          buildParticleTarget(attributes, this.currentCastShadow, this.currentSimulationSpace),
+        (attributes) => this.particleTarget(attributes),
         (compiled) => {
           this.shader = compiled;
           this.renderAttributes = collectAttributeRequests(this.renderLive.graphView).requests;
@@ -283,9 +285,9 @@ export class EmitterView implements GraphApplier, FXSpawnTarget, FXParticleEvent
         (attributes, graph) =>
           particleBehaviorTargetsFor(
             graph,
-            this.currentTryGpuSimulation,
+            this.currentSpawnConfig.tryGpuSimulation,
             attributes,
-            this.currentSimulationSpace,
+            this.currentSpawnConfig,
           ),
       ),
     );
@@ -416,10 +418,9 @@ export class EmitterView implements GraphApplier, FXSpawnTarget, FXParticleEvent
     // Each strip's live part and this apply's input to it, narrowed once: both or neither.
     const strips = this.liveStripsFor(stripInputs);
     const stripNames = strips.map(({ name }) => name);
-    // Set before `behaviorLive.apply`, whose validation reads it synchronously.
-    this.currentTryGpuSimulation = spawnConfig.tryGpuSimulation;
+    // Set before the graphs are applied: their targets are built from both.
+    this.currentSpawnConfig = spawnConfig;
     this.currentCastShadow = castShadow;
-    this.currentSimulationSpace = spawnConfig.simulationSpace;
     const hold = (statuses: HeldStatuses): GraphApplyResult => heldResult(stripNames, statuses);
 
     // Live graphs never throw. A bad edit comes back in `errors` and the last good IR is kept.
@@ -485,7 +486,7 @@ export class EmitterView implements GraphApplier, FXSpawnTarget, FXParticleEvent
     }
     const assetErrors = missingAssetErrors(
       this.behaviorLive.graphView,
-      previewAssetNames(this.resolveAssets()),
+      previewLibrary(this.resolveAssets()),
     );
     if (assetErrors.length > 0) {
       return hold({ behavior: invalidFromErrors(assetErrors) });
@@ -607,6 +608,7 @@ export class EmitterView implements GraphApplier, FXSpawnTarget, FXParticleEvent
       render: withWarnings(result.render, renderWarnings),
       behavior: withWarnings(result.behavior, [
         ...unboundedLifetimeWarnings(behaviorSnapshot),
+        ...unchangingTriesWarnings(this.kernel),
         ...cpuSceneDepthWarnings(this.behaviorLive.graphView, this.standardProgram !== undefined),
       ]),
       ...stripStatuses,
@@ -751,7 +753,7 @@ export class EmitterView implements GraphApplier, FXSpawnTarget, FXParticleEvent
         name,
         this.renderRegistry,
         this.renderBackend,
-        () => this.currentSimulationSpace,
+        (attributes) => buildStripTarget(name, attributes, this.currentSpawnConfig),
         this.isWebGL2Only,
       ));
       return [{ name, live, input }];
@@ -906,6 +908,11 @@ export class EmitterView implements GraphApplier, FXSpawnTarget, FXParticleEvent
     );
   }
 
+  /** The target the particles' render graph compiles against in the current apply. */
+  private particleTarget(attributes: readonly FXAttributeRequest[]): FXTarget {
+    return buildParticleTarget(attributes, this.currentCastShadow, this.currentSpawnConfig);
+  }
+
   private everyTierArtifacts(
     render: FXRenderArtifact,
     geometry: FXGeometrySource,
@@ -921,8 +928,7 @@ export class EmitterView implements GraphApplier, FXSpawnTarget, FXParticleEvent
       webgl2Only: this.isWebGL2Only(),
       snapshot: this.renderSnapshot,
       registry: this.renderRegistry,
-      buildTarget: (attributes) =>
-        buildParticleTarget(attributes, this.currentCastShadow, this.currentSimulationSpace),
+      buildTarget: (attributes) => this.particleTarget(attributes),
       assemble: (shader) =>
         assembleRenderArtifact(shader, geometry, this.renderAttributes, renderMode),
     });

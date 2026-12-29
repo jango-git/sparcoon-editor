@@ -4,22 +4,25 @@ import {
   FX_OBJECT_MOTION,
   FX_OBJECT_NORMAL_FRAME,
   FX_OBJECT_PREVIOUS_FRAME,
-  FX_SKINNED_SURFACE_TEXELS_PER_TRIANGLE,
+  FX_SURFACE_CORNERS,
   FX_SURFACE_HEADER_TEXELS,
-  FX_SURFACE_NORMAL_A,
-  FX_SURFACE_SKIN_INDEX_A,
-  FX_SURFACE_SKIN_WEIGHT_A,
+  FX_SURFACE_PICK,
   FX_SURFACE_TEXELS_PER_TRIANGLE,
-  FX_SURFACE_VERTEX_A,
-  FX_SURFACE_VERTEX_B,
 } from "sparcoon";
 import { FX_NO_SURFACE_CONTACT } from "sparcoon/helpers";
 
 import type { FXExpr } from "../../core/ir/FXExpr";
+import { FX_SURFACE_READERS } from "../../core/ir/FXSurfaceReaders";
 import { seedHashFunctionName } from "../../core/ir/noise/FXSeedHash.Internal";
 import type { FXExprBuilderApi, FXNodeDefinition } from "../../core/nodes/defineNode";
 import { defineNode } from "../../core/nodes/defineNode";
-import { FX_VALUE_TYPES, FX_VECTOR_COMPONENTS } from "../../core/socket/FXValueType";
+import type { FXVertexAttribute } from "../../core/nodes/vertexAttributes";
+import {
+  FX_VALUE_TYPES,
+  FX_VECTOR_COMPONENTS,
+  type FXValueType,
+  resolveValueType,
+} from "../../core/socket/FXValueType";
 import {
   VELOCITY_SPACE_READS,
   worldToSimulation,
@@ -50,21 +53,19 @@ function eachCorner(value: (corner: FXCorner) => FXExpr): FXCorners {
 /** A point every random-mesh-point node draws: a triangle of the table, and the weights of its
  *  corners. */
 interface FXSurfacePoint {
-  /** Texel `offset` of the triangle. */
-  readonly texel: (offset: number) => FXExpr;
+  /** The attribute `name` of the triangle's three vertices. */
+  readonly corners: (name: string, type: FXValueType) => FXCorners;
   /** `values` (one per corner) blended by the point's weights. */
   readonly blend: (values: FXCorners) => FXExpr;
 }
 
 /**
- * The point of the surface table `table`, `stride` texels per triangle, that `seed` and `salt`
- * draw: a triangle from the table's alias columns (a uniform column, then a coin against its
- * probability), and the point inside it from two draws folded back into the triangle - the four
- * draws are the components of one hash of the seed.
+ * The point of the surface `table` that `seed` and `salt` draw: a triangle from the table's alias
+ * columns (a uniform column, then a coin against its probability), and the point inside it from two
+ * draws folded back into the triangle - the four draws are the components of one hash of the seed.
  */
 function surfacePoint(
   table: FXExpr,
-  stride: number,
   inputs: { readonly seed: FXExpr; readonly salt: FXExpr },
   local: (hint: string, expr: FXExpr) => FXExpr,
   fn: FXExprBuilderApi,
@@ -74,7 +75,10 @@ function surfacePoint(
   const draws = local("mp_draws", fn.call(seedHashFunctionName(4), seed, inputs.salt));
   const fetch = (index: FXExpr): FXExpr => fn.call("meshFetch", table, index);
   const texelOf = (triangle: FXExpr, offset: number): FXExpr =>
-    fn.add(fn.mul(triangle, fn.lit(stride)), fn.lit(FX_SURFACE_HEADER_TEXELS + offset));
+    fn.add(
+      fn.mul(triangle, fn.lit(FX_SURFACE_TEXELS_PER_TRIANGLE)),
+      fn.lit(FX_SURFACE_HEADER_TEXELS + offset),
+    );
 
   const count = local("mp_count", fn.swizzle(fetch(fn.lit(0)), "x"));
   const column = local(
@@ -85,11 +89,14 @@ function surfacePoint(
       fn.sub(count, fn.lit(1)),
     ),
   );
-  const probability = fn.swizzle(fetch(texelOf(column, FX_SURFACE_VERTEX_A)), "w");
-  const alias = fn.swizzle(fetch(texelOf(column, FX_SURFACE_VERTEX_B)), "w");
+  const pick = local("mp_pick", fn.swizzle(fetch(texelOf(column, FX_SURFACE_PICK)), "xy"));
   // 1 keeps the column's own triangle, 0 takes its alias.
-  const keep = fn.call("step", fn.swizzle(draws, "y"), probability);
-  const triangle = local("mp_triangle", fn.call("mix", alias, column, keep));
+  const keep = fn.call("step", fn.swizzle(draws, "y"), fn.swizzle(pick, "x"));
+  const triangle = local("mp_triangle", fn.call("mix", fn.swizzle(pick, "y"), column, keep));
+  const vertices = local(
+    "mp_vertices",
+    fn.swizzle(fetch(texelOf(triangle, FX_SURFACE_CORNERS)), "xyz"),
+  );
 
   // Two draws in the unit square, the half past the diagonal folded back onto the triangle.
   const first = local("mp_u", fn.swizzle(draws, "z"));
@@ -102,15 +109,38 @@ function surfacePoint(
   const weightA = local("mp_wa", fn.sub(fn.sub(fn.lit(1), weightB), weightC));
 
   return {
-    texel: (offset) => fetch(texelOf(triangle, offset)),
+    corners: (name, type) =>
+      eachCorner((corner) =>
+        fn.call(
+          FX_SURFACE_READERS.vertex,
+          table,
+          fn.swizzle(vertices, FX_VECTOR_COMPONENTS[corner]),
+          fn.ref("attribute", name, type),
+        ),
+      ),
     blend: ([a, b, c]) =>
       fn.add(fn.add(fn.mul(a, weightA), fn.mul(b, weightB)), fn.mul(c, weightC)),
   };
 }
 
-/** The three corners' `xyz` of the triangle's texels from `offset`. */
-function corners(point: FXSurfacePoint, offset: number, fn: FXExprBuilderApi): FXCorners {
-  return eachCorner((corner) => fn.swizzle(point.texel(offset + corner), "xyz"));
+/** The outputs of the vertex attributes `declared` on a node: each as it is at `point`, zero with no
+ *  mesh picked. */
+function vertexAttributeOutputs(
+  declared: readonly FXVertexAttribute[],
+  point: FXSurfacePoint | undefined,
+  fn: FXExprBuilderApi,
+): Record<string, FXExpr> {
+  return Object.fromEntries(
+    declared.map(({ name, type }) => {
+      const valueType = resolveValueType(type);
+      return [
+        name,
+        point === undefined
+          ? fn.coerceNumeric(fn.lit(0), valueType)
+          : point.blend(point.corners(name, valueType)),
+      ];
+    }),
+  );
 }
 
 /**
@@ -119,7 +149,8 @@ function corners(point: FXSurfacePoint, offset: number, fn: FXExprBuilderApi): F
  * function of `seed` and `salt`, as the Hash node's value is: the same pair gives the same point in
  * either phase, in any emitter, on either backend. The seed defaults to the particle's, so a
  * particle keeps one point in the update too; a seed that changes with time draws a new one. The
- * mesh is read into a surface table by the runtime when the emitter is built (sparcoon's
+ * vertex attributes declared on the node come interpolated across the triangle, as they are stored.
+ * The mesh is read into surface tables by the runtime when the emitter is built (sparcoon's
  * `surfaceTableLayout.ts`). With no mesh picked every particle sits at the origin.
  */
 export const fxRandomMeshPoint = defineNode({
@@ -132,15 +163,21 @@ export const fxRandomMeshPoint = defineNode({
   outputs: { position: { type: "vec3" }, normal: { type: "vec3" } },
   params: {},
   assets: { mesh: "mesh" },
-  build: ({ inputs, assets, local, fn }) => {
+  vertexAttributesOf: "mesh",
+  build: ({ inputs, assets, attributes, local, fn }) => {
     const table = assets["mesh"];
     if (table === undefined) {
-      return { position: fn.litVec(0, 0, 0), normal: fn.litVec(0, 1, 0) };
+      return {
+        position: fn.litVec(0, 0, 0),
+        normal: fn.litVec(0, 1, 0),
+        ...vertexAttributeOutputs(attributes, undefined, fn),
+      };
     }
-    const point = surfacePoint(table, FX_SURFACE_TEXELS_PER_TRIANGLE, inputs, local, fn);
+    const point = surfacePoint(table, inputs, local, fn);
     return {
-      position: point.blend(corners(point, FX_SURFACE_VERTEX_A, fn)),
-      normal: fn.call("normalize", point.blend(corners(point, FX_SURFACE_NORMAL_A, fn))),
+      position: point.blend(point.corners("position", VEC3)),
+      normal: fn.call("normalize", point.blend(point.corners("normal", VEC3))),
+      ...vertexAttributeOutputs(attributes, point, fn),
     };
   },
 });
@@ -157,8 +194,7 @@ interface FXObjectFrames {
   readonly motion: FXExpr;
 }
 
-/** The object entries of the surface `table`. The entries only the velocity reads are read through
- *  `previousObjectEntry`, which tells the runtime to keep the previous pose. */
+/** The object entries of the surface `table`. */
 function objectFrames(
   table: FXExpr,
   local: (hint: string, expr: FXExpr) => FXExpr,
@@ -168,16 +204,20 @@ function objectFrames(
   const matrix = (hint: string, reader: string, first: number): FXExpr =>
     local(hint, fn.construct(MAT4, ...[0, 1, 2, 3].map((column) => entry(reader, first + column))));
   const normalColumn = (column: number): FXExpr =>
-    fn.swizzle(entry("objectEntry", FX_OBJECT_NORMAL_FRAME + column), "xyz");
+    fn.swizzle(entry(FX_SURFACE_READERS.entry, FX_OBJECT_NORMAL_FRAME + column), "xyz");
   return {
-    frame: matrix("ob_frame", "objectEntry", FX_OBJECT_FRAME),
-    previousFrame: matrix("ob_previousFrame", "previousObjectEntry", FX_OBJECT_PREVIOUS_FRAME),
+    frame: matrix("ob_frame", FX_SURFACE_READERS.entry, FX_OBJECT_FRAME),
+    previousFrame: matrix(
+      "ob_previousFrame",
+      FX_SURFACE_READERS.previousEntry,
+      FX_OBJECT_PREVIOUS_FRAME,
+    ),
     normalFrame: () =>
       local(
         "ob_normalFrame",
         fn.construct(MAT3, normalColumn(0), normalColumn(1), normalColumn(2)),
       ),
-    motion: fn.swizzle(entry("previousObjectEntry", FX_OBJECT_MOTION), "x"),
+    motion: fn.swizzle(entry(FX_SURFACE_READERS.previousEntry, FX_OBJECT_MOTION), "x"),
   };
 }
 
@@ -238,30 +278,34 @@ export const fxRandomSceneMeshPoint = defineNode({
   outputs: OBJECT_POINT_OUTPUTS,
   params: {},
   assets: { mesh: "sceneMesh" },
+  vertexAttributesOf: "mesh",
   reads: VELOCITY_SPACE_READS,
-  build: ({ inputs, assets, target, local, fn }) => {
+  build: ({ inputs, assets, attributes, target, local, fn }) => {
     const table = assets["mesh"];
     if (table === undefined) {
-      return noObjectPoint(fn);
+      return { ...noObjectPoint(fn), ...vertexAttributeOutputs(attributes, undefined, fn) };
     }
-    const point = surfacePoint(table, FX_SURFACE_TEXELS_PER_TRIANGLE, inputs, local, fn);
+    const point = surfacePoint(table, inputs, local, fn);
     const object = objectFrames(table, local, fn);
-    const shape = local("ob_point", point.blend(corners(point, FX_SURFACE_VERTEX_A, fn)));
+    const shape = local("ob_point", point.blend(point.corners("position", VEC3)));
     const position = local("ob_position", through(object.frame, shape, 1, fn));
-    return objectPointInSimulationSpace(
-      {
-        position,
-        normal: fn.call(
-          "normalize",
-          fn.mul(object.normalFrame(), point.blend(corners(point, FX_SURFACE_NORMAL_A, fn))),
-        ),
-        velocity: fn.mul(
-          fn.sub(position, through(object.previousFrame, shape, 1, fn)),
-          object.motion,
-        ),
-      },
-      { target, local, fn },
-    );
+    return {
+      ...objectPointInSimulationSpace(
+        {
+          position,
+          normal: fn.call(
+            "normalize",
+            fn.mul(object.normalFrame(), point.blend(point.corners("normal", VEC3))),
+          ),
+          velocity: fn.mul(
+            fn.sub(position, through(object.previousFrame, shape, 1, fn)),
+            object.motion,
+          ),
+        },
+        { target, local, fn },
+      ),
+      ...vertexAttributeOutputs(attributes, point, fn),
+    };
   },
 });
 
@@ -283,29 +327,26 @@ export const fxRandomSkinnedMeshPoint = defineNode({
   outputs: OBJECT_POINT_OUTPUTS,
   params: {},
   assets: { mesh: "skinnedMesh" },
+  vertexAttributesOf: "mesh",
   reads: VELOCITY_SPACE_READS,
-  build: ({ inputs, assets, target, local, fn }) => {
+  build: ({ inputs, assets, attributes, target, local, fn }) => {
     const table = assets["mesh"];
     if (table === undefined) {
-      return noObjectPoint(fn);
+      return { ...noObjectPoint(fn), ...vertexAttributeOutputs(attributes, undefined, fn) };
     }
-    const point = surfacePoint(table, FX_SKINNED_SURFACE_TEXELS_PER_TRIANGLE, inputs, local, fn);
+    const point = surfacePoint(table, inputs, local, fn);
     const object = objectFrames(table, local, fn);
-    const positions = corners(point, FX_SURFACE_VERTEX_A, fn);
-    const normals = corners(point, FX_SURFACE_NORMAL_A, fn);
+    const positions = point.corners("position", VEC3);
+    const normals = point.corners("normal", VEC3);
+    const boneIndices = point.corners("skinIndex", VEC4);
+    const boneWeights = point.corners("skinWeight", VEC4);
     const skinCorner = (
       corner: FXCorner,
     ): { position: FXExpr; normal: FXExpr; previousPosition: FXExpr } => {
-      const bones = local(
-        `sk_bones${String(corner)}`,
-        point.texel(FX_SURFACE_SKIN_INDEX_A + corner),
-      );
-      const weights = local(
-        `sk_weights${String(corner)}`,
-        point.texel(FX_SURFACE_SKIN_WEIGHT_A + corner),
-      );
-      /** The corner's bones' matrices of a pose, read by `fetch`, weighted. */
-      const skinMatrix = (hint: string, fetch: "boneFetch" | "previousBoneFetch"): FXExpr =>
+      const bones = local(`sk_bones${String(corner)}`, boneIndices[corner]);
+      const weights = local(`sk_weights${String(corner)}`, boneWeights[corner]);
+      /** The corner's bones' matrices of the pose `reader` reads, weighted. */
+      const skinMatrix = (hint: string, reader: string): FXExpr =>
         local(
           `${hint}${String(corner)}`,
           fn.construct(
@@ -314,7 +355,7 @@ export const fxRandomSkinnedMeshPoint = defineNode({
               FX_VECTOR_COMPONENTS.map((slot) =>
                 fn.mul(
                   fn.call(
-                    fetch,
+                    reader,
                     table,
                     fn.add(fn.mul(fn.swizzle(bones, slot), fn.lit(FX_BONE_TEXELS)), fn.lit(column)),
                   ),
@@ -328,14 +369,14 @@ export const fxRandomSkinnedMeshPoint = defineNode({
        *  the bones `skin`. */
       const pose = (vector: FXExpr, w: number, skin: FXExpr, frame: FXExpr): FXExpr =>
         through(skin, through(frame, vector, w, fn), w, fn);
-      const skin = skinMatrix("sk_skin", "boneFetch");
+      const skin = skinMatrix("sk_skin", FX_SURFACE_READERS.bone);
       return {
         position: pose(positions[corner], 1, skin, object.frame),
         normal: pose(normals[corner], 0, skin, object.frame),
         previousPosition: pose(
           positions[corner],
           1,
-          skinMatrix("sk_skinPrevious", "previousBoneFetch"),
+          skinMatrix("sk_skinPrevious", FX_SURFACE_READERS.previousBone),
           object.previousFrame,
         ),
       };
@@ -343,21 +384,24 @@ export const fxRandomSkinnedMeshPoint = defineNode({
     const skinned = [skinCorner(0), skinCorner(1), skinCorner(2)] as const;
     const blended = (field: "position" | "normal"): FXExpr =>
       point.blend(eachCorner((corner) => skinned[corner][field]));
-    return objectPointInSimulationSpace(
-      {
-        position: blended("position"),
-        normal: fn.call("normalize", blended("normal")),
-        velocity: fn.mul(
-          point.blend(
-            eachCorner((corner) =>
-              fn.sub(skinned[corner].position, skinned[corner].previousPosition),
+    return {
+      ...objectPointInSimulationSpace(
+        {
+          position: blended("position"),
+          normal: fn.call("normalize", blended("normal")),
+          velocity: fn.mul(
+            point.blend(
+              eachCorner((corner) =>
+                fn.sub(skinned[corner].position, skinned[corner].previousPosition),
+              ),
             ),
+            object.motion,
           ),
-          object.motion,
-        ),
-      },
-      { target, local, fn },
-    );
+        },
+        { target, local, fn },
+      ),
+      ...vertexAttributeOutputs(attributes, point, fn),
+    };
   },
 });
 

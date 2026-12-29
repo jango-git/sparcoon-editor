@@ -16,6 +16,7 @@ import {
   SPAWN_EXPECTED_CAPACITY_PARAM,
   SPAWN_SINK_ID,
   SPAWN_SINK_TYPE,
+  SPAWN_TRIES_PARAM,
   SPAWN_TRY_GPU_SIMULATION_PARAM,
   UPDATE_SINK_ID,
   UPDATE_SINK_TYPE,
@@ -121,6 +122,31 @@ describe("output sink nodes", () => {
     expect(withValue(-5)).toBe(256);
     expect(withValue("not a number")).toBe(256);
     expect(withValue(undefined)).toBe(256);
+  });
+
+  it("readSpawnSinkConfig reads the tries of a birth only where its Kill is wired", () => {
+    const triesOf = (value: unknown, phase?: "spawn" | "update"): number => {
+      const base = ensureSinks(createEmptyGraph(), GraphKind.Behavior);
+      return readSpawnSinkConfig({
+        ...base,
+        nodes: {
+          ...base.nodes,
+          [SPAWN_SINK_ID]: {
+            ...base.nodes[SPAWN_SINK_ID],
+            parameters: { [SPAWN_TRIES_PARAM]: value },
+          },
+        },
+        outputBindings:
+          phase === undefined
+            ? []
+            : [{ slot: "kill", from: { nodeId: "node_1", socketKey: "value" }, phase }],
+      }).birthTries;
+    };
+    expect(triesOf("8", "spawn")).toBe(8);
+    expect(triesOf("8")).toBe(1);
+    expect(triesOf("8", "update")).toBe(1);
+    expect(triesOf(undefined, "spawn")).toBe(1);
+    expect(triesOf("3", "spawn")).toBe(1);
   });
 
   it("classifies sink types and their phases", () => {

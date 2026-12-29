@@ -1,4 +1,4 @@
-import { FX_AGE, FX_CORE_LIFECYCLE, FX_LIFETIME } from "sparcoon";
+import { FX_AGE, FX_CORE_LIFECYCLE, FX_LIFETIME, FX_PARTICLE_ID_RANGE } from "sparcoon";
 
 import { glslFloat } from "../core/codegen/printGLSL.Internal";
 import type { FXValidatableOutput } from "../core/compiler/FXValidation.Internal";
@@ -16,6 +16,17 @@ export const FX_KILL_SLOT = "kill";
 /** A kill value above this kills (the slot takes a 0/1 mask, like a collider's `contact`). */
 export const FX_KILL_THRESHOLD = 0.5;
 
+/** The test, in either language, of a float expression against {@link FX_KILL_THRESHOLD}. */
+export function exceedsKillThreshold(value: string): string {
+  return `${value} > ${glslFloat(FX_KILL_THRESHOLD)}`;
+}
+
+/** The particle id at `sum`, an integer expression in either language, wrapped into the range ids
+ *  come from. */
+export function wrappedParticleId(sum: string): string {
+  return `(${sum}) % ${FX_PARTICLE_ID_RANGE.toString()}`;
+}
+
 export function killSlotOutput(slot: string): FXValidatableOutput {
   return { slot, type: FX_VALUE_TYPES.float, required: false };
 }
@@ -24,7 +35,7 @@ export function killSlotOutput(slot: string): FXValidatableOutput {
 export function killStatementJS(kill: string): string {
   const age = bufferAccess(FX_CORE_LIFECYCLE, FX_AGE);
   const lifetime = bufferAccess(FX_CORE_LIFECYCLE, FX_LIFETIME);
-  return `if (${kill} > ${FX_KILL_THRESHOLD.toString()}) { ${age} = Math.max(${age}, ${lifetime}); }`;
+  return `if (${exceedsKillThreshold(kill)}) { ${age} = Math.max(${age}, ${lifetime}); }`;
 }
 
 /** What a signal slot's name starts with: `signal:<name>`, one per signal the update raises. */
@@ -55,7 +66,7 @@ export function signalSlotOutput(slot: string): FXValidatableOutput {
  * expression) is above the threshold and the runtime listens (`signal` is given).
  */
 export function signalStatementJS(value: string, index: number): string {
-  return `if (${SIGNAL_PARAMETER} !== undefined && ${value} > ${FX_KILL_THRESHOLD.toString()}) ${SIGNAL_PARAMETER}(i, ${index.toString()});`;
+  return `if (${SIGNAL_PARAMETER} !== undefined && ${exceedsKillThreshold(value)}) ${SIGNAL_PARAMETER}(i, ${index.toString()});`;
 }
 
 /**
@@ -82,7 +93,7 @@ export function bornLifecycleAgeGLSL(
     return birthAge;
   }
   const lifetime = `${lifecycleOut}.${FX_VECTOR_COMPONENTS[FX_LIFETIME]}`;
-  return `(${kill} > ${glslFloat(FX_KILL_THRESHOLD)} ? max(${birthAge}, ${lifetime}) : ${birthAge})`;
+  return `(${exceedsKillThreshold(kill)} ? max(${birthAge}, ${lifetime}) : ${birthAge})`;
 }
 
 /** The GLSL age after this update: killed when `kill` says so (if bound), then aged. */
@@ -96,5 +107,5 @@ export function agedLifecycleAgeGLSL(
     return `${age} + ${deltaTime}`;
   }
   const lifetime = `${lifecycleIn}.${FX_VECTOR_COMPONENTS[FX_LIFETIME]}`;
-  return `(${kill} > ${glslFloat(FX_KILL_THRESHOLD)} ? max(${age}, ${lifetime}) : ${age}) + ${deltaTime}`;
+  return `(${exceedsKillThreshold(kill)} ? max(${age}, ${lifetime}) : ${age}) + ${deltaTime}`;
 }

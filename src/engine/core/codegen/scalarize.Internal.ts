@@ -19,8 +19,12 @@ export function scalarize(expression: FXExpr): readonly FXExpr[] {
     case "lit":
       return expression.values.map(floatLiteral);
     case "ref":
-      // A scalar, or an opaque value (a sampler) with no components to split into.
-      if (expression.type.components === 1 || !expression.type.instantiable) {
+      // A scalar, an opaque value (a sampler) with no components to split into, or a name.
+      if (
+        expression.type.components === 1 ||
+        !expression.type.instantiable ||
+        expression.ref === "attribute"
+      ) {
         return [expression];
       }
       return indices(expression.type.components).map((i) => ({

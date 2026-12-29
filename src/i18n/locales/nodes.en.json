@@ -74,7 +74,7 @@
     "label": "Route"
   },
   "$spawn": {
-    "description": "The spawn sink: values wired here are written once, at particle birth (initial position, lifetime and any declared attributes). Try GPU Simulation asks both the live preview and the exporter to also compile this behavior graph to run on the GPU (WebGL2) - a best-effort request, not a guarantee: a graph using a JS-only construct falls back to the CPU simulation for this emitter, and the GPU version only actually runs on a device that supports it. Expected Capacity is the most particles this emitter holds at once, on the CPU and the GPU alike - it never grows, and a birth into a full emitter replaces the oldest particle, so set it to at least the peak number alive; changing it rebuilds the emitter and restarts playback. Simulation Space is where the particles and every value of the emitter's graphs live. In World they stay where they were born as the emitter moves. In Emitter they live in the emitter's own frame and move, turn and scale with it. Changing it rebuilds the emitter and restarts playback. Kill ends a particle at its birth when its value is above 0.5: it is neither born nor dies, so no birth or death reactions fire.",
+    "description": "The spawn sink: values wired here are written once, at particle birth (initial position, lifetime and any declared attributes). Try GPU Simulation asks both the live preview and the exporter to also compile this behavior graph to run on the GPU (WebGL2) - a best-effort request, not a guarantee: a graph using a JS-only construct falls back to the CPU simulation for this emitter, and the GPU version only actually runs on a device that supports it. Expected Capacity is the most particles this emitter holds at once, on the CPU and the GPU alike - it never grows, and a birth into a full emitter replaces the oldest particle, so set it to at least the peak number alive; changing it rebuilds the emitter and restarts playback. Simulation Space is where the particles and every value of the emitter's graphs live. In World they stay where they were born as the emitter moves. In Emitter they live in the emitter's own frame and move, turn and scale with it. Changing it rebuilds the emitter and restarts playback. Kill ends a particle at its birth when its value is above 0.5: it is neither born nor dies, so no birth or death reactions fire. Tries is how many times a birth may be drawn until Kill lets it through. Every try takes other random values, and the particle keeps those of the last one. A random seeded from the particle ID stays the same in every try, which suits a choice made once per particle, such as thinning by quality.",
     "inputs": {
       "kill": {
         "label": "Kill"
@@ -102,6 +102,9 @@
       },
       "simulationSpace": {
         "label": "Simulation Space"
+      },
+      "tries": {
+        "label": "Tries"
       },
       "tryGpuSimulation": {
         "label": "Try GPU Simulation"
@@ -1506,7 +1509,7 @@
     "searchTags": ["rand", "jitter", "hash", "noise", "range", "vector"]
   },
   "random-mesh-point": {
-    "description": "A random point on the surface of a mesh asset, uniform by area, and the mesh normal there, both in the mesh's own space: the mesh as a shape of the effect, which goes where the effect does through World Matrix. The point depends only on Seed and Salt: with the particle's seed, the default, a particle keeps its point in the update too. The app supplies the mesh geometry under the asset's name.",
+    "description": "A random point on the surface of a mesh asset, uniform by area, and the mesh normal there, both in the mesh's own space: the mesh as a shape of the effect, which goes where the effect does through World Matrix. The point depends only on Seed and Salt: with the particle's seed, the default, a particle keeps its point in the update too. The app supplies the mesh geometry under the asset's name. Attribute adds an output for something else the mesh stores in its vertices (UVs, vertex color, attributes of your own), as it is at the point.",
     "label": "Random Mesh Point",
     "outputs": {
       "normal": {
@@ -1519,7 +1522,7 @@
     "searchTags": ["random", "point", "sample", "surface", "geometry", "model", "shape", "emit"]
   },
   "random-scene-mesh-point": {
-    "description": "Random Mesh Point on a mesh of the scene, where the app draws the mesh, in the simulation space: the point taken through the mesh's world matrix, the normal through its normal matrix. In the update, with the particle's seed, a particle stays on its point of the moving mesh. The app supplies the Mesh under the asset's name. Velocity is how fast that point moves, from the previous pose of the mesh to this one: zero while the mesh holds still or has only one pose yet. In an Emitter emitter it is the point's velocity against the emitter. Wired into the spawn, it sends a particle off with the mesh's motion.",
+    "description": "Random Mesh Point on a mesh of the scene, where the app draws the mesh, in the simulation space: the point taken through the mesh's world matrix, the normal through its normal matrix. In the update, with the particle's seed, a particle stays on its point of the moving mesh. The app supplies the Mesh under the asset's name. Velocity is how fast that point moves, from the previous pose of the mesh to this one: zero while the mesh holds still or has only one pose yet. In an Emitter emitter it is the point's velocity against the emitter. Wired into the spawn, it sends a particle off with the mesh's motion. Attribute adds an output for something else the mesh stores in its vertices, as in Random Mesh Point: its value is as stored, and does not turn with the mesh.",
     "label": "Random Scene Mesh Point",
     "outputs": {
       "normal": {
@@ -1535,7 +1538,7 @@
     "searchTags": ["random", "point", "sample", "surface", "scene", "object", "world", "emit"]
   },
   "random-skinned-mesh-point": {
-    "description": "Random Mesh Point on a skinned mesh of the scene, posed as its skeleton was last updated, where the app draws it, in the simulation space: each corner of the triangle skinned by its bones, position and normal alike. Until the skeleton is first updated the surface keeps its unposed shape. Points are drawn by the areas of the unposed triangles, so a stretched part of the pose gets fewer points per area. In the update, with the particle's seed, a particle stays on its point of the moving surface. The app supplies the SkinnedMesh under the asset's name. Velocity is how fast that point of the surface moves, from the previous pose to this one, the whole mesh's move included: zero while the mesh holds still or has only one pose yet. In an Emitter emitter it is the point's velocity against the emitter. Wired into the spawn, it sends a particle off with the surface's motion.",
+    "description": "Random Mesh Point on a skinned mesh of the scene, posed as its skeleton was last updated, where the app draws it, in the simulation space: each corner of the triangle skinned by its bones, position and normal alike. Until the skeleton is first updated the surface keeps its unposed shape. Points are drawn by the areas of the unposed triangles, so a stretched part of the pose gets fewer points per area. In the update, with the particle's seed, a particle stays on its point of the moving surface. The app supplies the SkinnedMesh under the asset's name. Velocity is how fast that point of the surface moves, from the previous pose to this one, the whole mesh's move included: zero while the mesh holds still or has only one pose yet. In an Emitter emitter it is the point's velocity against the emitter. Wired into the spawn, it sends a particle off with the surface's motion. Attribute adds an output for something else the mesh stores in its vertices, as in Random Mesh Point: its value is as stored, and does not turn with the mesh.",
     "label": "Random Skinned Mesh Point",
     "outputs": {
       "normal": {
@@ -1623,14 +1626,8 @@
     "searchTags": ["depth", "scene", "buffer", "collision", "surface", "screen", "distance"]
   },
   "random-depth-point": {
-    "description": "A random point of the opaque scene the emitter's camera sees, and the normal there facing the camera, both in the simulation space, read from the camera's depth of the frame before. Up to Tries points of the view are drawn until one lands on the scene. With Normal Filter on, the surface's normal must also be within Angle degrees of Direction. Density Surface spreads the points evenly over the scene's surfaces: surfaces closer than Reference Distance are thinned to the density of one facing the camera at that distance, farther ones get fewer points. Density Screen spreads them evenly over the view. Screen without Normal Filter is the cheapest: it reads no normal in its tries. Normal Filter and Density Surface never land on a texel whose neighbours on an axis all lie across a gap in depth, as on a wire in front of a farther wall. Missed is 1 where no try found a point: wire it into Kill on the Spawn sink. The emitter's rate is the number of births it tries, and how many land depends on the scene. Only the GPU simulation reads the depth: simulated on the CPU, it always misses.",
+    "description": "A random point of the opaque scene the emitter's camera sees, and the normal there facing the camera, both in the simulation space, read from the camera's depth of the frame before. Density Surface spreads the points evenly over the scene's surfaces: surfaces closer than Reference Distance are thinned to the density of one facing the camera at that distance, farther ones get fewer points. It never lands on a texel whose neighbours on an axis all lie across a gap in depth, as on a wire in front of a farther wall. Density Screen spreads the points evenly over the view and costs less as long as Kill does not depend on Normal. Missed is 1 where the draw found no point: wire it into Kill on the Spawn sink, and set Tries there to draw again. To keep only some points, for example those facing up, turn the condition into 1 for a point to reject and join it to Missed with Max. The emitter's rate counts the births that Kill rejects too, so how many particles appear depends on the scene. Only the GPU simulation reads the depth: simulated on the CPU, it always misses.",
     "inputs": {
-      "angle": {
-        "label": "Angle"
-      },
-      "direction": {
-        "label": "Direction"
-      },
       "referenceDistance": {
         "label": "Reference Distance"
       },
@@ -1656,12 +1653,6 @@
     "params": {
       "density": {
         "label": "Density"
-      },
-      "normalFilter": {
-        "label": "Normal Filter"
-      },
-      "tries": {
-        "label": "Tries"
       }
     },
     "searchTags": ["random", "point", "depth", "scene", "surface", "screen", "splash", "emit"]
@@ -2517,7 +2508,7 @@
     "searchTags": ["cellular", "worley", "cells", "crackle"]
   },
   "hash": {
-    "description": "A stable random in [min, max) per seed (unconnected: the particle id, or on a VFX mesh a seed of its own - another for every copy of the effect), each component independent. Equal seeds give equal values; another salt gives an unrelated draw.",
+    "description": "A stable random in [min, max) per seed (unconnected: the particle's own, another in every try of its birth, or on a VFX mesh one of its own, another for every copy of the effect), each component independent. Equal seeds give equal values; another salt gives an unrelated draw.",
     "inputs": {
       "seed": {
         "label": "Seed"

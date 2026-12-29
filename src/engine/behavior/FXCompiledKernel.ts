@@ -1,5 +1,4 @@
-import type { FXSimulationSpace } from "sparcoon";
-import type { FXKernelResourceNames } from "sparcoon";
+import type { FXKernelResourceNames, FXSimulationSpace } from "sparcoon";
 
 import type { FXKernelOperations } from "../core/codegen/operations.Internal";
 import type { FXExpr } from "../core/ir/FXExpr";
@@ -46,7 +45,7 @@ export interface FXKernelWrite {
 
 /**
  * One SSA local, accumulated in emission order, then CSE-deduped and printed into the phase
- * `body`/`preLoop` - see `FXKernelState.finalize`.
+ * `body`/`preLoop` once the phase is assembled.
  */
 export interface FXKernelLocal {
   readonly name: string;
@@ -62,13 +61,6 @@ export interface FXKernelIntegration {
   readonly expr: FXExpr;
 }
 
-/**
- * The fields naming the resources a compiled phase (or a GPU program) reads - each one's asset, by
- * the name it is read under - a binding of the JS kernel, a sampler uniform of the GPU program -
- * in the field of the asset's kind (see `FX_ASSET_KINDS`). A field is absent when it names none.
- */
-export type FXKernelResourceFields = FXKernelResourceNames;
-
 /** A signal an update raises: its name and the float expression raising it. */
 export interface FXKernelSignal {
   readonly name: string;
@@ -80,7 +72,7 @@ export interface FXKernelSignal {
  * Phases run as separate invocations at different times (birth vs. per frame) and share
  * nothing but persisted particle state, so each carries its own helpers/body/writes/bindings.
  */
-export interface FXCompiledKernelPhase extends FXKernelResourceFields {
+export interface FXCompiledKernelPhase {
   /** The helpers the phase calls. */
   readonly helpers: readonly FXJSHelperName[];
   /** Particle-invariant locals (bindings/`dt`/emitter transform/constants), hoisted before
@@ -101,6 +93,8 @@ export interface FXCompiledKernelPhase extends FXKernelResourceFields {
   readonly signals?: readonly FXKernelSignal[];
   /** Captured bindings keyed by generated name; passed to the kernel at runtime. */
   readonly bindings: Readonly<Record<string, FXKernelBindingHandle>>;
+  /** The bindings the phase reads the kernel's resources through, which the runtime fills. */
+  readonly resourceBindings: readonly string[];
   /** State buffers this phase reads/writes (name + stride), in slot order - each one's field
    *  offset in the slot comes from it (`slotLayout`). */
   readonly buffers: readonly FXKernelBufferLayout[];
@@ -108,6 +102,9 @@ export interface FXCompiledKernelPhase extends FXKernelResourceFields {
   readonly writtenBuffers: readonly string[];
   /** What the phase computes once a pass (the loop preamble) and once a particle. */
   readonly operations: FXKernelOperations;
+  /** The target asks for several tries of a birth, but nothing its kill value reads changes between
+   *  them, so the phase takes one. */
+  readonly unchangingTries?: true;
 }
 
 /** Compiled behavior graph IR, independent of three. */
@@ -119,6 +116,8 @@ export interface FXCompiledKernel {
   readonly spawn?: FXCompiledKernelPhase;
   /** Phase run every frame. */
   readonly update: FXCompiledKernelPhase;
+  /** The resources the phases read, together. */
+  readonly resources: FXKernelResourceNames;
   /** What the spawn phase's newborns inherit (the spawn target's plan); absent when nothing. */
   readonly inherit?: FXInheritPlan;
   /** Deterministic structural hash of the whole graph, the recompile gate. */

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { GraphNode } from "../../src/domain/graphModel";
-import { addNode, updateNodeParam } from "../../src/model/commands";
+import { addConnection, addNode, updateNodeParam } from "../../src/model/commands";
 import { createInitialState } from "../../src/model/defaultDocuments";
 import { Store } from "../../src/model/store";
 
@@ -72,3 +72,38 @@ function countUndoSteps(store: Store): number {
   }
   return count;
 }
+
+describe("updateNodeParam: vertex attributes of a mesh point", () => {
+  const WAVE = { name: "_wave", type: "float" };
+  const UV = { name: "uv", type: "vec2" };
+
+  it("takes the wires of a removed attribute with it, and leaves the others", () => {
+    const store = freshStore();
+    addNode(store, "behaviorGraph", {
+      id: "point",
+      type: "random-mesh-point",
+      parameters: { mesh: "rock", attributes: [WAVE, UV] },
+      position: { x: 0, y: 0 },
+    });
+    for (const socketKey of ["_wave", "uv", "normal"]) {
+      addConnection(store, "behaviorGraph", {
+        id: socketKey,
+        from: { nodeId: "point", socketKey },
+        to: { nodeId: "elsewhere", socketKey },
+      });
+    }
+    const wired = (): readonly string[] =>
+      store
+        .getSource()
+        .scene.emitters[0].behaviorGraph.connections.filter(({ from }) => from.nodeId === "point")
+        .map(({ id }) => id);
+
+    updateNodeParam(store, "behaviorGraph", "point", "attributes", [UV]);
+    expect(wired()).toEqual(["uv", "normal"]);
+    updateNodeParam(store, "behaviorGraph", "point", "mesh", "stone");
+    expect(wired()).toEqual(["uv", "normal"]);
+    store.undo();
+    store.undo();
+    expect(wired()).toEqual(["_wave", "uv", "normal"]);
+  });
+});

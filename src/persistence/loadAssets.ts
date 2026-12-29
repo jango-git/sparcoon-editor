@@ -5,6 +5,7 @@ import {
   type BakedClip,
   type BakedMeshSkin,
   type BakedTrack,
+  type BakedVertexAttribute,
   BUILT_IN_SCENE_NAMES,
   type EnvironmentAsset,
   MATRIX_FLOATS,
@@ -12,6 +13,7 @@ import {
   type PaletteSwatch,
   type SceneAsset,
   type TextureAsset,
+  VERTEX_ATTRIBUTE_SIZES,
   type VolumeAsset,
   withTextureContent,
 } from "../model/assets";
@@ -143,19 +145,43 @@ function normalizeBakedGeometry(raw: unknown): MeshAsset["geometry"] | undefined
   const normal = floatsOf(raw["normal"]);
   const uv = floatsOf(raw["uv"]);
   const index = indicesOf(raw["index"]);
-  if (position === undefined || normal === undefined || uv === undefined || index === undefined) {
+  if (
+    position === undefined ||
+    normal === undefined ||
+    (uv === undefined && "uv" in raw) ||
+    index === undefined
+  ) {
     return undefined;
   }
+  const attributes = normalizeVertexAttributes(raw["attributes"], position.length / 3);
   const skin = normalizeBakedSkin(raw["skin"], position.length / 3);
   const matrix = raw["matrix"];
   return {
     position,
     normal,
-    uv,
+    ...(uv === undefined ? {} : { uv }),
     index,
+    ...(attributes.length === 0 ? {} : { attributes }),
     ...(isMatrix(matrix) ? { matrix } : {}),
     ...(skin === undefined ? {} : { skin }),
   };
+}
+
+/** The well-formed vertex attributes of a mesh of `vertices` vertices. */
+function normalizeVertexAttributes(
+  raw: unknown,
+  vertices: number,
+): readonly BakedVertexAttribute[] {
+  return (Array.isArray(raw) ? raw : []).flatMap((entry: unknown): BakedVertexAttribute[] => {
+    if (!isRecord(entry) || typeof entry["name"] !== "string") {
+      return [];
+    }
+    const itemSize = VERTEX_ATTRIBUTE_SIZES.find((size) => size === entry["itemSize"]);
+    const values = floatsOf(entry["values"]);
+    return itemSize === undefined || values?.length !== vertices * itemSize
+      ? []
+      : [{ name: entry["name"], itemSize, values }];
+  });
 }
 
 function isMatrix(raw: unknown): raw is readonly number[] {

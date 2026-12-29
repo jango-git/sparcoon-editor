@@ -11,6 +11,9 @@ import { FXCompilerBaseline } from "../../src/engine/render/compiler/FXCompilerB
 import { FXCompilerStandard } from "../../src/engine/render/compiler/FXCompilerStandard";
 import type { FXRenderNode } from "../../src/engine/render/FXRenderNode";
 import {
+  buildParticleTarget,
+  buildRibbonTarget,
+  buildTrailTarget,
   FX_MESH_TARGET,
   FX_PARTICLE_TARGET,
 } from "../../src/engine/render/target/FXParticleRenderTarget";
@@ -59,6 +62,36 @@ describe("Hash's default seed", () => {
       artifact.color.vertex.particleReads.lifecycle ||
         artifact.color.fragment.particleReads.lifecycle,
     ).toBe(true);
+  });
+
+  const PLANE = { type: "primitive", primitive: "plane" } as const;
+  const redrawn = [
+    ["particle", buildParticleTarget([], false, { birthTries: 8 })],
+    ["trail", buildTrailTarget([], { birthTries: 8 })],
+    ["ribbon", buildRibbonTarget([], { birthTries: 8 })],
+  ] as const;
+
+  it.each(redrawn)("is the one a %s was born with where births take several tries", (_, target) => {
+    for (const shader of [
+      compiler.compile(hashedAlbedo(), target),
+      new FXCompilerStandard().compile(hashedAlbedo(), target),
+    ]) {
+      const artifact = assembleRenderArtifact(shader, PLANE, [], "blending");
+      expect(artifact.attributeReads).toEqual([{ name: "seed_", components: 1 }]);
+      const stages = [artifact.color.vertex, artifact.color.fragment];
+      expect(stages.some((stage) => stage.particleReads.attributes.includes("seed_"))).toBe(true);
+      expect(stages.some((stage) => stage.particleReads.lifecycle)).toBe(false);
+    }
+  });
+
+  it("is not carried to a particle whose look reads no random", () => {
+    const white = graphOf<FXRenderNode>(
+      { white: render.create("constant", { type: "color", value: [1, 1, 1, 1] }) },
+      [],
+      [bind("albedo", "white", "out")],
+    );
+    const shader = compiler.compile(white, buildParticleTarget([], false, { birthTries: 8 }));
+    expect(assembleRenderArtifact(shader, PLANE, [], "blending").attributeReads).toEqual([]);
   });
 
   it("seeds a behavior's hash by the particle's id", () => {

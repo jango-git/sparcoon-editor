@@ -1,50 +1,33 @@
 import type { FXGraphNode } from "../FXGraphNode";
 import type { FXSocketDescriptor } from "../socket/FXSocket";
 
-/** Key-indexed views of one node's input/output socket lists. */
-interface FXSocketMaps {
-  readonly in: ReadonlyMap<string, FXSocketDescriptor>;
-  readonly out: ReadonlyMap<string, FXSocketDescriptor>;
-}
-
 /**
- * Per-instance socket-lookup cache, memoized since a node's sockets are fixed for its lifetime.
- * Keyed weakly so a discarded node is collectible without bookkeeping.
+ * The sockets of a list by key, the first of each key. Memoized by the list itself, which is never
+ * edited in place: a node whose sockets change gives another list.
  */
-const SOCKET_CACHE = new WeakMap<FXGraphNode, FXSocketMaps>();
+const SOCKETS_BY_KEY = new WeakMap<
+  readonly FXSocketDescriptor[],
+  ReadonlyMap<string, FXSocketDescriptor>
+>();
 
-/** Builds the key->descriptor maps, keeping the first descriptor per key. */
-function buildMaps(node: FXGraphNode): FXSocketMaps {
-  const inMap = new Map<string, FXSocketDescriptor>();
-  for (const socket of node.inputs) {
-    if (!inMap.has(socket.key)) {
-      inMap.set(socket.key, socket);
-    }
+function socketOf(
+  sockets: readonly FXSocketDescriptor[],
+  key: string,
+): FXSocketDescriptor | undefined {
+  let byKey = SOCKETS_BY_KEY.get(sockets);
+  if (byKey === undefined) {
+    byKey = new Map([...sockets].reverse().map((socket) => [socket.key, socket]));
+    SOCKETS_BY_KEY.set(sockets, byKey);
   }
-  const outMap = new Map<string, FXSocketDescriptor>();
-  for (const socket of node.outputs) {
-    if (!outMap.has(socket.key)) {
-      outMap.set(socket.key, socket);
-    }
-  }
-  return { in: inMap, out: outMap };
-}
-
-function mapsFor(node: FXGraphNode): FXSocketMaps {
-  let maps = SOCKET_CACHE.get(node);
-  if (maps === undefined) {
-    maps = buildMaps(node);
-    SOCKET_CACHE.set(node, maps);
-  }
-  return maps;
+  return byKey.get(key);
 }
 
 /** The input socket of `node` with the given key, or `undefined`. O(1) after first call. */
 export function inputSocket(node: FXGraphNode, key: string): FXSocketDescriptor | undefined {
-  return mapsFor(node).in.get(key);
+  return socketOf(node.inputs, key);
 }
 
 /** The output socket of `node` with the given key, or `undefined`. O(1) after first call. */
 export function outputSocket(node: FXGraphNode, key: string): FXSocketDescriptor | undefined {
-  return mapsFor(node).out.get(key);
+  return socketOf(node.outputs, key);
 }

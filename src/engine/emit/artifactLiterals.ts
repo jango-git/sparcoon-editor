@@ -1,6 +1,7 @@
 import type {
   FXFragmentStageSource,
   FXGeometrySource,
+  FXKernelResourceNames,
   FXRenderMode,
   FXShaderStageSource,
   FXVaryingDecl,
@@ -10,12 +11,9 @@ import type {
   FXCompiledKernel,
   FXCompiledKernelPhase,
   FXKernelBindingHandle,
-  FXKernelResourceFields,
 } from "../behavior/FXCompiledKernel";
 import type { FXFusedProgramStandard } from "../behavior/FXKernelBuildStandard.Internal";
 import {
-  kernelResourceFields,
-  resourceFieldsOf,
   signalsField,
   SPAWN_KERNEL_PARAMETERS,
   UPDATE_KERNEL_PARAMETERS,
@@ -24,6 +22,7 @@ import { assembleKernelBody } from "../behavior/FXParticleBehaviorKernel.Interna
 import type { FXCompiledDrawStage } from "../core/codegen/drawStage.Internal";
 import { DRAW_COMPUTE_PARAMETERS } from "../core/codegen/drawStageBuild.Internal";
 import { shortestFloat32 } from "../core/codegen/float32.Internal";
+import { FX_STORED_SEED } from "../core/emitterSimulation";
 import {
   FX_VARIANT_GEOMETRY_HELPER,
   type FXGLSLHelperName,
@@ -173,7 +172,7 @@ export function renderArtifactBody(
       ? []
       : [`  shadow: ${programLiteral("shadow", shader.shadow, stages)},`]),
     `  uniforms: ${uniformsLiteral(shader)},`,
-    `  attributeReads: ${attributeDecls(attributes)},`,
+    `  attributeReads: ${attributeDecls(attributeReadsOf(shader, attributes))},`,
     ...(shader.draw === undefined ? [] : [drawComputeLiteral(shader.draw)]),
     "}",
   ].join("\n");
@@ -214,8 +213,28 @@ export function collectDrawHelpers(shader: FXCompiledShader): readonly FXJSHelpe
 }
 
 export function collectShaderHelpers(shader: FXCompiledShader): readonly FXGLSLHelperName[] {
+  return stagesOf(shader).flatMap((stage) => stage.helpers);
+}
+
+/** The stages of both of the shader's programs. */
+function stagesOf(shader: FXCompiledShader): readonly FXCompiledStage[] {
   const programs = shader.shadow === undefined ? [shader.color] : [shader.color, shader.shadow];
-  return programs.flatMap((program) => [...program.vertex.helpers, ...program.fragment.helpers]);
+  return programs.flatMap((program) => [program.vertex, program.fragment]);
+}
+
+/**
+ * What `shader`, compiled from a graph requesting `attributes`, reads of each particle beyond the
+ * core state - the artifact's `attributeReads`: those attributes, and the stored seed where a
+ * stage reads it.
+ */
+export function attributeReadsOf(
+  shader: FXCompiledShader,
+  attributes: readonly FXAttributeRequest[],
+): readonly FXAttributeRequest[] {
+  const readsSeed = stagesOf(shader).some((stage) =>
+    particleReadsOf(stage.targetReads).attributes.includes(FX_STORED_SEED.name),
+  );
+  return readsSeed ? [...attributes, FX_STORED_SEED] : attributes;
 }
 
 export function collectBehaviorHelpers(kernel: FXCompiledKernel): readonly FXJSHelperName[] {
@@ -258,8 +277,8 @@ function bindingsLiteral(kernel: FXCompiledKernel): string {
   return `{ ${entries.join(", ")} }`;
 }
 
-function resourceLines(fields: FXKernelResourceFields, indent: string): string[] {
-  return Object.entries(resourceFieldsOf(fields)).map(
+function resourceLines(fields: FXKernelResourceNames, indent: string): string[] {
+  return Object.entries(fields).map(
     ([key, resources]) => `${indent}${key}: ${JSON.stringify(resources)},`,
   );
 }
@@ -297,7 +316,7 @@ export function behaviorArtifactBody(kernel: FXCompiledKernel, baseIndent = ""):
     ...artifactSpaceLines(kernel.simulationSpace, inner),
     `${inner}buffers: ${JSON.stringify(kernel.update.buffers)},`,
     `${inner}bindings: ${bindingsLiteral(kernel)},`,
-    ...resourceLines(kernelResourceFields(kernel), inner),
+    ...resourceLines(kernel.resources, inner),
     ...inheritLines(kernel, inner),
     ...Object.entries(signalsField(kernel)).map(
       ([key, names]) => `${inner}${key}: ${JSON.stringify(names)},`,
@@ -360,7 +379,7 @@ export function gpuKernelArtifactBody(
     `  buffers: ${JSON.stringify(program.buffers)},`,
     `  transformFeedbackVaryings: ${JSON.stringify(program.transformFeedbackVaryings)},`,
     `  bindings: ${gpuBindingsLiteral(program.bindings, program.draw?.uniforms ?? {})},`,
-    ...resourceLines(program, "  "),
+    ...resourceLines(program.resources, "  "),
     ...(program.sceneDepth === true ? ["  sceneDepth: true,"] : []),
     ...(program.draw === undefined ? [] : [drawComputeLiteral(program.draw.stage)]),
     "}",

@@ -10,8 +10,8 @@ export interface FXKernelContext extends FXCompilerContext {
   allocateBinding(descriptor: FXKernelBindingDescriptor): FXKernelBindingHandle;
 
   /**
-   * A mesh asset as its surface table, a `sampler2D` for `meshFetch` (the phase's `meshSurfaces`), or a
-   * volume asset as its R8 3D texture, a `sampler3D` for `volumeFetch` (the phase's `volumes`).
+   * A mesh asset as its triangle table, a `sampler2D` for `meshFetch` and `vertexAttribute`, or a
+   * volume asset as its R8 3D texture, a `sampler3D` for `volumeFetch`.
    */
   allocateAsset(kind: FXAssetKind, name: string): FXExpr;
 }

@@ -44,6 +44,7 @@ export type FXCompilerErrorCode =
   | "integration-input-not-declared"
   | "signals-in-spawn"
   | "kill-slot-needs-lifecycle"
+  | "bad-target-tries"
   | "phase-buffer-not-in-update"
   | "phase-buffer-stride-mismatch"
   | "bad-behavior-targets-shape"
@@ -88,6 +89,7 @@ export type FXCompilerErrorCode =
   | "bad-node-stage"
   | "bad-node-phase"
   | "bad-attribute-name"
+  | "bad-vertex-attributes"
   | "reconcile-failed"
   | "compile-failed"
   | "ir-matrix-mul-dimension-mismatch"
@@ -168,12 +170,17 @@ export type FXCompilerErrorCode =
   | "attribute-never-written"
   // Warning: an emitter whose longest particle lifetime cannot be read off its graph.
   | "lifetime-unbounded"
+  // Warning: the tries of a birth are all the same.
+  | "unchanging-birth-tries"
   // A node samples a mesh, mesh of the scene, skinned mesh or volume asset the content library
   // does not hold.
   | "missing-mesh-asset"
   | "missing-scene-mesh-asset"
   | "missing-skinned-mesh-asset"
   | "missing-volume-asset"
+  // A node gives a vertex attribute its mesh lacks, or has with fewer components.
+  | "missing-vertex-attribute"
+  | "narrow-vertex-attribute"
   | "inherit-missing"
   | "inherit-mistyped"
   | "inherit-unwritten"

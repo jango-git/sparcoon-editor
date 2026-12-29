@@ -15,9 +15,6 @@ export function seedHashGLSLName(
   return `fxSeedHash${components}`;
 }
 
-/** The result type of each width. */
-export const FX_SEED_HASH_TYPES = { 1: "float", 2: "vec2", 3: "vec3", 4: "vec4" } as const;
-
 /**
  * Approximate op counts of one call by result width (standard tier: the key's three products,
  * xors and two PCG rounds, then a PCG round and a unit per further component).

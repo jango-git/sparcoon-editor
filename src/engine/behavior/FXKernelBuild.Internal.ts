@@ -13,7 +13,6 @@ import type { FXParticleSpawnKernel, FXParticleUpdateKernel } from "./FXKernelSh
 import {
   bufferAccess,
   bufferBaseName,
-  resourceNames,
   SPAWN_KERNEL_PARAMETERS,
   UPDATE_KERNEL_PARAMETERS,
 } from "./FXKernelShared.Internal";
@@ -21,7 +20,7 @@ import {
 /** Reads each captured binding and resource once into a local, ahead of the per-particle
  *  loop. */
 function bindingPreamble(phase: FXCompiledKernelPhase): string {
-  return [...Object.keys(phase.bindings), ...resourceNames(phase)]
+  return [...Object.keys(phase.bindings), ...phase.resourceBindings]
     .map((name) => `const ${name} = bindings[${JSON.stringify(name)}].value;`)
     .join("\n");
 }

@@ -114,6 +114,8 @@ export type FXUnOp = "neg";
 
 /**
  * Where a {@link FXExpr} reference draws its value from. A `local`'s name is CSE-generated
- * (SSA-style); `uniform`/`binding`/`targetInput`/`attribute` resolve via the backend's ref resolver.
+ * (SSA-style); `uniform`/`binding`/`targetInput` resolve via the backend's ref resolver. An
+ * `attribute` names a vertex attribute of a sampled mesh for `vertexAttribute` alone: a behavior
+ * compiler replaces the call before it prints.
  */
 export type FXRefKind = "local" | "uniform" | "binding" | "targetInput" | "attribute";

@@ -87,11 +87,17 @@ export function isValueTypeId(value: string): value is FXValueTypeId {
   return VALUE_TYPE_IDS.has(value);
 }
 
+/** The interconvertible numeric value type of each component count. */
+export const NUMERIC_TYPE_BY_COMPONENTS = { 1: "float", 2: "vec2", 3: "vec3", 4: "vec4" } as const;
+
 /**
- * The interconvertible numeric value types (`float`/`vec2`/`vec3`/`vec4`) - the single source for
- * the generic-node numeric constraint and the param/attribute type menu (they are the same set).
+ * The interconvertible numeric value types (`float`/`vec2`/`vec3`/`vec4`), narrowest first - the
+ * single source for the generic-node numeric constraint and the param/attribute type menu (they
+ * are the same set).
  */
-export const NUMERIC_VALUE_TYPES: readonly FXGLSLTypeName[] = ["float", "vec2", "vec3", "vec4"];
+export const NUMERIC_VALUE_TYPES: readonly FXGLSLTypeName[] = Object.values(
+  NUMERIC_TYPE_BY_COMPONENTS,
+);
 
 /**
  * A polymorphic socket type: a node carries at most one type variable `T`, unified to a
@@ -179,5 +185,5 @@ export function literalGenericType(values: readonly unknown[]): FXGLSLTypeName |
       widest = Math.max(widest, value.length);
     }
   }
-  return widest === 0 ? undefined : widest === 1 ? "float" : (`vec${widest}` as FXGLSLTypeName);
+  return NUMERIC_VALUE_TYPES[widest - 1];
 }

@@ -136,6 +136,7 @@ export interface FXCustomParamMeta {
    * naming a param's stable uniform/binding slot. `mesh-asset`, `scene-mesh-asset`,
    * `skinned-mesh-asset` and `volume-asset` - a picker of the content library's assets of a kind
    * (see `FX_ASSET_KINDS`). `mesh-variants` - the render sink's list of mesh assets with weights.
+   * `vertex-attributes` - the vertex attributes a node gives of the mesh it picks.
    */
   readonly kind:
     | "attribute-name"
@@ -147,7 +148,8 @@ export interface FXCustomParamMeta {
     | "scene-mesh-asset"
     | "skinned-mesh-asset"
     | "volume-asset"
-    | "mesh-variants";
+    | "mesh-variants"
+    | "vertex-attributes";
   readonly required: boolean;
 }
 

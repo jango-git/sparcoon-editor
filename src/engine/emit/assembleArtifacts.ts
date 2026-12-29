@@ -16,11 +16,7 @@ import {
   fusedVertexSource,
   type FXFusedProgramStandard,
 } from "../behavior/FXKernelBuildStandard.Internal";
-import {
-  kernelResourceFields,
-  resourceFieldsOf,
-  signalsField,
-} from "../behavior/FXKernelShared.Internal";
+import { signalsField } from "../behavior/FXKernelShared.Internal";
 import {
   buildParticleSpawnKernel,
   buildParticleUpdateKernel,
@@ -30,7 +26,12 @@ import type { FXAttributeRequest } from "../core/socket/FXAttribute";
 import { artifactSpaceField } from "../core/space/simulationSpace";
 import type { FXCompiledProgram, FXCompiledShader } from "../render/compiler/FXCompiledShader";
 import { zeroValue } from "../render/compiler/FXCompiledShader";
-import { fragmentStageSource, stageSource, varyingDecls } from "./artifactLiterals";
+import {
+  attributeReadsOf,
+  fragmentStageSource,
+  stageSource,
+  varyingDecls,
+} from "./artifactLiterals";
 
 /**
  * Assembles the runtime artifacts in memory from the compiler IR. Value slots snapshot the current
@@ -91,7 +92,7 @@ export function assembleRenderArtifact(
     color: renderProgram(shader.color),
     ...(shader.shadow === undefined ? {} : { shadow: renderProgram(shader.shadow) }),
     uniforms,
-    attributeReads: attributeDecls(attributes),
+    attributeReads: attributeDecls(attributeReadsOf(shader, attributes)),
     ...(shader.draw === undefined
       ? {}
       : { compute: buildDrawCompute<NonNullable<FXRenderArtifact["compute"]>>(shader.draw) }),
@@ -131,7 +132,7 @@ export function assembleBehaviorArtifact(kernel: FXCompiledKernel): FXBehaviorAr
     // The slot, in the target's order (see `buildParticleBehaviorTargets`).
     buffers: kernel.update.buffers.map((buffer) => ({ name: buffer.name, stride: buffer.stride })),
     bindings: mergeBindingSlots(kernel),
-    ...kernelResourceFields(kernel),
+    ...kernel.resources,
     ...(kernel.inherit === undefined
       ? {}
       : {
@@ -162,7 +163,7 @@ export function assembleGpuKernelArtifact(
     buffers: program.buffers.map((buffer) => ({ name: buffer.name, stride: buffer.stride })),
     transformFeedbackVaryings: [...program.transformFeedbackVaryings],
     bindings,
-    ...resourceFieldsOf(program),
+    ...program.resources,
     ...(program.sceneDepth === true ? { sceneDepth: true } : {}),
     ...(program.draw === undefined
       ? {}

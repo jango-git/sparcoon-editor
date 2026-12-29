@@ -1,6 +1,6 @@
 import type { FXExpr } from "../ir/FXExpr";
 import { lit } from "../ir/FXExprBuilder";
-import { childrenOf, replaceRefs, withChildren } from "../ir/visit.Internal";
+import { replaceRefs, rewrite } from "../ir/visit.Internal";
 import type { FXScalarLocal } from "./cse.Internal";
 
 /**
@@ -18,10 +18,11 @@ export function foldScalarLocals(
   const substitutes = new Map<string, FXExpr>();
   const folded: FXScalarLocal[] = [];
   for (const local of locals) {
-    const expr = fold(
+    const expr = rewrite(
       replaceRefs(local.expr, (candidate) =>
         candidate.ref === "local" ? substitutes.get(candidate.name) : undefined,
       ),
+      foldNode,
     );
     if (!kept.has(local.name) && (expr.kind === "lit" || expr.kind === "ref")) {
       substitutes.set(local.name, expr);
@@ -32,20 +33,18 @@ export function foldScalarLocals(
   return folded;
 }
 
-/** `expr` with its constant arithmetic folded, bottom-up. */
-function fold(expr: FXExpr): FXExpr {
-  const children = childrenOf(expr);
-  const node = children.length === 0 ? expr : withChildren(expr, children.map(fold));
+/** `node` with its own arithmetic folded, its operands' folded before it. */
+function foldNode(node: FXExpr): FXExpr | undefined {
   switch (node.kind) {
     case "bin":
       return foldBinary(node);
     case "un": {
       const value = scalarOf(node.a);
-      return value === undefined ? node : lit(-value);
+      return value === undefined ? undefined : lit(-value);
     }
     case "select": {
       const condition = scalarOf(node.cond);
-      return condition === undefined ? node : condition !== 0 ? node.a : node.b;
+      return condition === undefined ? undefined : condition !== 0 ? node.a : node.b;
     }
     case "lit":
     case "ref":
@@ -55,7 +54,7 @@ function fold(expr: FXExpr): FXExpr {
     case "column":
     case "construct":
     case "raw":
-      return node;
+      return undefined;
   }
 }
 

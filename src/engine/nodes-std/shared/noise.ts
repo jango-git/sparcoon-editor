@@ -174,7 +174,8 @@ export const RANDOM_RANGE = {
 } as const;
 
 /**
- * Stable random in `[min, max)` per `seed` (default: the particle id, or the mesh's own seed).
+ * Stable random in `[min, max)` per `seed` (default: the particle's own, another in every try of its
+ * birth, or the mesh's own).
  * Components are independent, and a different `salt` gives another draw.
  */
 export const fxHash = defineNode({

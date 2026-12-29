@@ -97,6 +97,26 @@ export const SCENE_DEPTH_UNIFORMS: readonly FXKernelUniform[] = [
   { glslTypeName: "vec4", name: FX_TRANSFORM_FEEDBACK_SCENE_DEPTH_FRAME_UNIFORM },
 ];
 
+/** Merges both phases' uniforms by name. Same name with a different type throws. */
+export function mergeUniforms(
+  spawn: readonly FXKernelUniform[],
+  update: readonly FXKernelUniform[],
+): FXKernelUniform[] {
+  const byName = new Map<string, FXKernelUniform>();
+  for (const uniform of [...spawn, ...update]) {
+    const existing = byName.get(uniform.name);
+    if (existing === undefined) {
+      byName.set(uniform.name, uniform);
+    } else if (existing.glslTypeName !== uniform.glslTypeName) {
+      throw new Error(
+        `mergeUniforms: uniform "${uniform.name}" declared differently across spawn/update ` +
+          `(${existing.glslTypeName} vs ${uniform.glslTypeName})`,
+      );
+    }
+  }
+  return [...byName.values()];
+}
+
 /** The uniform vectors `uniforms` take by the runtime's packing rule. A sampler takes a texture
  *  unit, no vector. */
 export function kernelUniformVectors(uniforms: readonly FXKernelUniform[]): number {

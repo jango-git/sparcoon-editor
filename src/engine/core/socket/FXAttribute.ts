@@ -7,7 +7,7 @@ import type { FXValueType } from "./FXValueType";
  * by name. One buffer per distinct name; only numeric (float/vecN) types are storable.
  */
 export interface FXAttributeRequest {
-  /** Matches {@link FX_ATTRIBUTE_NAME_PATTERN}. */
+  /** Matches {@link FX_ATTRIBUTE_NAME_PATTERN} on a graph's own attribute, not on the engine's. */
   readonly name: string;
   readonly type: FXValueType;
 }

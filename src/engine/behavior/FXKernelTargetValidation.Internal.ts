@@ -4,7 +4,6 @@ import type { FXCompilerError } from "../core/compiler/FXCompilerError";
 import {
   duplicateInputError,
   duplicateOutputError,
-  IDENTIFIER_PATTERN,
   isRecord,
   isValueTypeShape,
   shapeError,
@@ -12,8 +11,11 @@ import {
 } from "../core/compiler/targetLint.Internal";
 import type { FXExpr } from "../core/ir/FXExpr";
 import { childrenOf } from "../core/ir/visit.Internal";
+import { FX_RANDOM_SEED_INPUT } from "../core/socket/FXReadableBuiltins";
+import { FX_IDENTIFIER_PATTERN } from "../core/socket/FXSocket";
 import { SPAWN_KERNEL_PARAMETERS, UPDATE_KERNEL_PARAMETERS } from "./FXKernelShared.Internal";
 import type { FXKernelTarget, FXKernelTargetInput } from "./FXParticleBehaviorTarget";
+import { FX_PARTICLE_ID_INPUT } from "./FXParticleBehaviorTarget";
 
 const BUILTIN_BUFFER = "builtin";
 
@@ -48,7 +50,7 @@ export function validateKernelTarget(
     // Buffer names are spliced into the kernel source as `b_<name>` locals, so a
     // non-identifier is a `new Function` SyntaxError. The plain-identifier form also rejects
     // the `$` generated locals use, so a lint-passing name can never collide with them.
-    if (!IDENTIFIER_PATTERN.test(buffer.name)) {
+    if (!FX_IDENTIFIER_PATTERN.test(buffer.name)) {
       errors.push({
         code: "bad-target-buffer-identifier",
         message: `target "${target.name}" buffer "${buffer.name}" is not a valid identifier (it is spliced into the generated kernel source)`,
@@ -104,7 +106,7 @@ export function validateKernelTarget(
 
   const seenInputs = new Set<string>();
   for (const input of target.inputs) {
-    if (!IDENTIFIER_PATTERN.test(input.name)) {
+    if (!FX_IDENTIFIER_PATTERN.test(input.name)) {
       // `@` in particular would alias the kernel's internal `name@component`
       // vector encoding and silently read another input's component.
       errors.push({
@@ -191,6 +193,9 @@ export function validateKernelTarget(
 
   if (target.killSlot !== undefined) {
     errors.push(...killSlotErrors(target, seenOutputs));
+  }
+  if (target.tries !== undefined) {
+    errors.push(...triesErrors(target, target.tries, phase));
   }
   if (target.signals === true && phase === "spawn") {
     errors.push({
@@ -382,6 +387,37 @@ function killSlotErrors(
   return errors;
 }
 
+/** What is wrong with the tries of a birth, for a target that gives it several: their number, or
+ *  what they need of the target. */
+function triesErrors(
+  target: FXKernelTarget,
+  tries: number,
+  phase: "spawn" | "update",
+): FXCompilerError[] {
+  const id = target.inputs.find((input) => input.name === FX_PARTICLE_ID_INPUT);
+  const seed = target.inputs.find((input) => input.name === FX_RANDOM_SEED_INPUT);
+  const redrawsSeed =
+    id !== undefined &&
+    seed?.offsets?.length === 1 &&
+    (seed.buffer !== id.buffer || seed.offsets[0] !== id.offsets?.[0]);
+  if (
+    Number.isInteger(tries) &&
+    tries >= 1 &&
+    phase === "spawn" &&
+    target.killSlot !== undefined &&
+    redrawsSeed
+  ) {
+    return [];
+  }
+  return [
+    {
+      code: "bad-target-tries",
+      message: `target "${target.name}" takes ${String(tries)} tries of a birth, but they are a whole number from 1 up, and need a spawn target with a kill slot, a particle id and a random seed in a slot of its own`,
+      params: { targetName: target.name, tries: String(tries) },
+    },
+  ];
+}
+
 function isNumberArray(value: unknown): boolean {
   return Array.isArray(value) && value.every((entry) => typeof entry === "number");
 }
@@ -505,6 +541,9 @@ export function kernelTargetShapeErrors(target: unknown): FXCompilerError[] {
 
   if (target["killSlot"] !== undefined && typeof target["killSlot"] !== "string") {
     errors.push(shapeError(name, "killSlot", "a string"));
+  }
+  if (target["tries"] !== undefined && typeof target["tries"] !== "number") {
+    errors.push(shapeError(name, "tries", "a number"));
   }
   if (target["signals"] !== undefined && typeof target["signals"] !== "boolean") {
     errors.push(shapeError(name, "signals", "a boolean"));

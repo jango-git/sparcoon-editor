@@ -4,12 +4,13 @@
  * behavior graph through the same `compileBehaviorBundle` the live preview uses.
  */
 
-import type { FXBufferLayout, FXGeometrySource, FXRenderMode, FXSimulationSpace } from "sparcoon";
+import type { FXBufferLayout, FXGeometrySource, FXRenderMode } from "sparcoon";
 import { fxKernelRunsOnEveryGPU } from "sparcoon/editor";
 
-import type { LibraryAssetNames } from "../domain/assetChecks";
+import type { LibraryAssets } from "../domain/assetChecks";
 import { missingAssetErrors, NO_LIBRARY_ASSETS } from "../domain/assetChecks";
 import { kernelWrittenBuffers, unwrittenAttributeWarnings } from "../domain/attributeChecks";
+import { unchangingTriesWarnings } from "../domain/birthTriesChecks";
 import type { EditorGraph } from "../domain/graphModel";
 import { lifetimeUpperBound, unboundedLifetimeWarnings } from "../domain/lifetimeBound";
 import {
@@ -51,7 +52,7 @@ import type { FXBehaviorNode } from "../engine/behavior/FXBehaviorNode";
 import { compileBehaviorBundle } from "../engine/behavior/FXCompiledBehaviorBundle";
 import type { FXCompiledKernel } from "../engine/behavior/FXCompiledKernel";
 import type { FXFusedProgramStandard } from "../engine/behavior/FXKernelBuildStandard.Internal";
-import { assetNamesOf, kernelResourceFields } from "../engine/behavior/FXKernelShared.Internal";
+import { assetNamesOf } from "../engine/behavior/FXKernelResources.Internal";
 import { particleBehaviorTargetsFor } from "../engine/behavior/FXParticleBehaviorTarget";
 import type { FXConstantStorage } from "../engine/core/codegen/constantStorage.Internal";
 import { collectAttributeRequests } from "../engine/core/compiler/collectAttributeRequests";
@@ -85,7 +86,7 @@ import {
   type VfxMeshDoc,
 } from "../model/editorState";
 import { stripGraphs, type StripName } from "../model/graphSlots";
-import { libraryAssetNames } from "../model/selectors";
+import { libraryAssets } from "../model/selectors";
 
 // One shared registry pair - the standard node factories are stateless, so a single set serves
 // every entity's reconcile.
@@ -195,7 +196,7 @@ interface StripSurroundings {
   readonly kernel: FXCompiledKernel;
   /** The slot of the GPU kernel the emitter ships, if any. */
   readonly kernelBuffers: readonly FXBufferLayout[] | undefined;
-  readonly simulationSpace: FXSimulationSpace;
+  readonly spawnConfig: SpawnSinkConfig;
   readonly settings: ExportSettings;
 }
 
@@ -209,7 +210,7 @@ function compileStrip<K extends StripName>(
   stripGraph: EditorGraph,
   surroundings: StripSurroundings,
 ): StripIR<K> {
-  const { sortInterval, behaviorAttributes, kernel, kernelBuffers, simulationSpace, settings } =
+  const { sortInterval, behaviorAttributes, kernel, kernelBuffers, spawnConfig, settings } =
     surroundings;
   const fail = (message: string): never => {
     throw new Error(`exportTypeScript: ${emitter.name} (${strip}): ${message}`);
@@ -235,7 +236,7 @@ function compileStrip<K extends StripName>(
   }
   const shaders = compileForEveryGLSLTier(
     graph,
-    buildStripTarget(strip, renderAttributes, simulationSpace),
+    buildStripTarget(strip, renderAttributes, spawnConfig),
     settings,
   );
   const { errors, uniforms } = stripRenderBudgetFindings(
@@ -269,12 +270,12 @@ function compileStrip<K extends StripName>(
  * Compiles one emitter for the export. `spawnConfig` is how it runs - the export passes
  * `effectiveSpawnConfig` (a reaction source is never offered the GPU); defaults to what its spawn
  * node asks for, for an emitter compiled on its own. `library` is the content library's assets - an
- * asset the behavior samples must be one of them.
+ * asset the behavior samples must be one of them, a mesh with the vertex attributes it reads.
  */
 export function compileEmitter(
   emitter: EmitterDoc,
   spawnConfig: SpawnSinkConfig = readSpawnSinkConfig(emitter.behaviorGraph),
-  library: LibraryAssetNames = NO_LIBRARY_ASSETS,
+  library: LibraryAssets = NO_LIBRARY_ASSETS,
   settings: ExportSettings = DEFAULT_SETTINGS,
 ): EmitterIR {
   // A Timeline Value declared at two types or with two defaults across the emitter's graphs.
@@ -317,7 +318,7 @@ export function compileEmitter(
   }
   const shaders = compileForEveryGLSLTier(
     renderGraph,
-    buildParticleTarget(renderAttributes, config.castShadow, spawnConfig.simulationSpace),
+    buildParticleTarget(renderAttributes, config.castShadow, spawnConfig),
     settings,
   );
 
@@ -329,7 +330,7 @@ export function compileEmitter(
       behaviorGraph,
       spawnConfig.tryGpuSimulation,
       behaviorAttributes,
-      spawnConfig.simulationSpace,
+      spawnConfig,
     ),
     settings.constants,
   );
@@ -369,7 +370,7 @@ export function compileEmitter(
       behaviorAttributes,
       kernel: bundle.kernel,
       kernelBuffers,
-      simulationSpace: spawnConfig.simulationSpace,
+      spawnConfig,
       settings,
     }),
   }));
@@ -382,7 +383,7 @@ export function compileEmitter(
     gpuProgram: bundle.standardProgram,
     simulatesOnCPU: !settings.webgl2Only || !simulatesOnEveryGPU(bundle.standardProgram),
     geometry: toArtifactGeometrySource(config.geometry),
-    sampledAssets: assetNamesOf(kernelResourceFields(bundle.kernel)),
+    sampledAssets: assetNamesOf(bundle.kernel.resources),
     renderMode: config.renderMode,
     sortInterval: config.sortInterval,
     castShadow: config.castShadow,
@@ -397,6 +398,7 @@ export function compileEmitter(
         emitter.behaviorGraph.attributes,
       ),
       ...unboundedLifetimeWarnings(behaviorSnapshot),
+      ...unchangingTriesWarnings(bundle.kernel),
       ...cpuSceneDepthWarnings(behaviorGraph, bundle.standardProgram !== undefined),
       ...emitterDrawsNothingWarnings(emitter),
     ],
@@ -411,7 +413,7 @@ function simulatesOnEveryGPU(program: FXFusedProgramStandard | undefined): boole
     return false;
   }
   const { used, limit } = simulationUniformUsage(program.uniformVectors);
-  return used <= limit && fxKernelRunsOnEveryGPU(program);
+  return used <= limit && fxKernelRunsOnEveryGPU({ ...program.resources, ...program });
 }
 
 export interface MeshIR {
@@ -469,7 +471,7 @@ export function compileProject(source: SourceState): ProjectIR {
       ir: compileEmitter(
         emitter,
         effectiveSpawnConfig(emitter, source.scene),
-        libraryAssetNames(source),
+        libraryAssets(source),
         settings,
       ),
     })),

@@ -105,7 +105,7 @@ describe("agent assets: add", () => {
     ]);
     expect(view.environments).toEqual([{ name: "studio", label: "studio.hdr", byteSize: 3 }]);
     expect(view.meshes).toEqual([
-      { name: "Tri", label: "Tri", vertexCount: 3, shownInScene: false },
+      { name: "Tri", label: "Tri", vertexCount: 3, vertexAttributes: [], shownInScene: false },
     ]);
   });
 

@@ -2,7 +2,6 @@ import {
   FX_AGE,
   FX_CORE_LIFECYCLE,
   FX_ID,
-  FX_PARTICLE_ID_RANGE,
   FX_TRANSFORM_FEEDBACK_BIRTH_AGE_COUNT_UNIFORM,
   FX_TRANSFORM_FEEDBACK_BIRTH_AGES_UNIFORM,
   FX_TRANSFORM_FEEDBACK_CAPACITY_UNIFORM,
@@ -12,6 +11,7 @@ import {
   FX_TRANSFORM_FEEDBACK_SPAWN_ID_BASE_UNIFORM,
   FX_TRANSFORM_FEEDBACK_SPAWN_RANGE_COUNT_UNIFORM,
   FX_TRANSFORM_FEEDBACK_SPAWN_RANGE_START_UNIFORM,
+  type FXKernelResourceNames,
 } from "sparcoon";
 import { floatGLSLType } from "sparcoon/editor";
 
@@ -24,20 +24,20 @@ import { FX_VECTOR_COMPONENTS } from "../core/socket/FXValueType";
 import type {
   FXKernelBindingHandle,
   FXKernelBufferLayout,
-  FXKernelResourceFields,
   FXKernelWrite,
 } from "./FXCompiledKernel";
 import {
   agedLifecycleAgeGLSL,
   bornLifecycleAgeGLSL,
   deadSlotGLSL,
+  wrappedParticleId,
 } from "./FXKernelLifecycle.Internal";
-import { kernelResourceFields } from "./FXKernelShared.Internal";
 import {
   FIXED_UNIFORMS,
   type FXKernelUniform,
   kernelUniformDeclaration,
   kernelUniformVectors,
+  mergeUniforms,
 } from "./FXKernelUniformsStandard.Internal";
 import type {
   FXCompiledKernelDrawStage,
@@ -81,8 +81,7 @@ const BIRTH_PROLOGUE: readonly string[] = [
   `${BIRTH_MODEL_MATRIX_LOCAL}[3].xyz -= ${FX_TRANSFORM_FEEDBACK_OBJECT_VELOCITY_UNIFORM} * ${BIRTH_AGE_LOCAL};`,
 ];
 
-/** Its resources are sampler uniforms the runtime binds textures to (see {@link FXKernelResourceFields}). */
-export interface FXFusedProgramStandard extends FXKernelResourceFields {
+export interface FXFusedProgramStandard {
   /** The vertex shader's lines; a helper stands for its whole source (see {@link fusedVertexSource}). */
   readonly vertexLines: readonly FXKernelSourceLine[];
   readonly fragmentSource: string;
@@ -92,6 +91,8 @@ export interface FXFusedProgramStandard extends FXKernelResourceFields {
    *  is its attribute location and its place in the slot. */
   readonly buffers: readonly FXKernelBufferLayout[];
   readonly bindings: Readonly<Record<string, FXKernelBindingHandle>>;
+  /** What it samples, by the sampler uniforms the runtime binds textures to. */
+  readonly resources: FXKernelResourceNames;
   /** Both phases' draw stages as one `compute`, and every draw uniform it fills, by type. */
   readonly draw?: FXCompiledKernelDrawStage;
   /** Whether a phase reads the scene depth; absent when neither does. */
@@ -119,26 +120,6 @@ function glslOutVaryingName(bufferName: string): string {
 
 function glslTypeForBuffer(buffer: FXKernelBufferLayout): string {
   return floatGLSLType(buffer.stride, `assembleTransformFeedbackProgram: buffer "${buffer.name}"`);
-}
-
-/** Merges both phases' uniforms by name. Same name with a different type throws. */
-function mergeUniforms(
-  spawn: readonly FXKernelUniform[],
-  update: readonly FXKernelUniform[],
-): FXKernelUniform[] {
-  const byName = new Map<string, FXKernelUniform>();
-  for (const uniform of [...spawn, ...update]) {
-    const existing = byName.get(uniform.name);
-    if (existing === undefined) {
-      byName.set(uniform.name, uniform);
-    } else if (existing.glslTypeName !== uniform.glslTypeName) {
-      throw new Error(
-        `mergeUniforms: uniform "${uniform.name}" declared differently across spawn/update ` +
-          `(${existing.glslTypeName} vs ${uniform.glslTypeName})`,
-      );
-    }
-  }
-  return [...byName.values()];
 }
 
 /**
@@ -235,8 +216,7 @@ export function assembleTransformFeedbackProgram(
       ? [
           `${type} ${name} = ${type}(0.0);`,
           `${name}[${String(FX_AGE)}] = ${BIRTH_AGE_LOCAL};`,
-          // Modulo the id range, as the runtime wraps the base (see FX_PARTICLE_ID_RANGE).
-          `${name}[${String(FX_ID)}] = float((${FX_TRANSFORM_FEEDBACK_SPAWN_ID_BASE_UNIFORM} + fx_relativeIndex) % ${String(FX_PARTICLE_ID_RANGE)});`,
+          `${name}[${String(FX_ID)}] = float(${wrappedParticleId(`${FX_TRANSFORM_FEEDBACK_SPAWN_ID_BASE_UNIFORM} + fx_relativeIndex`)});`,
         ]
       : [`${type} ${name} = ${type}(0.0);`];
   });
@@ -324,7 +304,7 @@ ${[...update.body.map((line) => `    ${line}`), ...updateAssignments].join("\n")
       ),
     },
     uniformVectors: kernelUniformVectors(uniforms),
-    ...kernelResourceFields(compiled),
+    resources: compiled.resources,
     ...(draw === undefined ? {} : { draw }),
     ...(spawn.sceneDepth === true || update.sceneDepth === true ? { sceneDepth: true } : {}),
     operations: { spawn: spawn.operations, update: update.operations },

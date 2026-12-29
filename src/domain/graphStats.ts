@@ -72,7 +72,7 @@ export function computeNodeOperations(
       engineGraphOf(nodes, snapshot),
       false,
       undefined,
-      setting.simulationSpace,
+      setting,
     );
     return countEachNode(kind, graph, snapshot, nodes, setting.simulationSpace, [
       ...targets.spawn.inputs,
@@ -81,14 +81,14 @@ export function computeNodeOperations(
   }
   const nodes = mintNodes(getRenderRegistry(), snapshot);
   const attributes = collectAttributeRequests(engineGraphOf(nodes, snapshot)).requests;
-  const { host, simulationSpace } = setting;
+  const { host } = setting;
   const target =
     host === "mesh"
       ? buildMeshTarget()
       : host === "particle"
-        ? buildParticleTarget(attributes, false, simulationSpace)
-        : buildStripTarget(host, attributes, simulationSpace);
-  return countEachNode(kind, graph, snapshot, nodes, simulationSpace, target.inputs);
+        ? buildParticleTarget(attributes, false, setting)
+        : buildStripTarget(host, attributes, setting);
+  return countEachNode(kind, graph, snapshot, nodes, setting.simulationSpace, target.inputs);
 }
 
 /** {@link computeNodeOperations} over minted `nodes`, against a target offering `targetInputs`. */

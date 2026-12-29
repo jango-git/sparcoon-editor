@@ -3,12 +3,6 @@ import { FX_VALUE_TYPES } from "../socket/FXValueType";
 import type { FXCompilerError } from "./FXCompilerError";
 
 /**
- * A plain identifier: what a target input/buffer `name` must be. Both backends splice it verbatim
- * into generated source, so a non-identifier only blows up in the backend's own compiler.
- */
-export const IDENTIFIER_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
-
-/**
  * Checks that `type` is one of the canonical {@link FX_VALUE_TYPES}. Keyed on `glslTypeName`
  * (not `id`) since that is the spelling spliced verbatim into generated source.
  */

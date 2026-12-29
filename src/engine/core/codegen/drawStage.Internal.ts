@@ -2,13 +2,13 @@ import type { FXExpr, FXRefKind } from "../ir/FXExpr";
 import { ref } from "../ir/FXExprBuilder";
 import { FX_FUNCTIONS } from "../ir/FXFunctions.Internal";
 import type { FXJSHelperName } from "../ir/FXHelpers.Internal";
-import { childrenOf, refNames, replaceRefs } from "../ir/visit.Internal";
+import { childrenOf, replaceRefs } from "../ir/visit.Internal";
 import type { FXValueType } from "../socket/FXValueType";
 import { isIntType } from "../socket/FXValueType";
 import type { FXScalarLocal } from "./cse.Internal";
 import { commonSubexpressionElimination } from "./cse.Internal";
 import { foldScalarLocals } from "./foldScalars.Internal";
-import { liveLocals } from "./liveness.Internal";
+import { liveLocals, localReads } from "./liveness.Internal";
 import { localsOperationCount, operationCount } from "./operations.Internal";
 import { printJSLocals } from "./printJS.Internal";
 import type { FXRate, FXRatedLocal } from "./rates.Internal";
@@ -101,7 +101,7 @@ export function liftDrawStage<L extends FXTypedLocal>(
   const stageOf = new Map(
     stages.flatMap((locals, stage) => locals.map((local) => [local.name, stage] as const)),
   );
-  const reads = new Map(all.map((local) => [local.name, refNames(local.expr, "local", new Set())]));
+  const reads = localReads(all);
   const live = liveLocals(all, reads, slotReads);
 
   // A constant, or a free alias of what both sides read, is computed on both sides - the CPU

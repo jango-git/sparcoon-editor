@@ -2,7 +2,7 @@
  * Live compile, runtime options, GPU budget and built state of an emitter's trail or ribbon graph.
  */
 
-import type { FXBufferLayout, FXRenderArtifact, FXSimulationSpace } from "sparcoon";
+import type { FXBufferLayout, FXRenderArtifact } from "sparcoon";
 import type { FXStripOptions } from "sparcoon/editor";
 
 import { unwrittenAttributeWarnings } from "../domain/attributeChecks";
@@ -29,7 +29,7 @@ import type { FXCompiledShader } from "../engine/render/compiler/FXCompiledShade
 import type { FXGLSLRenderTier } from "../engine/render/compiler/FXRenderCompilers";
 import type { FXRenderNode } from "../engine/render/FXRenderNode";
 import { FXRenderLiveBackend } from "../engine/render/live/FXRenderLiveBackend";
-import { buildStripTarget } from "../engine/render/target/FXParticleRenderTarget";
+import type { FXTarget } from "../engine/render/target/FXTarget";
 import type { StripName } from "../model/graphSlots";
 import { type SinkOperations, surfaceOperations } from "../model/objectOperations";
 import { everyTierArtifacts } from "./everyTierArtifacts";
@@ -68,19 +68,16 @@ export class EmitterStrip<K extends StripName = StripName> {
     public readonly strip: K,
     private readonly registry: FXNodeRegistry<FXRenderNode>,
     private readonly tier: FXGLSLRenderTier,
-    private readonly simulationSpace: () => FXSimulationSpace,
+    /** The target the strip compiles against, for the emitter's settings of the current apply. */
+    private readonly buildTarget: (attributes: readonly FXAttributeRequest[]) => FXTarget,
     private readonly isWebGL2Only: () => boolean = () => false,
   ) {
     const live: FXLiveGraph<FXRenderNode, FXCompiledShader> = new FXLiveGraph(
       new FXGraphReconciler(registry),
-      new FXRenderLiveBackend(
-        tier,
-        (attributes) => buildStripTarget(strip, attributes, simulationSpace()),
-        (compiled) => {
-          this.shader = compiled;
-          this.attributes = collectAttributeRequests(live.graphView).requests;
-        },
-      ),
+      new FXRenderLiveBackend(tier, buildTarget, (compiled) => {
+        this.shader = compiled;
+        this.attributes = collectAttributeRequests(live.graphView).requests;
+      }),
     );
     this.live = live;
   }
@@ -204,7 +201,7 @@ export class EmitterStrip<K extends StripName = StripName> {
       webgl2Only: this.isWebGL2Only(),
       snapshot: this.snapshot,
       registry: this.registry,
-      buildTarget: (attributes) => buildStripTarget(this.strip, attributes, this.simulationSpace()),
+      buildTarget: this.buildTarget,
       assemble: (shader) => this.assembleShader(shader, config.renderMode),
     });
   }

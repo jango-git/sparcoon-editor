@@ -1,9 +1,4 @@
-import type { FXExpr } from "../../core/ir/FXExpr";
-import {
-  FX_SCENE_DEPTH_PICK_TRIES,
-  type FXSceneDepthPickTries,
-  sceneDepthPickName,
-} from "../../core/ir/FXSceneDepthFunctions.Internal";
+import { seedHashFunctionName } from "../../core/ir/noise/FXSeedHash.Internal";
 import type { FXNodeDefinition } from "../../core/nodes/defineNode";
 import { defineNode } from "../../core/nodes/defineNode";
 import { FX_VALUE_TYPES } from "../../core/socket/FXValueType";
@@ -12,7 +7,7 @@ import {
   SPACE_READS,
   worldToSimulation,
 } from "../../core/space/simulationSpace";
-import { RANDOM_POINT_INPUTS, unitOrZero } from "./common";
+import { RANDOM_POINT_INPUTS } from "./common";
 
 /**
  * Standard-library behavior nodes reading the depth of the opaque scene the emitter's camera sees
@@ -61,23 +56,12 @@ export const fxSceneDepthSample = defineNode({
 /** How Random Depth Point spreads its points: evenly over the world's surfaces, or over the view. */
 const DEPTH_POINT_DENSITIES = ["surface", "screen"] as const;
 
-/** Parses the structural `tries` enum; anything off the menu falls back to the default. */
-function parseTries(raw: unknown): FXSceneDepthPickTries {
-  return FX_SCENE_DEPTH_PICK_TRIES.find((tries) => String(tries) === String(raw)) ?? 4;
-}
-
-/** A normal test every normal passes: a cosine below any a unit normal reaches. */
-const ANY_NORMAL_COSINE = -2;
-
 /**
  * A random point of the opaque scene, and the normal there facing the camera, both in the
- * simulation space. Up to `tries` view coordinates are drawn until one lands on the scene. With
- * `normalFilter` the surface's normal must also be within `angle` degrees of `direction`. The
- * `surface` density thins surfaces closer than `referenceDistance` to the density of one facing
- * the camera at that distance, so points spread evenly over the world's surfaces up to it;
- * `screen` spreads them evenly over the view. Only the normal filter and the `surface` density
- * read the normal in each try. `missed` is 1 where no try found a point, as always in the CPU
- * simulation.
+ * simulation space. One point of the view is drawn. The `surface` density thins surfaces closer
+ * than `referenceDistance` to the density of one facing the camera at that distance, so points
+ * spread evenly over the world's surfaces up to it; `screen` spreads them evenly over the view.
+ * `missed` is 1 where the draw found no point or was thinned out, as always in the CPU simulation.
  */
 export const fxRandomDepthPoint = defineNode({
   type: "random-depth-point",
@@ -86,8 +70,6 @@ export const fxRandomDepthPoint = defineNode({
   category: "spawn",
   inputs: {
     ...RANDOM_POINT_INPUTS,
-    direction: { type: "vec3", value: [0, 1, 0] },
-    angle: { type: "float", value: 45, min: 0, max: 180, step: 5 },
     referenceDistance: { type: "float", value: 10, min: 0, step: 1 },
   },
   outputs: { position: { type: "vec3" }, normal: { type: "vec3" }, missed: { type: "float" } },
@@ -98,56 +80,46 @@ export const fxRandomDepthPoint = defineNode({
       options: DEPTH_POINT_DENSITIES,
       default: "surface",
     },
-    normalFilter: { kind: "structural", type: "flag", default: false },
-    tries: {
-      kind: "structural",
-      type: "enum",
-      options: FX_SCENE_DEPTH_PICK_TRIES.map(String),
-      default: "4",
-    },
   },
   readsSceneDepth: true,
   reads: SPACE_READS,
   build: ({ inputs, params, target, local, fn }) => {
     const space = { target, local, fn };
-    const tries = parseTries(params.tries);
     const seed = fn.coerceNumeric(inputs["seed"], VEC3);
     const evenOverSurfaces = params.density !== "screen";
-    const filtersNormal = params.normalFilter;
-    const pick = ((): FXExpr => {
-      if (!evenOverSurfaces && !filtersNormal) {
-        return fn.call(sceneDepthPickName("any", tries), seed, inputs["salt"]);
-      }
-      return fn.call(
-        sceneDepthPickName("filtered", tries),
-        seed,
-        inputs["salt"],
-        filtersNormal
-          ? unitOrZero(
-              simulationToWorld(inputs["direction"], "direction", space),
-              "dp_direction",
-              local,
-              fn,
-            )
-          : fn.litVec(0, 1, 0),
-        filtersNormal
-          ? fn.call("cos", fn.mul(inputs["angle"], fn.lit(Math.PI / 180)))
-          : fn.lit(ANY_NORMAL_COSINE),
-        evenOverSurfaces
-          ? fn.call("sceneDepthReferenceArea", inputs["referenceDistance"])
-          : fn.lit(0),
-      );
-    })();
-    const view = local("dp_pick", pick);
-    const point = local("dp_point", fn.call("sceneDepthUnproject", fn.swizzle(view, "xyz")));
+    const draws = local(
+      "dp_draws",
+      fn.call(seedHashFunctionName(evenOverSurfaces ? 3 : 2), seed, inputs["salt"]),
+    );
+    const view = evenOverSurfaces ? fn.swizzle(draws, "xy") : draws;
+    const depth = local("dp_depth", fn.call("sceneDepthAt", view));
+    const point = local(
+      "dp_point",
+      fn.call("sceneDepthUnproject", fn.construct(VEC3, view, depth)),
+    );
+    const hasNoSurface = fn.ge(depth, fn.lit(1));
+    const surface = local(
+      "dp_surface",
+      fn.select(hasNoSurface, fn.litVec(0, 0, 0, 0), fn.call("sceneDepthNormal", view, point)),
+    );
+    // A texel without a surface has no area, so every draw thins it out.
+    const thinned = evenOverSurfaces
+      ? fn.select(
+          fn.ge(
+            fn.mul(
+              fn.swizzle(draws, "z"),
+              local("dp_area", fn.call("sceneDepthReferenceArea", inputs["referenceDistance"])),
+            ),
+            fn.swizzle(surface, "w"),
+          ),
+          fn.lit(1),
+          fn.lit(0),
+        )
+      : fn.lit(0);
     return {
       position: worldToSimulation(point, "point", space),
-      normal: worldToSimulation(
-        fn.swizzle(fn.call("sceneDepthNormal", fn.swizzle(view, "xy"), point), "xyz"),
-        "normal",
-        space,
-      ),
-      missed: fn.swizzle(view, "w"),
+      normal: worldToSimulation(fn.swizzle(surface, "xyz"), "normal", space),
+      missed: fn.select(hasNoSurface, fn.lit(1), thinned),
     };
   },
 });

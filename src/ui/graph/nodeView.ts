@@ -40,6 +40,7 @@ import {
 import { buildHelpIcon } from "./nodeHelpIcon";
 import { buildTextureAssetRows, type TextureAssetOption } from "./nodeTextureRow";
 import { buildVariantRows } from "./nodeVariantRows";
+import { buildVertexAttributeRows, type VertexAttributeConfig } from "./nodeVertexAttributeRows";
 import { NodeWidgets } from "./nodeWidgets";
 import { socketTypeColor } from "./socketColors";
 
@@ -127,6 +128,8 @@ export interface NodeViewOptions {
   readonly scale?: (() => number) | undefined;
   /** The library's assets of each kind a node's asset parameter picks from (none otherwise). */
   readonly assetOptions?: Readonly<Partial<Record<FXAssetKind, readonly AssetPickerOption[]>>>;
+  /** The vertex attributes of a node that samples a mesh, whose rows hold their outputs. */
+  readonly vertexAttributes?: VertexAttributeConfig | undefined;
 }
 
 export class NodeView {
@@ -155,6 +158,7 @@ export class NodeView {
       paletteAccess,
       scale,
       assetOptions = {},
+      vertexAttributes,
     } = options;
     this.onParamChange = options.onParamChange;
     this.nodeType = node.type;
@@ -213,10 +217,22 @@ export class NodeView {
     // `[in][name][default] ... [out name][out]` row wherever both exist. `constant` hides its
     // input dots, leaving just the full-width value editor. An unconnected input shows its
     // value editor inline; it collapses once a wire lands (the canvas rebuilds this view).
-    const outputCells = (metadata?.outputs ?? []).map((socket) => ({
-      label: this.buildLabel(socket, "output"),
-      dot: this.buildDot(node.id, socket, "output", onSocketPointerDown),
-    }));
+    const outputs = new Map(
+      (metadata?.outputs ?? []).map((socket): [string, Cell[]] => [
+        socket.key,
+        [
+          { element: this.buildLabel(socket, "output"), col: COL_OUT_LABEL },
+          {
+            element: this.buildDot(node.id, socket, "output", onSocketPointerDown),
+            col: COL_OUT_DOT,
+          },
+        ],
+      ]),
+    );
+    const attributeOutputs = new Set(vertexAttributes?.declared.map(({ name }) => name));
+    const outputCells = [...outputs].flatMap(([key, cells]) =>
+      attributeOutputs.has(key) ? [] : [cells],
+    );
     const inputRows = allInputs.map((socket): Cell[] => {
       const cells: Cell[] = [];
       // A declared name (Spawn's attributes, Update's signals) lives on its own input row, never
@@ -263,13 +279,7 @@ export class NodeView {
     });
     const socketRowCount = Math.max(inputRows.length, outputCells.length);
     for (let index = 0; index < socketRowCount; index += 1) {
-      const cells: Cell[] = [...(inputRows[index] ?? [])];
-      const outputCell = outputCells[index];
-      if (outputCell !== undefined) {
-        cells.push({ element: outputCell.label, col: COL_OUT_LABEL });
-        cells.push({ element: outputCell.dot, col: COL_OUT_DOT });
-      }
-      bodyRows.push({ cells });
+      bodyRows.push({ cells: [...(inputRows[index] ?? []), ...(outputCells[index] ?? [])] });
     }
 
     // Body params below the sockets: the parameter name field, the attribute picker, then the
@@ -297,6 +307,17 @@ export class NodeView {
           widgets: this.widgets,
           onParamChange: this.onParamChange,
           labelledRow: (label, control) => this.labelledRow(label, control),
+          scale,
+        }),
+      );
+    }
+    if (vertexAttributes !== undefined) {
+      bodyRows.push(
+        ...buildVertexAttributeRows(vertexAttributes, {
+          widgets: this.widgets,
+          onParamChange: this.onParamChange,
+          labelledRow: (label, control) => this.labelledRow(label, control),
+          outputCells: (name) => outputs.get(name) ?? [],
           scale,
         }),
       );

@@ -1,10 +1,19 @@
 import { refNames } from "../ir/visit.Internal";
 import type { FXRatedLocal } from "./rates.Internal";
 
+/** The locals each of `locals` reads directly, by its name. */
+export function localReads(
+  locals: readonly FXRatedLocal[],
+): ReadonlyMap<string, ReadonlySet<string>> {
+  return new Map(
+    locals.map((local) => [local.name, refNames(local.expr, "local", new Set())] as const),
+  );
+}
+
 /**
  * The locals `roots` read, transitively, themselves among them - only these are worth computing.
- * `locals` are in definition order (a local reads only earlier ones); `reads` holds the locals each
- * one reads directly.
+ * `locals` are in definition order (a local reads only earlier ones), `reads` are their
+ * {@link localReads}.
  */
 export function liveLocals(
   locals: readonly FXRatedLocal[],
@@ -27,9 +36,6 @@ export function withoutDeadLocals<L extends FXRatedLocal>(
   locals: readonly L[],
   roots: Iterable<string>,
 ): L[] {
-  const reads = new Map(
-    locals.map((local) => [local.name, refNames(local.expr, "local", new Set())] as const),
-  );
-  const live = liveLocals(locals, reads, roots);
+  const live = liveLocals(locals, localReads(locals), roots);
   return locals.filter((local) => live.has(local.name));
 }

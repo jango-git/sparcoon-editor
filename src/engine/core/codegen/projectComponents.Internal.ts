@@ -9,6 +9,7 @@ import {
   FX_VECTOR_COMPONENTS,
   isMatrixType,
   isNumericType,
+  NUMERIC_VALUE_TYPES,
 } from "../socket/FXValueType";
 import type { FXTypedLocal } from "./drawStage.Internal";
 
@@ -183,18 +184,11 @@ function isWhole(type: FXValueType, channels: readonly number[]): boolean {
 }
 
 function numericType(components: number): FXValueType {
-  switch (components) {
-    case 1:
-      return FX_VALUE_TYPES.float;
-    case 2:
-      return FX_VALUE_TYPES.vec2;
-    case 3:
-      return FX_VALUE_TYPES.vec3;
-    case 4:
-      return FX_VALUE_TYPES.vec4;
-    default:
-      throw new Error(`projectComponents: no numeric type of ${String(components)} components`);
+  const id = NUMERIC_VALUE_TYPES[components - 1];
+  if (id === undefined) {
+    throw new Error(`projectComponents: no numeric type of ${String(components)} components`);
   }
+  return FX_VALUE_TYPES[id];
 }
 
 /** Components `channels` of `expr` itself: `expr` when that is all of it, else its swizzle. */

@@ -4,11 +4,11 @@ import { ATTRIBUTE_TYPES } from "../../domain/nodePalette";
 import { t } from "../../i18n";
 import { attachCountdownConfirm } from "../components/countdownConfirm";
 import { Dropdown } from "../components/dropdown";
-import { attachTooltip } from "../components/tooltip";
 import { createElement } from "../dom";
 import { actionIcons } from "../icons";
 import type { NodeRow } from "./nodeGrid";
 import type { NodeWidgets } from "./nodeWidgets";
+import { createRemoveButton } from "./removeButton";
 
 /** Presses to confirm removing a declared attribute (see {@link attachCountdownConfirm}). */
 const REMOVE_CLICKS = 4;
@@ -57,10 +57,7 @@ export interface DeclaredSlotEditor {
  */
 export function buildDeclaredSlotRemove(name: string, editor: DeclaredSlotEditor): HTMLElement {
   const onRemove = editor.onRemove;
-  const remove = createElement("button", { className: "attr__remove confirm-danger" });
-  remove.innerHTML = actionIcons.trash;
-  attachTooltip(remove, editor.removeTitle, editor.removeTip(name));
-  remove.addEventListener("pointerdown", (event) => event.stopPropagation());
+  const remove = createRemoveButton(editor.removeTitle, editor.removeTip(name));
   attachCountdownConfirm(remove, actionIcons.trash, REMOVE_CLICKS, () => onRemove(name));
   return remove;
 }

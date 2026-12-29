@@ -64,7 +64,7 @@ function spawned(
   return [
     ...runKernel(graph, {
       phase: "spawn",
-      targets: particleBehaviorTargetsFor(graph, false, undefined, space),
+      targets: particleBehaviorTargetsFor(graph, false, undefined, { simulationSpace: space }),
       emitter: emitterSpace(pose(10, 2), simulationMotion),
     }).position,
   ];
@@ -104,7 +104,7 @@ describe("simulation space", () => {
     });
     const shader = new FXCompilerBaseline().compile(
       graph,
-      buildParticleTarget([], false, "emitter"),
+      buildParticleTarget([], false, { simulationSpace: "emitter" }),
     );
     const vertex = shader.color.vertex.body.join("\n");
     expect(vertex).toContain("vec4(1.0, 0.0, 0.0, 0.0), vec4(0.0, 1.0, 0.0, 0.0)");
@@ -142,7 +142,7 @@ describe("simulation space", () => {
       const graph = fromWorld("point");
       const program = compileBehaviorBundle(
         graph,
-        particleBehaviorTargetsFor(graph, true, undefined, space),
+        particleBehaviorTargetsFor(graph, true, undefined, { simulationSpace: space }),
       ).standardProgram;
       expect(program).toBeDefined();
       return program === undefined ? "" : fusedVertexSource(program);
@@ -161,7 +161,7 @@ describe("simulation space", () => {
     );
     const kernel = compileBehaviorBundle(
       graph,
-      particleBehaviorTargetsFor(graph, false, undefined, "emitter"),
+      particleBehaviorTargetsFor(graph, false, undefined, { simulationSpace: "emitter" }),
     ).kernel;
     expect(assembleBehaviorArtifact(kernel).simulationSpace).toBe("emitter");
   });
@@ -190,7 +190,10 @@ describe("simulation space", () => {
       ],
     });
     const compile = (space: "world" | "emitter"): string => {
-      const shader = new FXCompilerBaseline().compile(graph, buildParticleTarget([], false, space));
+      const shader = new FXCompilerBaseline().compile(
+        graph,
+        buildParticleTarget([], false, { simulationSpace: space }),
+      );
       const artifact = assembleRenderArtifact(
         shader,
         { type: "primitive", primitive: "plane" },

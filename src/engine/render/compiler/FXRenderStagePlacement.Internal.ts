@@ -1,12 +1,12 @@
 import type { FXCompiledDrawStage, FXTypedLocal } from "../../core/codegen/drawStage.Internal";
 import { liftDrawStage } from "../../core/codegen/drawStage.Internal";
 import { hoistToEarlyStage } from "../../core/codegen/hoist.Internal";
-import { liveLocals } from "../../core/codegen/liveness.Internal";
+import { liveLocals, localReads } from "../../core/codegen/liveness.Internal";
 import type { FXProjectionPolicy } from "../../core/codegen/projectComponents.Internal";
 import { pickComponents, projectComponents } from "../../core/codegen/projectComponents.Internal";
 import { classifyRates } from "../../core/codegen/rates.Internal";
 import { ref } from "../../core/ir/FXExprBuilder";
-import { refNames, refNamesIn } from "../../core/ir/visit.Internal";
+import { refNamesIn } from "../../core/ir/visit.Internal";
 import type { FXValueType } from "../../core/socket/FXValueType";
 import { FXShaderStage } from "../FXShaderStage";
 import { crossingBudget, drawUniformBudget } from "../target/FXParticleRenderTarget";
@@ -166,10 +166,7 @@ export function placeRenderStages<L extends FXTypedLocal>(
       },
     );
     // The vertex stage keeps what the program's vertex slots and fragment stage read of it.
-    const localReads = new Map(
-      plan.early.map((local) => [local.name, refNames(local.expr, "local", new Set())]),
-    );
-    const live = liveLocals(plan.early, localReads, [
+    const live = liveLocals(plan.early, localReads(plan.early), [
       ...unlifted(reads.vertex),
       ...plan.crossing.map((local) => local.name),
     ]);

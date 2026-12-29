@@ -1,5 +1,11 @@
 /** The files of the content library, as the project keeps them. */
 
+import {
+  type FXVertexAttribute,
+  isVertexAttributeName,
+} from "../engine/core/nodes/vertexAttributes";
+import { NUMERIC_TYPE_BY_COMPONENTS } from "../engine/core/socket/FXValueType";
+
 /**
  * What a texture's texels hold: `"color"` is sRGB-encoded color, read as linear, `"data"` is
  * values read as they are (normals, masks, noise).
@@ -78,19 +84,67 @@ export interface PaletteSwatch {
 }
 
 /**
- * Baked geometry: flat `position` and `normal` (vec3) and `uv` (vec2) arrays plus a triangle
- * `index` array, the same subset {@link buildPrimitiveGeometry} produces, the mesh's world matrix
- * in its file's scene (`matrix`, {@link MATRIX_FLOATS} floats, the identity when omitted), and the
- * skin of a skinned mesh. No tangents, vertex colors, extra UV sets or morph targets. The uploaded
- * GLB's bytes are not kept, so this data is the source.
+ * Baked geometry: flat `position` and `normal` (vec3) arrays, a `uv` (vec2) one of a mesh with
+ * UVs, a triangle `index` array, the vertex attributes beyond those (`attributes`, omitted when
+ * there are none), the mesh's world matrix in its file's scene (`matrix`, {@link MATRIX_FLOATS}
+ * floats, the identity when omitted), and the skin of a skinned mesh. No morph targets. The
+ * uploaded GLB's bytes are not kept, so this data is the source.
  */
 export interface BakedMeshGeometry {
   readonly position: Float32Array<ArrayBuffer>;
   readonly normal: Float32Array<ArrayBuffer>;
-  readonly uv: Float32Array<ArrayBuffer>;
+  readonly uv?: Float32Array<ArrayBuffer>;
   readonly index: Uint32Array<ArrayBuffer>;
+  readonly attributes?: readonly BakedVertexAttribute[];
   readonly matrix?: readonly number[];
   readonly skin?: BakedMeshSkin;
+}
+
+/** One vertex attribute as three names it (`color`, `uv1`, `tangent`, `_mask`): `itemSize`
+ *  components of `values` a vertex. */
+export interface BakedVertexAttribute {
+  readonly name: string;
+  readonly itemSize: VertexAttributeSize;
+  readonly values: Float32Array<ArrayBuffer>;
+}
+
+export const VERTEX_ATTRIBUTE_SIZES = [1, 2, 3, 4] as const;
+
+/** How many components an attribute has a vertex. */
+export type VertexAttributeSize = (typeof VERTEX_ATTRIBUTE_SIZES)[number];
+
+/** Every attribute of `geometry`'s vertices, by name, as the preview's own geometry has them. */
+export function vertexAttributeSizes({
+  uv,
+  attributes = [],
+  skin,
+}: BakedMeshGeometry): ReadonlyMap<string, VertexAttributeSize> {
+  return new Map<string, VertexAttributeSize>([
+    ["position", 3],
+    ["normal", 3],
+    ...(uv === undefined ? [] : [["uv", 2] as const]),
+    ...(skin === undefined
+      ? []
+      : ([
+          ["skinIndex", 4],
+          ["skinWeight", 4],
+        ] as const)),
+    ...attributes.map(({ name, itemSize }) => [name, itemSize] as const),
+  ]);
+}
+
+/** The attributes of `geometry` a mesh point node may add to its outputs, as it declares them: all
+ *  but the position, the normal and the skin, of those whose names an output can have. */
+export function offeredVertexAttributes({
+  uv,
+  attributes = [],
+}: BakedMeshGeometry): FXVertexAttribute[] {
+  return [
+    ...(uv === undefined ? [] : [{ name: "uv", type: "vec2" as const }]),
+    ...attributes
+      .filter(({ name }) => isVertexAttributeName(name, []))
+      .map(({ name, itemSize }) => ({ name, type: NUMERIC_TYPE_BY_COMPONENTS[itemSize] })),
+  ];
 }
 
 /**

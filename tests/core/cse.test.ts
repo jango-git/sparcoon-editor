@@ -1,10 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { FXScalarLocal } from "../../src/engine/core/codegen/cse.Internal";
-import {
-  commonSubexpressionElimination,
-  partitionByInvariance,
-} from "../../src/engine/core/codegen/cse.Internal";
+import { commonSubexpressionElimination } from "../../src/engine/core/codegen/cse.Internal";
 import type { FXExpr } from "../../src/engine/core/ir/FXExpr";
 import { add, lit, mul, raw, ref } from "../../src/engine/core/ir/FXExprBuilder";
 import { FX_VALUE_TYPES } from "../../src/engine/core/socket/FXValueType";
@@ -101,56 +98,5 @@ describe("commonSubexpressionElimination", () => {
 
     // Each `mul` sits over its own raw draw, so neither is shared.
     expect(output.map((entry) => entry.name)).toEqual(["a", "b"]);
-  });
-});
-
-describe("partitionByInvariance", () => {
-  const isInvariantRef = (candidate: Extract<FXExpr, { kind: "ref" }>): boolean =>
-    candidate.ref === "uniform";
-  const uniform = ref("uniform", "u", FLOAT);
-
-  function partition(locals: readonly FXScalarLocal[]): { preLoop: string[]; body: string[] } {
-    const { preLoop, body } = partitionByInvariance(locals, isInvariantRef, isImpureCall);
-    return {
-      preLoop: preLoop.map((entry) => entry.name),
-      body: body.map((entry) => entry.name),
-    };
-  }
-
-  it("hoists locals built only from literals and invariant refs, in order", () => {
-    expect(
-      partition([
-        { name: "k", expr: mul(uniform, lit(2)) },
-        { name: "s", expr: sqrt(lit(4)) },
-      ]),
-    ).toEqual({ preLoop: ["k", "s"], body: [] });
-  });
-
-  it("never hoists an impure call, even a zero-arg one with no variant child", () => {
-    expect(
-      partition([
-        { name: "r", expr: rand() },
-        { name: "scaled", expr: mul(rand(), uniform) },
-      ]),
-    ).toEqual({ preLoop: [], body: ["r", "scaled"] });
-  });
-
-  it("keeps everything that depends on a per-particle value in the body, through local refs", () => {
-    expect(
-      partition([
-        { name: "k", expr: mul(uniform, lit(2)) },
-        { name: "v", expr: add(x, local("k")) },
-        { name: "w", expr: mul(local("v"), lit(3)) },
-        { name: "r", expr: raw(FLOAT, "js", "Math.random()", 1) },
-        { name: "k2", expr: add(local("k"), lit(1)) },
-      ]),
-    ).toEqual({ preLoop: ["k", "k2"], body: ["v", "w", "r"] });
-  });
-
-  it("treats a local ref it has not seen yet as variant", () => {
-    expect(partition([{ name: "a", expr: add(local("later"), lit(1)) }])).toEqual({
-      preLoop: [],
-      body: ["a"],
-    });
   });
 });

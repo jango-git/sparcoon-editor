@@ -73,8 +73,8 @@ same distance from the camera. Otherwise the nearer emitter is drawn over the fa
 Every graph ends in sinks, the nodes its results flow into:
 
 - **Spawn** - values at a particle's birth: position, velocity, lifetime, attributes, and killing
-  the particle at birth, for example where Random Depth Point finds no point. A particle killed at
-  birth fires no birth or death reactions. The emitter's capacity, GPU simulation and
+  the particle at birth, which [filters births](#filtering-births). A particle killed at birth fires
+  no birth or death reactions. The emitter's capacity, GPU simulation and
   [simulation space](#simulation-space) are set here too.
 - **Update** - values at every simulation step, and killing a particle, for example when it touches
   a collider.
@@ -125,17 +125,17 @@ reactions on it. A reaction on a signal its source does not raise, one not decla
 wired to its input, never fires and is reported with a warning.
 
 The **Inherited Attribute** node hands a newborn particle an attribute of the source particle:
-color, size, random seed, any attribute of its emitter. At a birth the source particle holds only
+color, size, ID, any attribute of its emitter. At a birth the source particle holds only
 what its spawn wrote, and an attribute written only in the update keeps the default with a warning.
 If the particle was not born from a reaction, the node returns its default value.
 
 ## Nodes
 
 - **Behavior:** random points in shapes and on mesh surfaces, on a mesh of the game's scene (a
-  skinned one in its current pose) with the surface's velocity there, forces (gravity, drag, point force,
-  vortex, turbulence), collisions (plane, box, sphere, cone, a surface given by a distance field),
-  the distance and normal to a mesh from its SDF and to the rendered scene from its depth (Depth
-  Sample), particle attributes.
+  skinned one in its current pose) with the surface's velocity and the mesh's vertex attributes
+  there, forces (gravity, drag, point force, vortex, turbulence), collisions (plane, box, sphere,
+  cone, a surface given by a distance field), the distance and normal to a mesh from its SDF and to
+  the rendered scene from its depth (Depth Sample), particle attributes.
 - **Render:** textures and flipbooks, UV transforms, gradients, color correction, fresnel, dissolve,
   soft particles (Depth Fade), lighting (Lambert, Half-Lit, ambient), normal maps, particle
   orientation.
@@ -167,20 +167,47 @@ simulation. On the CPU Depth Sample finds no surface, Random Depth Point always 
 node is marked with a warning.
 
 Random Depth Point gives a birth a point on the surfaces in view, for example for splashes on the
-ground. Wire its Missed into Kill on the Spawn sink, so a birth that found no point dies. Each
-birth draws up to Tries points of the view and takes the first one on the scene. With Normal
-Filter on, the surface's normal must also be within Angle of Direction. Density chooses how the
-points spread:
+ground. Its Missed is 1 where it found no point, so wire it into Kill on the Spawn sink and set Tries
+there, as [Filtering births](#filtering-births) describes. Density chooses how the points spread:
 
 - **Surface** - evenly over the scene's surfaces up to Reference Distance from the camera: closer
   surfaces are thinned to the density of one facing the camera at that distance, farther ones get
   fewer points.
 - **Screen** - evenly over the view, so a near surface gets more points per square meter than a far
-  one.
+  one. It costs less than Surface where Kill does not read the point's Normal.
 
-The emitter's rate counts the births tried. How many land depends on what the camera sees, and more
-Tries land more of them at a higher cost. Screen without Normal Filter costs the least, as its
-tries read no normal.
+## Filtering births
+
+**Kill** on the Spawn sink rejects a birth when its value is above 0.5. **Tries** is how many times
+at most a birth is drawn, each time with other random values, before it stays killed. Any random
+point can be filtered this way: on the scene's depth, on a mesh, in a shape or in a volume.
+
+For example, for splashes only on what faces up:
+
+1. Wire the Position of Random Depth Point into Position of the Spawn sink.
+2. Wire its Normal into **Dot** with 0, 1, 0, and the result into **Select** that gives 1 where it
+   is less than 0.8 and 0 otherwise.
+3. Join the result and Missed with **Binary Operation** set to Max, and wire it into Kill.
+4. Set Tries to 8.
+
+A mask stored in the vertices of a mesh filters in the same way. Add its attribute to the outputs of
+the mesh point with the **Attribute** list on the node, and make a condition of it, for example
+through **Select**.
+
+How it works:
+
+- A condition gives 1 for a birth to reject. Max joins several of them.
+- The particle keeps the random values of the try that passed, in its update and its look too.
+- **Hash** with the particle's ID (**Builtin Attribute**) wired into its Seed gives the same value in
+  every try. Use it for a choice made once per particle, such as thinning by the quality level.
+  With a random that changes, the tries make up for most of what the thinning removes.
+- The emitter's rate counts births, not tries. If a try passes with a chance p, a birth of n tries
+  passes with 1 - (1 - p)^n, for example 0.25 becomes 0.9 with 8 tries.
+- The random values Kill depends on, and what is made of them for it, are computed in every try, the
+  rest of the graph once per birth.
+- If nothing random reaches Kill, more tries change nothing, and the Spawn sink shows a warning.
+- A particle born from a reaction can inherit the ID, but it does not give the random values of a
+  birth drawn again. Pass those through an attribute.
 
 ## Simulation space
 
@@ -245,6 +272,12 @@ it at High again.
   of the game's scene, in the world where the game draws it: by Random Scene Mesh Point without a
   skin, by Random Skinned Mesh Point with one. The game passes the mesh, as the
   [runtime's README](https://github.com/jango-git/sparcoon#meshes-of-the-scene) shows.
+- Each of these nodes also gives what else the mesh stores in its vertices: UVs, vertex color or
+  attributes of your own. Pick one in **Attribute** on the node, and it becomes an output with the
+  value at the point. A direction stored in the vertices, such as a tangent, comes in the mesh's own
+  space and does not turn with the mesh.
+- An attribute of your own reaches the editor when its name in the `.glb` begins with `_`, as glTF
+  requires, and holds only Latin letters, digits and `_`. The editor lists it in lower case.
 - A skinned mesh plays one of its clips, picked in its row, at the timeline's time, and Random
   Skinned Mesh Point samples it in that pose. It places points by the areas of the unposed
   triangles, so a stretched part of the pose gets fewer points per area and a squashed part more.
