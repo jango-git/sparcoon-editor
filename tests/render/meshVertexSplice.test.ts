@@ -159,7 +159,9 @@ describe("mesh vertex epilogue splice", () => {
     expect(vertexShader).toContain("vec3 objectNormal = fxNormalXform * normal;");
     // The lit material lights up Three's chunks; the shade loop lives in the fxLambertShade intrinsic.
     expect(fragmentShader).toContain("#include <lights_fragment_begin>");
-    expect(fragmentShader).toContain("vec4 fxLambertShade(vec4 diffuseColor, vec3 worldNormal) {");
+    expect(fragmentShader).toContain(
+      "vec4 fxLambertShade(mediump vec4 diffuseColor, mediump vec3 worldNormal) {",
+    );
     expect(vertexShader).not.toContain("p_billboardSinCos");
     expect(fragmentShader).not.toContain("p_billboardSinCos");
   });

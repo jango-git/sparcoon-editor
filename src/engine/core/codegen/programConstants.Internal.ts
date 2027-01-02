@@ -1,11 +1,12 @@
 import type { FXExpr, FXRampExpr } from "../ir/FXExpr";
-import { childrenOf, refNames, withChildren } from "../ir/visit.Internal";
+import { childAt, childrenOf, refNames, withChildren } from "../ir/visit.Internal";
 import { FX_VALUE_TYPES } from "../socket/FXValueType";
 import { FXConstantPool, type FXPooledValue } from "./constantPool.Internal";
 import type { FXConstantArray, FXStoredConstants } from "./constantStorage.Internal";
 import { computesOnCPU, type FXTypedLocal } from "./drawStage.Internal";
 import { evaluateConstants } from "./evaluateConstants.Internal";
 import { shortestFloat32 } from "./float32.Internal";
+import { precisionFlows } from "./precision.Internal";
 import { FXRampTable } from "./rampTable.Internal";
 
 /**
@@ -15,18 +16,25 @@ import { FXRampTable } from "./rampTable.Internal";
  */
 export class FXProgramConstants {
   private readonly pool: FXConstantPool;
+  /** The numbers medium precision is enough for. */
+  private readonly mediumPool: FXConstantPool;
   private readonly ramps: FXRampTable;
 
   /** `name` tells these arrays apart from the program's others. */
   constructor(name: string) {
     this.pool = new FXConstantPool(`_N${name}`);
+    this.mediumPool = new FXConstantPool(`_M${name}`);
     this.ramps = new FXRampTable(`_R${name}`);
   }
 
   /** What the code taken so far reads. */
   public get stored(): FXStoredConstants {
     return {
-      arrays: [this.pool.array, this.ramps.array]
+      arrays: [
+        this.pool.array,
+        { ...this.mediumPool.array, mediumPrecision: true as const },
+        this.ramps.array,
+      ]
         .filter((array) => array.length > 0)
         .map(withShortestNumbers),
       functions: this.ramps.functions,
@@ -51,27 +59,38 @@ export class FXProgramConstants {
     }
 
     const needed = new Set(roots);
-    const folded: { readonly expr: FXExpr; readonly value: FXPooledValue }[] = [];
-    const rewrite = (expr: FXExpr): FXExpr => {
+    const folded: {
+      readonly expr: FXExpr;
+      readonly value: FXPooledValue;
+      readonly pool: FXConstantPool;
+    }[] = [];
+    const rewrite = (expr: FXExpr, mediumPrecision: boolean): FXExpr => {
       if (
         holdsAuthored(expr, authored) &&
         computesOnCPU(expr, constants, NOTHING_ON_CPU) &&
         !(expr.kind === "ref" && expr.ref === "local")
       ) {
-        const value = this.pool.reserve(expr.type);
-        folded.push({ expr, value });
+        const pool = mediumPrecision ? this.mediumPool : this.pool;
+        const value = pool.reserve(expr.type);
+        folded.push({ expr, value, pool });
         return value.read;
       }
-      if (expr.kind === "ramp") {
-        return this.takeRamp(expr, rewrite(expr.t));
-      }
       const children = childrenOf(expr);
-      return children.length === 0 ? expr : withChildren(expr, children.map(rewrite));
+      if (children.length === 0) {
+        return expr;
+      }
+      const flows = precisionFlows(expr);
+      const taken = children.map((child, index) =>
+        rewrite(child, mediumPrecision && flows[index] !== undefined),
+      );
+      return expr.kind === "ramp"
+        ? this.takeRamp(expr, childAt(taken, 0))
+        : withChildren(expr, taken);
     };
     const kept: L[] = [];
     for (const local of [...locals].reverse()) {
       if (needed.has(local.name)) {
-        const expr = rewrite(local.expr);
+        const expr = rewrite(local.expr, local.mediumPrecision === true);
         refNames(expr, "local", needed);
         kept.push({ ...local, expr });
       }
@@ -81,8 +100,8 @@ export class FXProgramConstants {
       locals.filter((local) => constants.has(local.name)),
       folded.map(({ expr }) => expr),
     );
-    folded.forEach(({ value }, index) => {
-      this.pool.store(value, components[index] ?? []);
+    folded.forEach(({ value, pool }, index) => {
+      pool.store(value, components[index] ?? []);
     });
     return kept.reverse();
   }

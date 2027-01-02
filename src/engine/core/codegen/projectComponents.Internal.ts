@@ -201,10 +201,13 @@ export function pickComponents(expr: FXExpr, channels: readonly number[]): FXExp
 
 /**
  * `expr`'s components `channels`, in that order, computed from only what makes them. Read whole
- * and reading no local under another name, it is `expr` itself (the same object). Each local read
- * goes through `resolve`.
+ * and reading no local under another name, it is `expr` itself (the same object), as is a sampler,
+ * which has no components. Each local read goes through `resolve`.
  */
 function project(expr: FXExpr, channels: readonly number[], resolve: FXLocalResolver): FXExpr {
+  if (!expr.type.instantiable) {
+    return expr;
+  }
   const renames = resolve.renames;
   const projected = projectParts(expr, channels, resolve);
   return isWhole(expr.type, channels) && resolve.renames === renames ? expr : projected;

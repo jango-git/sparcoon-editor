@@ -28,7 +28,13 @@ export function printSharedStage<L extends FXTypedLocal>(
       value: array.values,
     });
   }
-  return { ...printed, functions };
+  return {
+    ...printed,
+    functions,
+    mediumUniforms: new Set(
+      arrays.filter((array) => array.mediumPrecision === true).map((array) => array.name),
+    ),
+  };
 }
 
 /** `program` with its generated names counted anew (see `canonicalNames`) and its slots by name:

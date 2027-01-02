@@ -78,6 +78,8 @@ export type FXExpr =
       readonly code: string;
       readonly deps: readonly FXExpr[];
       readonly pure?: true;
+      /** Absent: the code takes its deps at high precision, a sampler aside. */
+      readonly precisionFlow?: FXPrecisionFlow;
       /** The scalar operations the code costs, its deps aside (see `operationCount`). */
       readonly operations: number;
     };
@@ -106,6 +108,18 @@ export interface FXRampPiece {
   /** The coefficient of each power, from the first up, as wide as the ramp: one makes a line. */
   readonly coefficients: readonly (readonly number[])[];
 }
+
+/**
+ * What precision an operation needs of its operands for a result of medium precision, and what it
+ * makes of an operand that has to stay high:
+ * - `passes`: medium is enough, since the result is about as precise as the operands. One that has
+ *   to stay high, such as a position far from the origin, makes a result that has to;
+ * - `bounded`: medium is enough too, and the result lies in a range of its own, so it holds nothing
+ *   that has to stay high.
+ *
+ * Any other operation needs its operands at high precision, such as one that wraps or cuts them.
+ */
+export type FXPrecisionFlow = "passes" | "bounded";
 
 /** Binary operators. Arithmetic returns `T`; comparisons return `float` (0/1). */
 export type FXBinOp = "add" | "sub" | "mul" | "div" | "mod" | "lt" | "le" | "gt" | "ge" | "eq";

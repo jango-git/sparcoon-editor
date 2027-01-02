@@ -554,6 +554,9 @@ export function select(condition: FXExpr, a: FXExpr, b: FXExpr): FXExpr {
   return { kind: "select", type: a.type, cond: condition, a, b };
 }
 
+/** An IR node of code the IR has no form for. */
+type FXRawExpr = Extract<FXExpr, { kind: "raw" }>;
+
 /**
  * Escape hatch for code the IR can't express; `deps` substitute into `code` as `$0`, `$1`, ...
  * The author declares `type`/`language` and the scalar `operations` the code costs, and owns
@@ -565,7 +568,7 @@ export function raw(
   code: string,
   operations: number,
   ...dependencies: FXExpr[]
-): FXExpr {
+): FXRawExpr {
   return { kind: "raw", type, language, code, operations, deps: dependencies.slice() };
 }
 
@@ -580,8 +583,14 @@ export function pureRaw(
   code: string,
   operations: number,
   ...dependencies: FXExpr[]
-): FXExpr {
+): FXRawExpr {
   return { kind: "raw", type, language, code, operations, deps: dependencies.slice(), pure: true };
+}
+
+/** `code` marked as what precision passes through (see {@link FXPrecisionFlow}): it declares what it
+ *  takes and computes at medium precision. */
+export function passingPrecision(code: FXRawExpr): FXRawExpr {
+  return { ...code, precisionFlow: "passes" };
 }
 
 /** One overload of a registry function: exact argument types -> result type. */
@@ -621,6 +630,7 @@ const pureExprBuilders = {
   select,
   raw,
   pureRaw,
+  passingPrecision,
 };
 
 /**

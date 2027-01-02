@@ -39,7 +39,7 @@ describe.each([
   it.each(FX_RENDER_LIGHTING_NODES.map(({ type }) => type))("hands over those of %s", (type) => {
     const shader = runtimeShader(compiler, type);
     const color = lightingPartShader(shader, "color") ?? "";
-    expect(color).toMatch(/\) \{\n {2}return diffuseColor;\n\s*vec3 normal = /);
+    expect(color).toMatch(/\) \{\n {2}return diffuseColor;\n\s*mediump vec3 viewNormal = /);
 
     const normals = lightingPartShader(shader, "normals") ?? "";
     const declared = normals.indexOf("vec3 fxHandedNormal = ");
@@ -47,7 +47,7 @@ describe.each([
     expect(declared).toBeGreaterThan(0);
     expect(handed).toBeGreaterThan(declared);
     expect(normals.lastIndexOf("gl_FragColor = vec4( ( fxHandedNormal")).toBeGreaterThan(
-      normals.indexOf("gl_FragColor.rgb *= gl_FragColor.a;"),
+      normals.indexOf("gl_FragColor = fxOutputColor;"),
     );
   });
 

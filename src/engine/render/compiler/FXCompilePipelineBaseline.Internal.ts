@@ -1,3 +1,4 @@
+import { printGLSLLocal } from "../../core/codegen/printGLSL.Internal";
 import { printGLSLBaseline } from "../../core/codegen/printGLSLBaseline.Internal";
 import type { FXRatedLocal } from "../../core/codegen/rates.Internal";
 import { FXGLSLNames } from "../../core/codegen/uniqueName.Internal";
@@ -274,7 +275,7 @@ class FXCompileState {
       for (const helper of printed.helpers) {
         helpers.add(helper);
       }
-      body.push(`${local.type.glslTypeName} ${local.name} = ${printed.code};`);
+      body.push(printGLSLLocal(local, printed.code));
     }
     return {
       helpers: [...helpers],

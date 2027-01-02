@@ -5,7 +5,9 @@ import type { FXBinOp, FXExpr } from "../ir/FXExpr";
 import type { FXFunctionDef } from "../ir/FXFunctions.Internal";
 import { collectGLSLHelper, type FXGLSLHelperName } from "../ir/FXHelpers.Internal";
 import { rampArithmetic } from "../ir/rampArithmetic.Internal";
+import type { FXValueType } from "../socket/FXValueType";
 import { isIntType } from "../socket/FXValueType";
+import type { FXTypedLocal } from "./drawStage.Internal";
 import { shortestFloat32 } from "./float32.Internal";
 
 /**
@@ -127,6 +129,19 @@ export function printGLSL(
   };
 
   return { code: print(expression), helpers };
+}
+
+/** The declaration of `local` holding `code`. */
+export function printGLSLLocal(
+  { name, type, mediumPrecision }: Omit<FXTypedLocal, "expr">,
+  code: string,
+): string {
+  return `${glslTypeOf(type, mediumPrecision === true)} ${name} = ${code};`;
+}
+
+/** `type` as a declaration spells it, qualified where medium precision is enough for it. */
+export function glslTypeOf(type: FXValueType, mediumPrecision: boolean): string {
+  return mediumPrecision ? `mediump ${type.glslTypeName}` : type.glslTypeName;
 }
 
 function printBin(op: FXBinOp, a: string, b: string): string {

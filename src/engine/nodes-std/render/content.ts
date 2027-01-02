@@ -7,10 +7,9 @@ import { FX_VALUE_TYPES } from "../../core/socket/FXValueType";
 
 /**
  * Standard-library render content nodes (fixed-socket, fragment): UV transforms and a rim/edge
- * factor. Heavy GLSL with no IR form (the `mat2` rotation, the flipbook frame math) stays `raw`.
+ * factor. GLSL with no IR form (the `mat2` rotation, the flipbook playhead) stays `raw`.
  */
 
-const FLOAT = FX_VALUE_TYPES.float;
 const VEC2 = FX_VALUE_TYPES.vec2;
 const VEC3 = FX_VALUE_TYPES.vec3;
 
@@ -143,15 +142,39 @@ const FLIPBOOK_LOOP_PARAM = {
 
 /** The sheet's frame count: `frames` when set (above 0), else every cell of the grid. */
 function sheetFrames(fn: FXExprBuilderApi, frames: FXExpr, columns: FXExpr, rows: FXExpr): FXExpr {
-  return fn.pureRaw(
-    FLOAT,
-    "glsl",
-    "($0 > 0.5 ? floor($0 + 0.5) : $1 * $2)",
-    4,
-    frames,
-    columns,
-    rows,
+  return fn.select(
+    fn.gt(frames, fn.lit(0.5)),
+    fn.call("floor", fn.add(frames, fn.lit(0.5))),
+    fn.mul(columns, rows),
   );
+}
+
+/** What {@link cellUV} needs of its node: the grid and the builders. */
+interface FXSheetContext {
+  readonly columns: FXExpr;
+  readonly rows: FXExpr;
+  readonly fn: FXExprBuilderApi;
+  readonly local: (hint: string, expr: FXExpr) => FXExpr;
+}
+
+/**
+ * `uv` in cell `frame` (a whole number) of a sheet, cells left to right, top to bottom:
+ * `uv / (columns, rows)` plus the corner of the cell. The corner is a local of its own, since it is
+ * the same for the whole particle. The column is taken off the row rather than by `mod`:
+ * `mod(8.0, 8.0)` may come out 7.99..., which would read the cell's right neighbour.
+ */
+function cellUV(uv: FXExpr, frame: FXExpr, { columns, rows, fn, local }: FXSheetContext): FXExpr {
+  const row = local("sh_row", fn.call("floor", fn.div(fn.add(frame, fn.lit(0.5)), columns)));
+  const column = fn.sub(frame, fn.mul(row, columns));
+  const corner = local(
+    "sh_corner",
+    fn.construct(
+      VEC2,
+      fn.div(column, columns),
+      fn.sub(fn.lit(1), fn.div(fn.add(row, fn.lit(1)), rows)),
+    ),
+  );
+  return fn.add(fn.div(uv, fn.construct(VEC2, columns, rows)), corner);
 }
 
 /** The frame info once through: clamp, scale, floor and the next frame. */
@@ -159,10 +182,6 @@ const FRAME_ONCE_OPERATIONS = 8;
 
 /** The frame info looping: fract, scale, floor and the wrap of both frames. */
 const FRAME_LOOP_OPERATIONS = 10;
-
-/** One `fxFlipbookFrameUV` call: the row (add, divide, floor) and column (multiply, subtract) of
- *  the cell, and the two components of its UV. */
-const FLIPBOOK_FRAME_UV_OPERATIONS = 14;
 
 /** The `frames` input both flipbook nodes share: how many cells the sheet uses, 0 = all of them. */
 const FRAMES_INPUT = { type: "float", value: 0, min: 0, max: 4096, step: 1 } as const;
@@ -194,7 +213,7 @@ export const fxAnimatedTexture = defineNode({
   build: ({ inputs, params, emitHelper, local, fn }) => {
     const frameFunction = params.loop ? "fxAnimatedFrameLoop" : "fxAnimatedFrameOnce";
     emitHelper(params.loop ? "FX_GLSL_FLIPBOOK_FRAME_LOOP" : "FX_GLSL_FLIPBOOK_FRAME_ONCE");
-    emitHelper("FX_GLSL_FLIPBOOK_FRAME_UV");
+    const { columns, rows } = inputs;
     const frameInfo = local(
       "at_frame",
       fn.pureRaw(
@@ -203,25 +222,16 @@ export const fxAnimatedTexture = defineNode({
         `${frameFunction}($0, $1)`,
         params.loop ? FRAME_LOOP_OPERATIONS : FRAME_ONCE_OPERATIONS,
         inputs["lifetimeRatio"],
-        sheetFrames(fn, inputs["frames"], inputs["columns"], inputs["rows"]),
+        sheetFrames(fn, inputs["frames"], columns, rows),
       ),
     );
-    // frameInfo is $0: its .x (this frame) / .y (the next) channel feeds the frame index.
+    /* This frame, the next one and how far between */
     const frameUV = (channel: "x" | "y"): FXExpr =>
-      fn.pureRaw(
-        VEC2,
-        "glsl",
-        `fxFlipbookFrameUV($1, $0.${channel}, $2, $3)`,
-        FLIPBOOK_FRAME_UV_OPERATIONS,
-        frameInfo,
-        inputs["uv"],
-        inputs["columns"],
-        inputs["rows"],
-      );
+      cellUV(inputs["uv"], fn.swizzle(frameInfo, channel), { columns, rows, fn, local });
     return {
       uvFrame: frameUV("x"),
       uvNext: frameUV("y"),
-      factor: fn.pureRaw(FLOAT, "glsl", "$0.z", 0, frameInfo),
+      factor: fn.swizzle(frameInfo, "z"),
     };
   },
 });
@@ -291,33 +301,14 @@ export const fxFlipbookFrame = defineNode({
   },
   outputs: { uv: { type: "vec2" } },
   params: {},
-  build: ({ inputs, emitHelper, local, fn }) => {
-    emitHelper("FX_GLSL_FLIPBOOK_FRAME_UV");
-    const total = local(
-      "fb_frames",
-      sheetFrames(fn, inputs["frames"], inputs["columns"], inputs["rows"]),
-    );
-    // Wrapped as the column is (see FX_GLSL_FLIPBOOK_FRAME_UV), not by `mod`, which may land on `total`
-    const cell = fn.pureRaw(
-      FLOAT,
-      "glsl",
-      "(floor($0) - $1 * floor((floor($0) + 0.5) / $1))",
-      7,
-      inputs["frame"],
-      total,
-    );
-    return {
-      uv: fn.pureRaw(
-        VEC2,
-        "glsl",
-        "fxFlipbookFrameUV($0, $1, $2, $3)",
-        FLIPBOOK_FRAME_UV_OPERATIONS,
-        inputs["uv"],
-        cell,
-        inputs["columns"],
-        inputs["rows"],
-      ),
-    };
+  build: ({ inputs, local, fn }) => {
+    const { columns, rows } = inputs;
+    const total = local("fb_frames", sheetFrames(fn, inputs["frames"], columns, rows));
+    const whole = local("fb_whole", fn.call("floor", inputs["frame"]));
+    /* Wrapped as the column is (see cellUV), not by `mod`, which may land on `total` */
+    const turns = fn.call("floor", fn.div(fn.add(whole, fn.lit(0.5)), total));
+    const cell = local("fb_cell", fn.sub(whole, fn.mul(total, turns)));
+    return { uv: cellUV(inputs["uv"], cell, { columns, rows, fn, local }) };
   },
 });
 

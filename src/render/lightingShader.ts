@@ -19,9 +19,9 @@ const NORMAL_DECLARATION = "vec3 fxHandedNormal = vec3( 0.0, 0.0, 1.0 );";
 /** Weighted by the opacity, so overlapping layers average by how much each is seen. */
 const NORMAL_WRITE =
   "gl_FragColor = vec4( ( fxHandedNormal * 0.5 + 0.5 ) * diffuseColor.a, diffuseColor.a );";
-/** The head of a lighting function, and its first line, which turns the normal to the camera. */
+/** The head of a lighting function, and its first lines, which turn the normal to the camera. */
 const LIGHTING_FUNCTION = new RegExp(
-  `(vec4 (?:${Object.values(FX_LIGHTING_INTRINSIC).join("|")})\\([^)]*\\) \\{\\n)(\\s*vec3 normal = .*;\\n)`,
+  `(mediump vec4 (?:${Object.values(FX_LIGHTING_INTRINSIC).join("|")})\\([^)]*\\) \\{\\n)(.*\\n\\s*mediump vec3 normal = .*;\\n)`,
   "g",
 );
 

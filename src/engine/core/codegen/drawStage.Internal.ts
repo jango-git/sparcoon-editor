@@ -26,6 +26,8 @@ import { scalarComponentIndex, scalarComponentName, scalarize } from "./scalariz
 /** A local as a compiler holds it: its IR and its type. */
 export interface FXTypedLocal extends FXRatedLocal {
   readonly type: FXValueType;
+  /** Medium precision is enough for it (see `markMediumPrecision`). */
+  readonly mediumPrecision?: boolean;
 }
 
 /** The body of an artifact's `compute(inputs, uniforms)`, the JS helpers it calls and the scalar

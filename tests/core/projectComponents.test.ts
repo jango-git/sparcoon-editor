@@ -159,6 +159,14 @@ describe("projectComponents", () => {
     expect(rootExpr(projection)).toEqual(swizzle(c.expr, "x"));
   });
 
+  it("reads code whole, with the sampler it reads", () => {
+    const sampler = ref("uniform", "u_sheet", FX_VALUE_TYPES.sampler2D);
+    const at = local("at", uniform("u_at", VEC2));
+    const sample = raw(VEC4, "glsl", "texture2D($1, $0)", 1, read("at", VEC2), sampler);
+    const projection = project([at, local("albedo", sample)], "albedo", [3]);
+    expect(rootExpr(projection)).toEqual(swizzle(sample, "w"));
+  });
+
   it("serves two roots reading different components of one local", () => {
     const v = local("v", add(uniform("u_a", VEC4), uniform("u_b", VEC4)));
     let next = 0;

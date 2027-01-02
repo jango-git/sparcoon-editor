@@ -3,6 +3,8 @@ import { fxExternalSampleFunction } from "sparcoon/editor";
 import type { FXConstantStorage } from "../../core/codegen/constantStorage.Internal";
 import type { FXTypedLocal } from "../../core/codegen/drawStage.Internal";
 import { localsOperationCount } from "../../core/codegen/operations.Internal";
+import { type FXPrecisionRoot, markMediumPrecision } from "../../core/codegen/precision.Internal";
+import { glslTypeOf } from "../../core/codegen/printGLSL.Internal";
 import { componentIndices } from "../../core/codegen/projectComponents.Internal";
 import { withRampsInCode } from "../../core/codegen/rampLocals.Internal";
 import type { FXRenderCapabilities } from "../../core/compiler/collectRenderCapabilities";
@@ -90,6 +92,19 @@ export function shadowRoots(
   });
 }
 
+/** The outputs of `target`'s color program and of its shadow program whose host medium precision is
+ *  enough for, by slot. A shadow output's is that of the color slot it comes from. */
+function mediumSlots(target: FXTarget): {
+  readonly color: ReadonlySet<string>;
+  readonly shadow: ReadonlySet<string>;
+} {
+  const color = new Set(
+    target.outputs.filter((output) => output.mediumPrecision === true).map((output) => output.slot),
+  );
+  const shadow = (target.shadow ?? []).filter((output) => color.has(output.from));
+  return { color, shadow: new Set(shadow.map((output) => output.slot)) };
+}
+
 /** What {@link finalizeRenderPrograms} needs of the GLSL tier compiling a graph: its locals and
  *  uniforms so far, and how it names, carries and prints. */
 export interface FXRenderTierFinish<L extends FXTypedLocal> {
@@ -146,11 +161,24 @@ export function finalizeRenderPrograms<L extends FXTypedLocal>(
     },
   );
   const sharing = tier.constants === "uniforms";
+  const mediumInputs = new Set(
+    target.inputs.filter((input) => input.mediumPrecision === true).map((input) => input.name),
+  );
   const finish = (
     placed: FXPlacedProgram<L>,
     programSlots: ReadonlyMap<string, FXSlotValue>,
     programName: string,
+    programMediumSlots: ReadonlySet<string>,
   ): FXCompiledProgram => {
+    const fragmentRoots = [...programSlots]
+      .filter(([, { stage }]) => stage === FXShaderStage.FRAGMENT)
+      .map(([slot, { value }]): FXPrecisionRoot => ({
+        name: placement.renamed.get(value) ?? value,
+        mediumPrecision: programMediumSlots.has(slot),
+      }));
+    const fragment = markMediumPrecision(placed.fragment, fragmentRoots, (name) =>
+      mediumInputs.has(name),
+    );
     const varyings = [...tier.nodeVaryings];
     const carried = new Map<string, string>();
     const writes: string[] = [];
@@ -160,6 +188,7 @@ export function finalizeRenderPrograms<L extends FXTypedLocal>(
         name,
         type: local.type,
         interpolation: tier.isFlat(local, perPrimitive) ? "flat" : "smooth",
+        ...(fragment.medium.has(local.name) ? { mediumPrecision: true } : {}),
       });
       carried.set(local.name, name);
       writes.push(`${name} = ${local.name};`);
@@ -169,10 +198,10 @@ export function finalizeRenderPrograms<L extends FXTypedLocal>(
       reads: ReadonlyMap<string, string>,
     ): FXPrintedStage => {
       const vertex = stage === FXShaderStage.VERTEX;
-      const locals = vertex ? placed.vertex : placed.fragment;
+      const locals = vertex ? placed.vertex : fragment.locals;
       if (!sharing) {
         const inCode = withRampsInCode(locals, () => tier.uniqueName());
-        return { ...tier.printStage(inCode, reads), functions: [] };
+        return { ...tier.printStage(inCode, reads), functions: [], mediumUniforms: new Set() };
       }
       const slotReads = [...programSlots.values()]
         .filter((slot) => slot.stage === stage)
@@ -191,6 +220,7 @@ export function finalizeRenderPrograms<L extends FXTypedLocal>(
           varyingWrites: writes,
           carried,
           renamed: placement.renamed,
+          mediumReads: fragment.medium,
         },
         programSlots,
         tier.uniforms.handles,
@@ -198,11 +228,12 @@ export function finalizeRenderPrograms<L extends FXTypedLocal>(
     };
     return sharing ? canonicalProgram(program) : program;
   };
-  const colorProgram = finish(placement.color, color, "C");
+  const medium = mediumSlots(target);
+  const colorProgram = finish(placement.color, color, "C", medium.color);
   const shadow =
     placement.shadow === undefined
       ? undefined
-      : finish(placement.shadow.program, placement.shadow.slots, "S");
+      : finish(placement.shadow.program, placement.shadow.slots, "S", medium.shadow);
   return {
     uniforms: tier.uniforms.record(),
     color: colorProgram,
@@ -219,11 +250,15 @@ export function finalizeRenderPrograms<L extends FXTypedLocal>(
   };
 }
 
-/** A stage as a tier printed it, before its uniform declarations are known. */
-export type FXPrintedStage = Omit<FXCompiledStage, "uniformDeclarations">;
-
 /** A stage's locals as a tier printed them. */
-export type FXPrintedLocals = Omit<FXPrintedStage, "functions">;
+export type FXPrintedLocals = Omit<FXCompiledStage, "uniformDeclarations" | "functions">;
+
+/** A stage as a tier printed it, before its uniform declarations are known. */
+export interface FXPrintedStage extends FXPrintedLocals {
+  readonly functions: readonly string[];
+  /** The uniforms printing the stage added that medium precision is enough for. */
+  readonly mediumUniforms: ReadonlySet<string>;
+}
 
 /** One render compile's uniforms, by name, in declaration order. */
 export class FXRenderUniforms {
@@ -294,12 +329,15 @@ export interface FXPlacedStages {
   /** The varying each crossing local is read through in the fragment stage, by the local. */
   readonly carried: ReadonlyMap<string, string>;
   readonly renamed: ReadonlyMap<string, string>;
+  /** What the fragment stage reads that medium precision is enough for, by name. */
+  readonly mediumReads: ReadonlySet<string>;
 }
 
 /**
  * The compiled stages and output expressions of a placed render graph: each slot reads its value
  * through the draw uniform it was lifted to, or (in the fragment stage) the varying it crosses
- * by, and each stage declares the uniforms its code - helpers, body and outputs - reads.
+ * by, and each stage declares the uniforms its code - helpers, body and outputs - reads. One that
+ * both stages read has the vertex stage's precision, high, as GLSL wants the two to agree.
  */
 export function finishRenderStages(
   placed: FXPlacedStages,
@@ -317,47 +355,61 @@ export function finishRenderStages(
   }
   const outputsOf = (stage: FXShaderStage): string[] =>
     [...slots].filter(([, slot]) => slot.stage === stage).map(([slot]) => outputs[slot] ?? "");
-  const finish = (printed: FXPrintedStage, stage: FXShaderStage): FXCompiledStage => ({
-    ...printed,
-    uniformDeclarations: stageUniformDeclarations(uniforms, [
+  const uniformsOf = (printed: FXPrintedStage, stage: FXShaderStage): FXUniformHandle[] =>
+    uniformsReadBy(uniforms, [
       ...printed.helpers.map(glslHelperSource),
       ...printed.functions,
       ...printed.body,
       ...outputsOf(stage),
-    ]),
+    ]);
+  const finish = (
+    { mediumUniforms, ...printed }: FXPrintedStage,
+    read: readonly FXUniformHandle[],
+    isMedium: (name: string) => boolean,
+  ): FXCompiledStage => ({
+    ...printed,
+    uniformDeclarations: read.map((handle) =>
+      uniformDeclaration(handle, mediumUniforms.has(handle.name) || isMedium(handle.name)),
+    ),
   });
+  const vertexUniforms = uniformsOf(placed.vertex, FXShaderStage.VERTEX);
+  const inVertex = new Set(vertexUniforms.map((handle) => handle.name));
   return {
     vertex: finish(
       { ...placed.vertex, body: [...placed.vertex.body, ...placed.varyingWrites] },
-      FXShaderStage.VERTEX,
+      vertexUniforms,
+      () => false,
     ),
-    fragment: finish(placed.fragment, FXShaderStage.FRAGMENT),
+    fragment: finish(
+      placed.fragment,
+      uniformsOf(placed.fragment, FXShaderStage.FRAGMENT),
+      (name) => placed.mediumReads.has(name) && !inVertex.has(name),
+    ),
     outputs,
   };
 }
 
 /**
- * The `uniform <type> <name>;` declarations (an array's with its length) of each of `uniforms`
- * that one stage's printed `code` - its helpers, body and outputs - reads, in declaration order: the
- * runtime declares in a stage only what it reads there, so it charges a stage nothing for what only
- * the other one uses (a sampler the vertex stage never reads costs it no texture unit). An external
- * sampler is read through its runtime-defined sampling function. Both GLSL tiers declare a uniform
- * alike.
+ * Those of `uniforms` one stage's printed `code` - its helpers, body and outputs - reads, in
+ * declaration order: the runtime declares in a stage only what it reads there, so it charges a
+ * stage nothing for what only the other one uses (a sampler the vertex stage never reads costs it
+ * no texture unit). An external sampler is read through its runtime-defined sampling function.
  */
-export function stageUniformDeclarations(
-  uniforms: Iterable<FXUniformHandle>,
+function uniformsReadBy(
+  uniforms: readonly FXUniformHandle[],
   code: readonly string[],
-): string[] {
+): FXUniformHandle[] {
   const identifiers = new Set(code.join("\n").match(/[A-Za-z_]\w*/g) ?? []);
-  const declarations: string[] = [];
-  for (const handle of uniforms) {
-    const read =
+  return uniforms.filter(
+    (handle) =>
       identifiers.has(handle.name) ||
-      (handle.external !== undefined && identifiers.has(fxExternalSampleFunction(handle.name)));
-    if (read) {
-      const length = handle.length === undefined ? "" : `[${String(handle.length)}]`;
-      declarations.push(`uniform ${handle.type.glslTypeName} ${handle.name}${length};`);
-    }
-  }
-  return declarations;
+      (handle.external !== undefined && identifiers.has(fxExternalSampleFunction(handle.name))),
+  );
+}
+
+/** The declaration of `handle`, an array's with its length. Both GLSL tiers declare a uniform
+ *  alike. */
+function uniformDeclaration(handle: FXUniformHandle, mediumPrecision: boolean): string {
+  const length = handle.length === undefined ? "" : `[${String(handle.length)}]`;
+  return `uniform ${glslTypeOf(handle.type, mediumPrecision)} ${handle.name}${length};`;
 }

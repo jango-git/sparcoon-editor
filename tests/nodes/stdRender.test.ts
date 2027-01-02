@@ -149,7 +149,7 @@ describe("standard render nodes - sources and content", () => {
     );
     const stage = compiler.compile(graph, FX_PARTICLE_TARGET).color.fragment;
     const code = [...stage.helpers.map(glslHelperSource), ...stage.body].join("\n");
-    expect(code).toContain("fxFlipbookFrameUV(");
+    expect(code).toContain("p_uv / vec2(8.0, 2.0)");
     expect(code).not.toContain("fxAnimatedFrame");
     expect(code).not.toContain("mod(");
   });

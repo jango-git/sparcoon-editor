@@ -19,6 +19,9 @@ export interface FXTargetInput {
   /** How often its value changes (see {@link FXInputRate}) - what lets the compiler compute a
    *  fragment-stage value per vertex instead. Only the host knows it. */
   readonly rate: FXInputRate;
+  /** Medium precision is enough for what is made of its value: it does not grow with the distance
+   *  from the origin or with time. Only the host knows it. */
+  readonly mediumPrecision?: true;
 }
 
 /**
@@ -60,6 +63,8 @@ export interface FXTargetOutput {
   /** Read by the target's {@link FXTarget.shadow} program alone: the color program neither
    *  computes nor carries it. */
   readonly shadowOnly?: true;
+  /** Medium precision is enough for what the host does with its value. */
+  readonly mediumPrecision?: true;
 }
 
 /**

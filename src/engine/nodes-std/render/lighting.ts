@@ -60,14 +60,16 @@ function shading<I extends FXShadedInputs>(
     build: ({ inputs, target, fn }): Record<string, FXExpr> => {
       const extra = settings(inputs);
       const placeholders = ["$0", "$1", ...extra.map((_, index) => `$${index + 2}`)];
-      const shaded = fn.raw(
-        VEC4,
-        "glsl",
-        `${intrinsic}(${placeholders.join(", ")})`,
-        operations,
-        inputs.color,
-        inputs.normal ?? target.read("geometryNormal"),
-        ...extra,
+      const shaded = fn.passingPrecision(
+        fn.raw(
+          VEC4,
+          "glsl",
+          `${intrinsic}(${placeholders.join(", ")})`,
+          operations,
+          inputs.color,
+          inputs.normal ?? target.read("geometryNormal"),
+          ...extra,
+        ),
       );
       // Every intrinsic returns its input alpha: said here, it is read straight off the input, so
       // a program needing only the alpha (the shadow caster) computes no lighting.

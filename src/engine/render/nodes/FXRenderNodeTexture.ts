@@ -2,7 +2,7 @@ import { fxExternalSampleFunction } from "sparcoon/editor";
 
 import { FXCompilerErrorException } from "../../core/compiler/FXCompilerError";
 import type { FXExpr } from "../../core/ir/FXExpr";
-import { litVec, raw } from "../../core/ir/FXExprBuilder";
+import { litVec, raw, ref } from "../../core/ir/FXExprBuilder";
 import { FX_TEXTURE_FETCH_OPERATIONS } from "../../core/ir/FXOperationWeights.Internal";
 import type { FXNodeMeta } from "../../core/nodes/FXSocketSpec";
 import type { FXSocketDescriptor } from "../../core/socket/FXSocket";
@@ -111,8 +111,10 @@ export class FXRenderNodeTexture extends FXRenderNode {
       external: true,
     });
     const sampleFunction = fxExternalSampleFunction(this.handle.name);
+    /* The function reads the sampler by itself, so it is a dependency but not an argument */
+    const sampler = ref("uniform", this.handle.name, SAMPLER2D);
     const sample = (at: FXExpr): FXExpr =>
-      raw(VEC4, "glsl", `${sampleFunction}($0)`, FX_TEXTURE_FETCH_OPERATIONS, at);
+      raw(VEC4, "glsl", `${sampleFunction}($0)`, FX_TEXTURE_FETCH_OPERATIONS, at, sampler);
     switch (this.wrap) {
       case "clamp":
         ctx.setOutput("color", sample(uv));

@@ -43,11 +43,13 @@ export interface FXVarying {
   /** `flat` marks a value the same at all of a primitive's vertices, or an integer, which cannot
    *  interpolate - the runtime's `FXVaryingDecl.interpolation`, the same on every tier. */
   readonly interpolation: "smooth" | "flat";
+  /** Medium precision is enough for everything the fragment stage computes from it. */
+  readonly mediumPrecision?: true;
 }
 
 export interface FXCompiledStage {
   /** `uniform <type> <name>;` of each uniform this stage's code reads (see
-   *  `stageUniformDeclarations`). */
+   *  `finishRenderStages`). */
   readonly uniformDeclarations: readonly string[];
   /** The helpers this stage's code calls, each behind the ones it calls. */
   readonly helpers: readonly FXGLSLHelperName[];

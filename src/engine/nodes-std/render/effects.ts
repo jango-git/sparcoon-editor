@@ -34,7 +34,7 @@ const LIGHTNESS_MASK_OPERATIONS = 18;
 
 /** `fxTangentToWorldNormal`: two normalizes (15 each), a dot (5), a scale and subtract (6), a
  *  cross (9) and a mat3*vec3 (15). */
-const TANGENT_TO_WORLD_OPERATIONS = 80;
+const TANGENT_TO_WORLD_OPERATIONS = 65;
 
 /** `fxComputeSphericalNormal`: the centred UV (4), a dot (3), a subtract and max (2), a sqrt (2) and
  *  a normalize (15). */
@@ -71,13 +71,8 @@ export const fxBlend = defineNode({
       case "normal":
         emitHelper("FX_GLSL_BLEND_NORMAL");
         return {
-          color: fn.pureRaw(
-            VEC4,
-            "glsl",
-            "fxBlendNormal($0, $1)",
-            BLEND_NORMAL_OPERATIONS,
-            base,
-            blend,
+          color: fn.passingPrecision(
+            fn.pureRaw(VEC4, "glsl", "fxBlendNormal($0, $1)", BLEND_NORMAL_OPERATIONS, base, blend),
           ),
         };
       case "add":
@@ -224,14 +219,16 @@ function tangentToWorldNormal(
   fn: FXExprBuilderApi,
 ): FXExpr {
   emitHelper("FX_GLSL_TANGENT_TO_WORLD_NORMAL");
-  return fn.pureRaw(
-    VEC3,
-    "glsl",
-    "fxTangentToWorldNormal($0, $1, $2)",
-    TANGENT_TO_WORLD_OPERATIONS,
-    tangentNormal,
-    target.read("geometryNormal"),
-    target.read("geometryTangent"),
+  return fn.passingPrecision(
+    fn.pureRaw(
+      VEC3,
+      "glsl",
+      "fxTangentToWorldNormal($0, $1, $2)",
+      TANGENT_TO_WORLD_OPERATIONS,
+      tangentNormal,
+      target.read("geometryNormal"),
+      target.read("geometryTangent"),
+    ),
   );
 }
 
@@ -291,13 +288,15 @@ export const fxNormalMap = defineNode({
   reads: ["geometryNormal", "geometryTangent"],
   build: ({ inputs, target, emitHelper, fn }) => {
     emitHelper("FX_GLSL_UNPACK_NORMAL");
-    const tangentNormal = fn.pureRaw(
-      VEC3,
-      "glsl",
-      "fxUnpackNormal($0, $1)",
-      UNPACK_NORMAL_OPERATIONS,
-      inputs["color"],
-      inputs["strength"],
+    const tangentNormal = fn.passingPrecision(
+      fn.pureRaw(
+        VEC3,
+        "glsl",
+        "fxUnpackNormal($0, $1)",
+        UNPACK_NORMAL_OPERATIONS,
+        inputs["color"],
+        inputs["strength"],
+      ),
     );
     return { normal: tangentToWorldNormal(tangentNormal, target, emitHelper, fn) };
   },

@@ -102,7 +102,7 @@ describe("shared programs", () => {
   it("writes the arrays a program reads into the module", async () => {
     const source = { ...(await preset("campfire.json")), sharedPrograms: true as const };
     const text = emitProjectModule(source);
-    const declared = [...text.matchAll(/uniform vec4 (_[NR]\w*)\[(\d+)\]/g)];
+    const declared = [...text.matchAll(/uniform (?:mediump )?vec4 (_[NMR]\w*)\[(\d+)\]/g)];
     expect(declared.length).toBeGreaterThan(0);
     for (const [, name = ""] of declared) {
       expect(text).toMatch(new RegExp(`"${name}": \\{`));
@@ -117,7 +117,7 @@ describe("shared programs", () => {
   });
 
   it("keeps the numbers in the code unless the project asks otherwise", () => {
-    expect(emitProjectModule(createTestState().source)).not.toMatch(/uniform vec4 _[NR]/);
+    expect(emitProjectModule(createTestState().source)).not.toMatch(/vec4 _[NMR]\w*\[/);
   });
 });
 

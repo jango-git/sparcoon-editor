@@ -6,7 +6,13 @@ import type { FXTarget } from "./FXTarget";
  */
 export function renderTargetSignature(target: FXTarget): string {
   const inputs = target.inputs
-    .map((input) => [input.name, input.type.id, [...input.stages].sort(), input.rate])
+    .map((input) => [
+      input.name,
+      input.type.id,
+      [...input.stages].sort(),
+      input.rate,
+      input.mediumPrecision === true,
+    ])
     .sort(byJSON);
   const outputs = target.outputs
     .map((output) => [
@@ -15,6 +21,7 @@ export function renderTargetSignature(target: FXTarget): string {
       output.stage,
       output.required,
       output.shadowOnly === true,
+      output.mediumPrecision === true,
     ])
     .sort(byJSON);
   const shadow = (target.shadow ?? [])

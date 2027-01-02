@@ -94,7 +94,7 @@ describe("per-vertex hoist of per-particle fragment values", () => {
     expect(fragmentOf(shader)).not.toContain("u_time");
   });
 
-  it("moves a flipbook's frame with its helper, and keeps the texture fetch per fragment", () => {
+  it("moves a flipbook's cell with its helper, and keeps the texture fetch per fragment", () => {
     const graph = graphOf(
       {
         life: reg.create("life-ratio"),
@@ -110,7 +110,8 @@ describe("per-vertex hoist of per-particle fragment values", () => {
       "vec3 fxAnimatedFrameOnce(",
     );
     expect(fragmentOf(shader)).toContain("fxSample_u_param_sheet(");
-    expect(fragmentOf(shader)).toContain("fxFlipbookFrameUV(");
+    expect(fragmentOf(shader)).toContain("p_uv / vec2(4.0, 4.0)");
+    expect(fragmentOf(shader)).not.toContain("floor(");
     expect(fragmentOf(shader)).not.toContain("fxAnimatedFrameOnce(");
   });
 

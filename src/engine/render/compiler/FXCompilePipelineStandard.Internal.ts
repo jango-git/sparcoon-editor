@@ -1,4 +1,5 @@
 import type { FXConstantStorage } from "../../core/codegen/constantStorage.Internal";
+import { printGLSLLocal } from "../../core/codegen/printGLSL.Internal";
 import { printGLSLStandard } from "../../core/codegen/printGLSLStandard.Internal";
 import type { FXRatedLocal } from "../../core/codegen/rates.Internal";
 import { type FXProgramNames, programNames } from "../../core/codegen/uniqueName.Internal";
@@ -292,7 +293,7 @@ class FXCompileState {
       for (const helper of printed.helpers) {
         helpers.add(helper);
       }
-      body.push(`${local.type.glslTypeName} ${local.name} = ${printed.code};`);
+      body.push(printGLSLLocal(local, printed.code));
     }
     return {
       helpers: [...helpers],

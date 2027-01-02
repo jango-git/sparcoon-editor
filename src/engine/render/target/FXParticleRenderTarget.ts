@@ -51,12 +51,30 @@ const PARTICLE_BUILTINS: readonly FXTargetInput[] = [
   // What a random seeds from by default: a particle's id (the runtime defines it as PARTICLE_ID).
   // A VFX mesh, with no particles, has its own seed under the same name (see MESH_BUILTINS).
   { name: FX_RANDOM_SEED_INPUT, type: FLOAT, stages: BOTH_STAGES, rate: "primitive" },
-  { name: "p_uv", type: VEC2, stages: [FXShaderStage.FRAGMENT], rate: "vertex" },
+  {
+    name: "p_uv",
+    type: VEC2,
+    stages: [FXShaderStage.FRAGMENT],
+    rate: "vertex",
+    mediumPrecision: true,
+  },
   /** Surface frame + position in the simulation space, built by the runtime from the particle
    *  transform: geometryNormal (surface normal), geometryTangent (u-axis tangent, spans the TBN
    *  with the normal), worldPosition (fragment position, for fresnel / view-direction). */
-  { name: "geometryNormal", type: VEC3, stages: [FXShaderStage.FRAGMENT], rate: "fragment" },
-  { name: "geometryTangent", type: VEC3, stages: [FXShaderStage.FRAGMENT], rate: "fragment" },
+  {
+    name: "geometryNormal",
+    type: VEC3,
+    stages: [FXShaderStage.FRAGMENT],
+    rate: "fragment",
+    mediumPrecision: true,
+  },
+  {
+    name: "geometryTangent",
+    type: VEC3,
+    stages: [FXShaderStage.FRAGMENT],
+    rate: "fragment",
+    mediumPrecision: true,
+  },
   { name: "worldPosition", type: VEC3, stages: [FXShaderStage.FRAGMENT], rate: "fragment" },
   { name: "u_time", type: FLOAT, stages: BOTH_STAGES, rate: "frame" },
   // Time elapsed since the previous frame (seconds), updated per frame likewise.
@@ -80,7 +98,7 @@ const PARTICLE_BUILTINS: readonly FXTargetInput[] = [
   { name: "objectAngularVelocity", type: VEC3, stages: BOTH_STAGES, rate: "frame" },
   // The quality level drawn at, its index in sparcoon's FX_QUALITY_LEVELS. The behavior target
   // exposes it under the same name, so one node reads it in either domain.
-  { name: "u_quality", type: FLOAT, stages: BOTH_STAGES, rate: "frame" },
+  { name: "u_quality", type: FLOAT, stages: BOTH_STAGES, rate: "frame", mediumPrecision: true },
 ];
 
 export function attributeVaryingName(name: string): string {
@@ -224,6 +242,7 @@ function attributeRenderInputs(
     type: attribute.type,
     stages: BOTH_STAGES,
     rate,
+    mediumPrecision: true,
   }));
 }
 
@@ -265,9 +284,27 @@ const VARIANT_OUTPUT: FXTargetOutput = {
 // `additivity` 0 = "over", 1 = additive (blending only). `intensity` scales color, not alpha (all
 // modes). `alphaThreshold` is the discard cutoff (all modes but opaque).
 const COMPOSITING_OUTPUTS: readonly FXTargetOutput[] = [
-  { slot: "additivity", type: FLOAT, stage: FXShaderStage.FRAGMENT, required: false },
-  { slot: "intensity", type: FLOAT, stage: FXShaderStage.FRAGMENT, required: false },
-  { slot: "alphaThreshold", type: FLOAT, stage: FXShaderStage.FRAGMENT, required: false },
+  {
+    slot: "additivity",
+    type: FLOAT,
+    stage: FXShaderStage.FRAGMENT,
+    required: false,
+    mediumPrecision: true,
+  },
+  {
+    slot: "intensity",
+    type: FLOAT,
+    stage: FXShaderStage.FRAGMENT,
+    required: false,
+    mediumPrecision: true,
+  },
+  {
+    slot: "alphaThreshold",
+    type: FLOAT,
+    stage: FXShaderStage.FRAGMENT,
+    required: false,
+    mediumPrecision: true,
+  },
 ];
 
 // The shadow's own cutoff (see SHADOW_OUTPUTS): read by the shadow program alone, so it moves where
@@ -278,13 +315,22 @@ const SHADOW_THRESHOLD_OUTPUT: FXTargetOutput = {
   stage: FXShaderStage.FRAGMENT,
   required: false,
   shadowOnly: true,
+  mediumPrecision: true,
+};
+
+const ALBEDO_OUTPUT: FXTargetOutput = {
+  slot: "albedo",
+  type: VEC4,
+  stage: FXShaderStage.FRAGMENT,
+  required: true,
+  mediumPrecision: true,
 };
 
 /** The surface slots shared by both render hosts (particle + VFX mesh): `albedo` (required), the
  *  compositing slots, the shadow's cutoff and the local-space `vertexTransform`. Shading
  *  normal/emission are node inputs, not surface slots. */
 const SHARED_SURFACE_OUTPUTS: readonly FXTargetOutput[] = [
-  { slot: "albedo", type: VEC4, stage: FXShaderStage.FRAGMENT, required: true },
+  ALBEDO_OUTPUT,
   ...COMPOSITING_OUTPUTS,
   SHADOW_THRESHOLD_OUTPUT,
   VERTEX_TRANSFORM_OUTPUT,
@@ -483,7 +529,7 @@ const TRAIL_WIDTH_OUTPUT: FXTargetOutput = {
 
 /** The trail surface interface: `albedo`, the compositing slots, and the ribbon `width`. */
 const TRAIL_OUTPUTS: readonly FXTargetOutput[] = [
-  { slot: "albedo", type: VEC4, stage: FXShaderStage.FRAGMENT, required: true },
+  ALBEDO_OUTPUT,
   ...COMPOSITING_OUTPUTS,
   TRAIL_WIDTH_OUTPUT,
 ];

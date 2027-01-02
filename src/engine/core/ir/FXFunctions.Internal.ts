@@ -2,6 +2,7 @@ import { FX_SURFACE_TEXEL_FLOATS, fxSurfaceInputNames } from "sparcoon";
 
 import type { FXGLSLTypeName, FXValueType } from "../socket/FXValueType";
 import { isMatrixType, matrixDimension, NUMERIC_VALUE_TYPES } from "../socket/FXValueType";
+import type { FXPrecisionFlow } from "./FXExpr";
 import type { FXCallSignature } from "./FXExprBuilder";
 import type { FXGLSLHelperName, FXJSHelperName } from "./FXHelpers.Internal";
 import {
@@ -73,6 +74,8 @@ export interface FXFunctionDef {
    * {@link packed}; `scalarize` expands each of these by its own formula.
    */
   readonly crossComponent?: true;
+  /** Absent: the function takes its arguments at high precision. */
+  readonly precisionFlow?: FXPrecisionFlow;
   /** The scalar operations one call costs (see `operationCount`). */
   readonly operations: (call: FXCallShape) => number;
 }
@@ -173,6 +176,9 @@ const UNARY_MATH: readonly string[] = [
   "sign",
 ];
 
+/** Those of {@link UNARY_MATH} that precision passes through. */
+const PRECISION_PASSING_UNARY_MATH: ReadonlySet<string> = new Set(["sqrt", "abs"]);
+
 /** The weight of each of {@link UNARY_MATH} that is no single instruction. */
 const UNARY_MATH_WEIGHTS: Readonly<Record<string, number>> = {
   sin: TRANSCENDENTAL,
@@ -198,6 +204,7 @@ function buildFunctions(): Map<string, FXFunctionDef> {
       signatures: elementwiseUnary(),
       operations: perComponent(UNARY_MATH_WEIGHTS[name] ?? 1),
       js: (args) => `Math.${name}(${args[0]})`,
+      ...(PRECISION_PASSING_UNARY_MATH.has(name) ? { precisionFlow: "passes" as const } : {}),
     });
   }
 
@@ -225,18 +232,21 @@ function buildFunctions(): Map<string, FXFunctionDef> {
     signatures: [...elementwiseBinary(), ...rightScalar()],
     operations: perComponent(1),
     js: (args) => `Math.min(${args[0]}, ${args[1]})`,
+    precisionFlow: "passes",
   });
   definitions.push({
     name: "max",
     signatures: [...elementwiseBinary(), ...rightScalar()],
     operations: perComponent(1),
     js: (args) => `Math.max(${args[0]}, ${args[1]})`,
+    precisionFlow: "passes",
   });
   definitions.push({
     name: "pow",
     signatures: elementwiseBinary(),
     operations: perComponent(TRANSCENDENTAL),
     js: (args) => `Math.pow(${args[0]}, ${args[1]})`,
+    precisionFlow: "passes",
   });
   definitions.push({
     name: "mod",
@@ -272,6 +282,7 @@ function buildFunctions(): Map<string, FXFunctionDef> {
       ...VECTORS.map((type) => ({ args: [type, "float", "float"] as const, result: type })),
     ],
     js: (args) => `Math.min(Math.max(${args[0]}, ${args[1]}), ${args[2]})`,
+    precisionFlow: "bounded",
   });
   definitions.push({
     name: "mix",
@@ -282,6 +293,7 @@ function buildFunctions(): Map<string, FXFunctionDef> {
     ],
     js: (args) => `fxMix(${args[0]}, ${args[1]}, ${args[2]})`,
     jsHelper: ["fxMix"],
+    precisionFlow: "passes",
   });
   definitions.push({
     name: "smoothstep",
@@ -300,6 +312,7 @@ function buildFunctions(): Map<string, FXFunctionDef> {
     operations: perComponent(1),
     glslBaseline: (args) => `clamp(${args[0]}, 0.0, 1.0)`,
     js: (args) => `Math.min(Math.max(${args[0]}, 0.0), 1.0)`,
+    precisionFlow: "bounded",
   });
   definitions.push({
     name: "oneMinus",
@@ -307,6 +320,7 @@ function buildFunctions(): Map<string, FXFunctionDef> {
     operations: perComponent(1),
     glslBaseline: (args) => `(1.0 - ${args[0]})`,
     js: (args) => `(1.0 - ${args[0]})`,
+    precisionFlow: "passes",
   });
 
   definitions.push(...noiseFunctionDefinitions());

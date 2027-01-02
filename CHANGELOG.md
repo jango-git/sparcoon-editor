@@ -5,6 +5,22 @@ Every notable change to the Sparcoon Editor, as it affects someone making effect
 an exported effect needs from the game are in the
 [runtime's changelog](https://github.com/jango-git/sparcoon/blob/main/CHANGELOG.md).
 
+## 0.12.1 - 2027-01-02
+
+### Changed
+
+- Exported effects compute colors and normals at medium precision (`mediump`), which the GPUs of
+  phones do faster. Scene depth, positions, UVs and noise stay at high precision. Re-export an effect
+  to get this for its graph.
+- **Animated Texture** and **Flipbook Frame** pick the cell of the sheet once for a particle rather
+  than for every pixel, unless a value wired into them differs from pixel to pixel. The UV does not
+  count.
+
+### Fixed
+
+- In WebGL1 a particle that shows a cell of a sheet through **Flipbook Frame** could have stray
+  pixels of another cell, depending on the device. Re-export the effect to get the fix.
+
 ## 0.12.0 - 2026-12-29
 
 ### Added

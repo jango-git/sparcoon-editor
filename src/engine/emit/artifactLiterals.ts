@@ -70,6 +70,7 @@ export function varyingDecls(program: FXCompiledProgram): FXVaryingDecl[] {
     name: varying.name,
     type: varying.type.glslTypeName,
     interpolation: varying.interpolation,
+    ...(varying.mediumPrecision === true ? { precision: "mediump" } : {}),
   }));
 }
 

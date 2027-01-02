@@ -13,6 +13,8 @@ export interface FXConstantArray {
   readonly name: string;
   readonly length: number;
   readonly values: readonly number[];
+  /** Medium precision is enough for every number in it. */
+  readonly mediumPrecision?: true;
 }
 
 /** What a program whose authored numbers are in uniforms has beside its code. */
